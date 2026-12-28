@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "poc/*"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[patch.crates-io]
+naga = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+naga-types = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-core = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-core-deps-apple = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-core-deps-emscripten = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-hal = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-naga-bridge = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+wgpu-types = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
+parley = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
+fontique = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
+parlance = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
+parley_engine = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
