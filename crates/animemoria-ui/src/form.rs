@@ -30,12 +30,13 @@ pub struct Form {
 }
 
 impl Form {
-    pub const SHORTCUTS: [(Action, &'static str); 7] = [
+    pub const SHORTCUTS: [(Action, &'static str); 8] = [
         (Action::Screenshot, "スクリーンショット"),
         (Action::SaveReplay, "リプレイ保存"),
         (Action::ToggleRecording, "録画の開始・停止"),
         (Action::SaveReplayAsGif, "リプレイをGIF保存"),
         (Action::CycleAspect, "比率の切替"),
+        (Action::Bookmark, "シーンブックマーク"),
         (Action::LockWindow, "対象ウィンドウのロック"),
         (Action::OpenEditor, "編集画面を開く"),
     ];
@@ -88,6 +89,7 @@ impl Form {
             aspect: self.aspect,
             copy_to_clipboard: self.copy_to_clipboard,
             edit_mode,
+            introduced: current.introduced,
             shortcuts,
         };
         match settings.to_toml() {

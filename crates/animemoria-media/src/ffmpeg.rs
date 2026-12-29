@@ -59,7 +59,27 @@ impl VideoEncoder {
         }
     }
 
+    fn file_options(self) -> &'static [&'static str] {
+        match self {
+            Self::Nvenc => &["-preset", "p1", "-forced-idr", "1"],
+            Self::Qsv => &["-preset", "veryfast", "-forced_idr", "1"],
+            Self::X264 => &["-preset", "veryfast", "-forced-idr", "1"],
+            Self::Amf => &["-quality", "speed"],
+            Self::VideoToolbox | Self::MediaFoundation => &[],
+        }
+    }
+
     pub(crate) fn output_args(self, bitrate_mbps: u32) -> Vec<String> {
+        let mut args = self.video_args(bitrate_mbps, self.options());
+        args.extend(["-c:a", "aac", "-b:a", "192k"].map(String::from));
+        args
+    }
+
+    pub(crate) fn file_args(self, bitrate_mbps: u32) -> Vec<String> {
+        self.video_args(bitrate_mbps, self.file_options())
+    }
+
+    fn video_args(self, bitrate_mbps: u32, options: &[&str]) -> Vec<String> {
         let bitrate = format!("{bitrate_mbps}M");
         let fixed = [
             "-c:v",
@@ -82,14 +102,10 @@ impl VideoEncoder {
             "bt709",
             "-bsf:v",
             BT709_TAGS,
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
         ];
         fixed
             .iter()
-            .chain(self.options())
+            .chain(options)
             .map(ToString::to_string)
             .collect()
     }

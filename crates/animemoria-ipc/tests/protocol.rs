@@ -33,6 +33,11 @@ fn messages() -> Vec<Message> {
                 video_width: 1920,
                 video_height: 1080,
             }),
+            service: Some("danime".into()),
+            work_title: Some("作品".into()),
+            episode: Some("第1話".into()),
+            url: Some("https://example.invalid".into()),
+            confidence: Some(0.95),
         }),
         Message::Accepted,
         Message::Rejected {
@@ -68,10 +73,10 @@ fn rejects_damaged_or_foreign_frames() {
     let huge = Cursor::new(u32::MAX.to_le_bytes().to_vec());
     assert!(matches!(read(huge), Err(IpcError::TooLarge(_))));
     assert!(matches!(read(framed(b"nope")), Err(IpcError::Invalid(_))));
-    let unknown = framed(br#"{"version":1,"body":{"type":"reboot"}}"#);
+    let unknown = framed(br#"{"version":2,"body":{"type":"reboot"}}"#);
     assert!(matches!(read(unknown), Err(IpcError::Invalid(_))));
-    let newer = framed(br#"{"version":2,"body":{"type":"reboot"}}"#);
-    assert!(matches!(read(newer), Err(IpcError::Version(2))));
+    let newer = framed(br#"{"version":3,"body":{"type":"reboot"}}"#);
+    assert!(matches!(read(newer), Err(IpcError::Version(3))));
 }
 
 #[test]

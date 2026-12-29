@@ -1,6 +1,8 @@
 mod core;
 mod host;
+mod media;
 mod osd;
+mod registration;
 mod shell;
 
 use std::error::Error;
@@ -14,6 +16,11 @@ pub fn start(home: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     let Some(startup) = prepare(home.as_deref())? else {
         return Ok(());
     };
+    if let Some(data) = startup.layout.history.parent()
+        && let Err(error) = registration::register(&data.join("native-messaging"))
+    {
+        tracing::warn!(%error, "the browser connection cannot be registered");
+    }
     let (events, inbox) = channel();
     let (commands, orders) = channel();
     serve(startup.server, events.clone());

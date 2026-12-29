@@ -49,9 +49,11 @@ impl Resident {
             }
         };
         let geometry = self.platform.desktop.geometry(window).ok();
-        let region = region(&frame, geometry, self.settings.aspect);
+        let video = self.video_box(window);
+        let region = region(&frame, geometry, video.as_ref(), self.settings.aspect);
         self.shots += 1;
-        self.save_picture(self.shots, &frame, region, pressed);
+        let path = self.reserve("png", window);
+        self.save_picture(self.shots, path, &frame, region, pressed);
         self.pending.push(Pending {
             ticket: self.shots,
             shot: Shot { frame, region },
@@ -87,8 +89,14 @@ impl Resident {
         found
     }
 
-    fn save_picture(&mut self, ticket: u64, frame: &RawFrame, region: PixelRect, pressed: Instant) {
-        let path = self.reserve("png");
+    fn save_picture(
+        &mut self,
+        ticket: u64,
+        path: PathBuf,
+        frame: &RawFrame,
+        region: PixelRect,
+        pressed: Instant,
+    ) {
         let clipboard = self
             .settings
             .copy_to_clipboard

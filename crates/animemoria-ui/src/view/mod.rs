@@ -1,6 +1,8 @@
+mod bookmarks;
 mod canvas;
 mod editor;
 mod library;
+mod onboarding;
 mod pan;
 mod settings;
 
@@ -15,7 +17,7 @@ use anti_webui::prelude::*;
 
 const EDIT: usize = 0;
 const PAN: usize = 1;
-const SETTINGS: usize = 3;
+const SETTINGS: usize = 4;
 
 #[derive(Clone)]
 struct Workspace {
@@ -142,6 +144,8 @@ pub fn root(client: Client, capture: Option<i64>) -> Div {
     let (editing, stitching) = (workspace.clone(), workspace.clone());
     let (listing, configuring) = (workspace.clone(), workspace.clone());
     let message = workspace.message;
+    let marked = workspace.clone();
+    let introduction = onboarding::onboarding(workspace.client.clone(), message);
     div()
         .flex()
         .flex_col()
@@ -151,6 +155,7 @@ pub fn root(client: Client, capture: Option<i64>) -> Div {
                 dropped.open(path.clone(), None);
             }
         })
+        .child(introduction)
         .child(
             tabs(
                 workspace.tab,
@@ -158,6 +163,9 @@ pub fn root(client: Client, capture: Option<i64>) -> Div {
                     tab("編集", move || editor::editor(editing.clone())),
                     tab("パン合成", move || pan::pan(stitching.clone())),
                     tab("最近の撮影", move || library::library(listing.clone())),
+                    tab("ブックマーク", move || {
+                        bookmarks::bookmarks(marked.clone())
+                    }),
                     tab("設定", move || {
                         settings::settings(configuring.client.clone())
                     }),

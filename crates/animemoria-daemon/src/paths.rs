@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use animemoria_core::{Episode, Work, folder_name};
 use chrono::{DateTime, Local};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,11 +49,14 @@ pub fn resolve_ffmpeg(
 
 pub fn capture_path(
     root: &Path,
+    work: Option<&Work>,
     time: DateTime<Local>,
     extension: &str,
     exists: impl Fn(&Path) -> bool,
 ) -> PathBuf {
-    let directory = root.join(time.format("%Y-%m-%d").to_string());
+    let directory = work
+        .and_then(|work| work_directory(root, work))
+        .unwrap_or_else(|| root.join(time.format("%Y-%m-%d").to_string()));
     let stem = time.format("%H%M%S-%3f").to_string();
     let mut path = directory.join(format!("{stem}.{extension}"));
     let mut number = 1;
@@ -61,4 +65,13 @@ pub fn capture_path(
         path = directory.join(format!("{stem}-{number}.{extension}"));
     }
     path
+}
+
+fn work_directory(root: &Path, work: &Work) -> Option<PathBuf> {
+    let directory = root.join(folder_name(&work.title)?);
+    let episode = work.episode.as_ref().map(Episode::label);
+    Some(match episode.as_deref().and_then(folder_name) {
+        Some(episode) => directory.join(episode),
+        None => directory,
+    })
 }

@@ -9,7 +9,9 @@ pub fn choose_target(
     now: Duration,
 ) -> Option<u64> {
     let find = |id: Option<u64>| windows.iter().find(|window| Some(window.id) == id);
-    let kept = find(current).filter(|w| w.audible || w.playback == Playback::Playing);
+    let reported = windows.iter().any(|w| w.playback == Playback::Playing);
+    let kept =
+        find(current).filter(|w| w.playback == Playback::Playing || (w.audible && !reported));
     if let Some(window) = find(locked).or(kept) {
         return Some(window.id);
     }

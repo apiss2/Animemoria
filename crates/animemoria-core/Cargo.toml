@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+regex = "1"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.27"

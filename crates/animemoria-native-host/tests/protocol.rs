@@ -1,7 +1,7 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::thread::{self, JoinHandle};
 
-use animemoria_native_host::{MAX_MESSAGE_BYTES, MessageError, read_message, write_message};
+use animemoria_ipc::{Endpoint, Message, Server};
+use animemoria_native_host::{MAX_MESSAGE_BYTES, MessageError, read_message, relay, write_message};
 use serde_json::{Value, json};
 
 fn framed(body: &[u8]) -> Vec<u8> {
@@ -14,19 +14,91 @@ fn read(bytes: &[u8]) -> Result<Option<Value>, MessageError> {
     read_message(&mut &bytes[..])
 }
 
+fn playback(playing: bool) -> Value {
+    json!({
+        "type": "playback",
+        "tabTitle": "作品 第1話",
+        "playing": playing,
+        "position": 12.5,
+        "service": "danime",
+        "workTitle": "作品",
+        "episode": "第1話",
+        "url": "https://example.invalid/watch",
+        "confidence": 0.95,
+        "video": {
+            "left": 0, "top": 10, "width": 640, "height": 360,
+            "innerWidth": 640, "innerHeight": 380, "devicePixelRatio": 1.5,
+            "videoWidth": 1920, "videoHeight": 1080
+        }
+    })
+}
+
+fn stream(messages: &[Value]) -> Vec<u8> {
+    messages
+        .iter()
+        .flat_map(|message| framed(message.to_string().as_bytes()))
+        .collect()
+}
+
+fn replies(bytes: &[u8]) -> Vec<Value> {
+    let mut rest = bytes;
+    std::iter::from_fn(|| read_message(&mut rest).unwrap()).collect()
+}
+
+fn resident(server: Server, answers: Vec<Message>) -> JoinHandle<Vec<Message>> {
+    thread::spawn(move || {
+        let mut connection = server.accept().unwrap();
+        answers
+            .into_iter()
+            .map(|answer| {
+                let request = connection.receive().unwrap().unwrap();
+                connection.send(&answer).unwrap();
+                request
+            })
+            .collect()
+    })
+}
+
+fn endpoint(name: &str) -> Endpoint {
+    Endpoint::new(&format!("animemoria-host-{name}-{}", std::process::id()))
+}
+
 #[test]
-fn process_echoes_each_message_and_exits_at_end_of_input() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_animemoria-native-host"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = framed(br#"{"title":"a"}"#);
-    input.extend(framed(b"[2]"));
-    child.stdin.take().unwrap().write_all(&input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    assert_eq!(output.stdout, input);
+fn relays_what_the_extension_reports_and_returns_the_answer() {
+    let endpoint = endpoint("relay");
+    let rejected = Message::Rejected {
+        reason: "busy".into(),
+    };
+    let served = resident(
+        Server::bind(&endpoint).unwrap(),
+        vec![Message::Accepted, rejected],
+    );
+    let input = stream(&[playback(true), json!({"type": "reboot"}), playback(false)]);
+    let mut output = Vec::new();
+    relay(&mut &input[..], &mut output, endpoint).unwrap();
+
+    let answers = replies(&output);
+    assert_eq!(answers[0], json!({"ok": true}));
+    assert_eq!(answers[1]["ok"], false);
+    assert_eq!(answers[2], json!({"ok": false, "error": "busy"}));
+    let received = served.join().unwrap();
+    let Message::Playback(report) = &received[0] else {
+        panic!("a playback report is expected");
+    };
+    assert_eq!(report.window_title, "作品 第1話");
+    assert_eq!(report.work_title.as_deref(), Some("作品"));
+    assert_eq!(report.video.unwrap().device_pixel_ratio, 1.5);
+    assert!(report.playing);
+}
+
+#[test]
+fn answers_with_an_error_while_the_resident_is_not_running() {
+    let input = stream(&[playback(true), playback(true)]);
+    let mut output = Vec::new();
+    relay(&mut &input[..], &mut output, endpoint("absent")).unwrap();
+    let answers = replies(&output);
+    assert_eq!(answers.len(), 2);
+    assert!(answers.iter().all(|answer| answer["ok"] == false));
 }
 
 #[test]

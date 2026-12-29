@@ -15,7 +15,7 @@ struct Fields {
     aspect: Signal<usize>,
     clipboard: Signal<bool>,
     immediately: Signal<bool>,
-    shortcuts: [Signal<String>; 7],
+    shortcuts: [Signal<String>; 8],
 }
 
 impl Fields {
@@ -144,24 +144,22 @@ fn keys(fields: Fields) -> Div {
     )
 }
 
-fn apply(client: &Client, current: Signal<Settings>, fields: Fields) -> Result<(), String> {
+fn apply(client: &Client, fields: Fields) -> Result<(), String> {
+    let current = client.settings().map_err(|error| error.to_string())?;
     let next = fields
         .form()
-        .apply(&current.get_untracked())
+        .apply(&current)
         .map_err(|error| error.to_string())?;
-    client.update(&next).map_err(|error| error.to_string())?;
-    current.set(next);
-    Ok(())
+    client.update(&next).map_err(|error| error.to_string())
 }
 
 fn editor(client: Client, settings: Settings) -> Div {
     let fields = Fields::new(&Form::new(&settings));
-    let current = signal(settings);
     let state = signal(status(&client));
     let message = signal(String::new());
     let (applying, refreshing) = (client.clone(), client);
     let save = primary_button("適用").on_click(move |_| {
-        let outcome = apply(&applying, current, fields);
+        let outcome = apply(&applying, fields);
         message.set(outcome.err().unwrap_or_else(|| "適用しました".to_owned()));
         state.set(status(&applying));
     });

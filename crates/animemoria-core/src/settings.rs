@@ -66,6 +66,7 @@ pub struct Settings {
     pub aspect: AspectSetting,
     pub copy_to_clipboard: bool,
     pub edit_mode: EditMode,
+    pub introduced: bool,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -93,6 +94,7 @@ impl Default for Settings {
             aspect: AspectSetting::Auto,
             copy_to_clipboard: true,
             edit_mode: EditMode::Later,
+            introduced: false,
             shortcuts,
         }
     }

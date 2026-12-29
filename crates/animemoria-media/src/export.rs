@@ -17,22 +17,6 @@ pub struct CropRatio {
 }
 
 impl CropRatio {
-    fn header(self, (width, height): (u32, u32)) -> Option<String> {
-        let pixels = |ratio: f64, length: u32| (ratio * f64::from(length)).round() as u32;
-        let even = |value: u32| value / 2 * 2;
-        if pixels(self.x, width) > 1 {
-            return None;
-        }
-        let top = even(pixels(self.y, height));
-        let shown_width = even(pixels(self.width, width));
-        let shown_height = even(pixels(self.height, height).min(height - top));
-        let right = width.next_multiple_of(16) - shown_width;
-        let bottom = height.next_multiple_of(16) - top - shown_height;
-        Some(format!(
-            "h264_metadata=crop_left=0:crop_right={right}:crop_top={top}:crop_bottom={bottom}"
-        ))
-    }
-
     pub fn filter(self) -> Result<String, MediaError> {
         let Self {
             x,
@@ -50,7 +34,7 @@ impl CropRatio {
             return Err(MediaError::InvalidCrop);
         }
         Ok(format!(
-            "crop=trunc(iw*{width}/2)*2:trunc(ih*{height}/2)*2:iw*{x}:ih*{y}"
+            "crop=trunc(iw*{width}/2+0.001)*2:trunc(ih*{height}/2+0.001)*2:iw*{x}:ih*{y}"
         ))
     }
 }
@@ -68,22 +52,17 @@ pub fn export(
     let parts = Parts::write(clips, output)?;
     let size = (first.info.width, first.info.height);
     let same_size = clips.iter().all(|c| (c.info.width, c.info.height) == size);
-    let header = crop
-        .and_then(|crop| crop.header(size))
-        .filter(|_| same_size);
     let mut args: Vec<OsString> = vec!["-y".into()];
-    if let Some(header) = header {
-        args.extend(copy_args(&parts)?);
-        args.extend(["-bsf:v", &header].map(OsString::from));
-        let cropped = parts.directory.join("cropped.mp4");
-        args.push(cropped.clone().into());
-        ffmpeg::run(&settings.ffmpeg, &args)?;
-        args = vec!["-y".into(), "-i".into(), cropped.into()];
-        args.extend(["-c", "copy"].map(OsString::from));
-    } else if filter.is_none() && same_size {
-        args.extend(copy_args(&parts)?);
-    } else {
-        args.extend(encode_args(settings, &parts, size, filter.as_deref()));
+    match filter.as_deref() {
+        None if same_size => {
+            args.extend(input_args(&parts)?);
+            args.extend(["-c", "copy"].map(OsString::from));
+        }
+        Some(crop) if same_size => {
+            args.extend(input_args(&parts)?);
+            args.extend(crop_args(settings, crop));
+        }
+        _ => args.extend(encode_args(settings, &parts, size, filter.as_deref())),
     }
     args.extend(["-movflags", "+faststart"].map(OsString::from));
     args.push(output.into());
@@ -154,9 +133,9 @@ impl Drop for Parts {
     }
 }
 
-fn copy_args(parts: &Parts) -> Result<Vec<OsString>, MediaError> {
+fn input_args(parts: &Parts) -> Result<Vec<OsString>, MediaError> {
     if let [only] = parts.files.as_slice() {
-        return Ok(vec!["-i".into(), only.into(), "-c".into(), "copy".into()]);
+        return Ok(vec!["-i".into(), only.into()]);
     }
     let list = parts.directory.join("list.txt");
     let entries: String = (0..parts.files.len())
@@ -165,8 +144,16 @@ fn copy_args(parts: &Parts) -> Result<Vec<OsString>, MediaError> {
     fs::write(&list, entries)?;
     let mut args: Vec<OsString> = ["-f", "concat", "-i"].map(OsString::from).to_vec();
     args.push(list.into());
-    args.extend(["-c", "copy"].map(OsString::from));
     Ok(args)
+}
+
+fn crop_args(settings: &EncodeSettings, crop: &str) -> Vec<OsString> {
+    let timing = ["-fps_mode", "passthrough", "-enc_time_base:v", "1:90000"];
+    let mut args: Vec<OsString> = ["-vf", crop, "-c:a", "copy"].map(OsString::from).to_vec();
+    args.extend(timing.map(OsString::from));
+    let encoding = settings.encoder.file_args(settings.bitrate_mbps);
+    args.extend(encoding.into_iter().map(OsString::from));
+    args
 }
 
 fn encode_args(

@@ -28,7 +28,12 @@ arboard = "3.7.0"
 global-hotkey = "0.11.0"
 tauri-winrt-notification = "0.9.0"
 tray-icon = "0.29.0"
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control"] }
 winsafe = { version = "0.0.29", features = ["gui", "user", "gdi", "advapi", "kernel"] }
+
+[[test]]
+name = "ui_process"
+harness = false
 
 [dev-dependencies]
 png = "0.18"

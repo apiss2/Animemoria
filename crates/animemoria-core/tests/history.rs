@@ -1,10 +1,17 @@
 use std::path::{Path, PathBuf};
 
-use animemoria_core::{CacheLimit, CaptureKind, History, HistoryError};
+use animemoria_core::{
+    CacheLimit, CaptureKind, Episode, History, HistoryError, NewBookmark, Viewing, Work,
+};
 
 fn shot(history: &History, at: i64) -> i64 {
     history
-        .record(CaptureKind::Screenshot, Path::new("a.png"), at)
+        .record(
+            CaptureKind::Screenshot,
+            Path::new("a.png"),
+            at,
+            &Viewing::default(),
+        )
         .unwrap()
 }
 
@@ -31,10 +38,20 @@ fn keeps_captures_across_reopening_newest_first() {
     let history = History::open(&path).unwrap();
     shot(&history, 20);
     let replay = history
-        .record(CaptureKind::Replay, Path::new("b.mp4"), 30)
+        .record(
+            CaptureKind::Replay,
+            Path::new("b.mp4"),
+            30,
+            &Viewing::default(),
+        )
         .unwrap();
     history
-        .record(CaptureKind::Recording, Path::new("c.mp4"), 10)
+        .record(
+            CaptureKind::Recording,
+            Path::new("c.mp4"),
+            10,
+            &Viewing::default(),
+        )
         .unwrap();
     history
         .cache_candidates(replay, Path::new("cache"), 1)
@@ -96,4 +113,92 @@ fn evicts_beyond_the_byte_size() {
     assert_eq!(names(&evicted), ["old"]);
     let default = CacheLimit::default();
     assert_eq!((default.entries, default.bytes), (20, 2 << 30));
+}
+
+const VERSION_ONE: &str = "
+CREATE TABLE captures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    saved_path TEXT NOT NULL,
+    created_unix_ms INTEGER NOT NULL
+);
+CREATE TABLE candidate_cache (
+    capture_id INTEGER PRIMARY KEY REFERENCES captures(id) ON DELETE CASCADE,
+    directory TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    used INTEGER NOT NULL
+);
+INSERT INTO captures (kind, saved_path, created_unix_ms) VALUES ('screenshot', 'old.png', 5);
+INSERT INTO candidate_cache VALUES (1, 'kept', 3, 1);
+PRAGMA user_version = 1;
+";
+
+#[test]
+fn upgrades_the_first_version_without_losing_entries() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("history.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(VERSION_ONE)
+        .unwrap();
+    let history = History::open(&path).unwrap();
+    let old = history.get(1).unwrap().unwrap();
+    assert_eq!(old.saved_path, Path::new("old.png"));
+    assert_eq!(old.candidates.as_deref(), Some(Path::new("kept")));
+    assert_eq!(old.viewing, Viewing::default());
+    assert!(history.bookmarks().unwrap().is_empty());
+    drop(history);
+    assert_eq!(History::open(&path).unwrap().recent(9).unwrap().len(), 1);
+}
+
+#[test]
+fn keeps_what_was_being_watched_with_a_capture() {
+    let history = History::open(Path::new(":memory:")).unwrap();
+    let viewing = Viewing {
+        work: Some(Work {
+            title: "作品".into(),
+            episode: Some(Episode::Number(3)),
+            confidence: 0.95,
+        }),
+        position_seconds: Some(61.5),
+        service: Some("danime".into()),
+        url: None,
+    };
+    let id = history
+        .record(CaptureKind::Screenshot, Path::new("a.png"), 1, &viewing)
+        .unwrap();
+    assert_eq!(history.get(id).unwrap().unwrap().viewing, viewing);
+}
+
+fn bookmark(title: &str) -> NewBookmark {
+    NewBookmark {
+        title: title.into(),
+        episode: Some("第1話".into()),
+        position_seconds: Some(12.0),
+        url: Some("https://example.invalid/watch".into()),
+    }
+}
+
+#[test]
+fn bookmarks_are_listed_newest_first_edited_and_deleted() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("history.db");
+    let history = History::open(&path).unwrap();
+    let first = history.add_bookmark(&bookmark("一"), 10).unwrap();
+    let second = history.add_bookmark(&bookmark("二"), 20).unwrap();
+    assert!(history.set_memo(first, "名場面").unwrap());
+    drop(history);
+
+    let history = History::open(&path).unwrap();
+    let listed = history.bookmarks().unwrap();
+    assert_eq!(listed[0].id, second);
+    assert_eq!(listed[1].content, bookmark("一"));
+    assert_eq!(
+        (listed[1].memo.as_str(), listed[1].created_unix_ms),
+        ("名場面", 10)
+    );
+    assert!(history.delete_bookmark(first).unwrap());
+    assert!(!history.delete_bookmark(first).unwrap());
+    assert!(!history.set_memo(first, "x").unwrap());
+    assert_eq!(history.bookmarks().unwrap().len(), 1);
 }

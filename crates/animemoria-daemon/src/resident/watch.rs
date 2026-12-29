@@ -4,9 +4,7 @@ use std::time::Duration;
 use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink, WindowInfo,
 };
-use animemoria_core::{
-    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
-};
+use animemoria_core::{DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState};
 use animemoria_media::{EncodeSettings, MediaError, RawFrame, Recorder, VideoFormat};
 
 use super::Resident;
@@ -44,7 +42,7 @@ impl Resident {
         let own = [Some(std::process::id()), self.shell.ui.process_id()];
         let mut windows = self.platform.desktop.windows()?;
         windows.retain(|w| !own.contains(&Some(w.process_id)));
-        self.playback
+        self.heard
             .retain(|id, _| windows.iter().any(|w| w.id == *id));
         self.locked = self.locked.filter(|id| windows.iter().any(|w| w.id == *id));
         self.pinned = self.pinned.filter(|id| windows.iter().any(|w| w.id == *id));
@@ -52,19 +50,9 @@ impl Resident {
         Ok(())
     }
 
-    pub(super) fn states(&self) -> Vec<WindowState> {
-        self.windows
-            .iter()
-            .map(|w| {
-                let playback = self.playback.get(&w.id).copied();
-                w.state(playback.unwrap_or(Playback::Unknown))
-            })
-            .collect()
-    }
-
     pub(super) fn target(&self, now: Duration) -> Option<u64> {
         let chosen = self.locked.or(self.pinned);
-        choose_target(&self.states(), chosen, self.replay.window(), now)
+        choose_target(&self.states(now), chosen, self.replay.window(), now)
     }
 
     pub(super) fn focused(&self) -> Option<u64> {
@@ -72,13 +60,17 @@ impl Resident {
     }
 
     fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
-        let states = self.states();
+        let states = self.states(now);
         let pinned = self.pinned;
         let playing = |id: u64| {
-            states
-                .iter()
-                .find(|w| w.id == id)
-                .map(|w| w.audible || w.playback == Playback::Playing || pinned == Some(id))
+            states.iter().find(|w| w.id == id).map(|w| {
+                pinned == Some(id)
+                    || match w.playback {
+                        Playback::Playing => true,
+                        Playback::StoppedAt(_) => false,
+                        Playback::Unknown => w.audible,
+                    }
+            })
         };
         let mut events = Vec::new();
         if let Some(window) = self.replay.window() {

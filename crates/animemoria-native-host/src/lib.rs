@@ -1,6 +1,10 @@
+mod relay;
+
 use std::io::{self, Read, Write};
 
 use thiserror::Error;
+
+pub use relay::relay;
 
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 

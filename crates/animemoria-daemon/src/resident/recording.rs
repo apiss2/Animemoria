@@ -46,7 +46,10 @@ impl Resident {
             return;
         };
         self.pinned = None;
-        let path = self.reserve("mp4");
+        let Some(window) = self.active.as_ref().map(|active| active.window) else {
+            return;
+        };
+        let path = self.reserve("mp4", window);
         let Some(active) = self.active.as_ref() else {
             return;
         };

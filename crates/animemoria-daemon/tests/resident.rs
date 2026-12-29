@@ -11,10 +11,10 @@ use animemoria_capture::{
 };
 use animemoria_core::{Action, History, PixelRect, ReplayState, Settings};
 use animemoria_daemon::{
-    Clipboard, Event, Flow, Input, Layout, Notifier, Osd, Platform, Resident, Setup, Shell,
-    Shortcuts, Tray, Ui, run,
+    Clipboard, Event, Flow, Input, Layout, MediaSession, MediaSessions, Notifier, Osd, Platform,
+    Resident, Setup, Shell, Shortcuts, Tray, Ui, run,
 };
-use animemoria_ipc::{Message, PlaybackReport};
+use animemoria_ipc::{Message, PlaybackReport, VideoBox};
 use animemoria_media::{PixelLayout, VideoEncoder, VideoFormat};
 use chrono::Local;
 
@@ -34,6 +34,7 @@ struct World {
     audio: Vec<EventSink>,
     still: Option<u8>,
     refuse_audio: bool,
+    media: Vec<MediaSession>,
 }
 
 #[derive(Default)]
@@ -112,6 +113,12 @@ impl AudioSource for Fake {
         }
         world.audio.push(sink.clone());
         Ok(Box::new(Running(sink)))
+    }
+}
+
+impl MediaSessions for Fake {
+    fn sessions(&self) -> Vec<MediaSession> {
+        self.world.lock().unwrap().media.clone()
     }
 }
 
@@ -212,6 +219,7 @@ impl Rig {
                 desktop: Box::new(fake.clone()),
                 video: Box::new(fake.clone()),
                 audio: Box::new(fake.clone()),
+                media: Box::new(fake.clone()),
             },
             shell: Shell {
                 notifier: Arc::new(fake.clone()),
@@ -651,7 +659,7 @@ fn registers_only_the_shortcuts_it_can_act_on() {
     let rig = Rig::new(Vec::new());
     let registered = rig.seen().registrations[0].clone();
     assert!(registered.contains_key(&Action::Screenshot));
-    assert!(!registered.contains_key(&Action::Bookmark));
+    assert!(registered.contains_key(&Action::Bookmark));
 }
 
 #[test]
@@ -748,6 +756,11 @@ fn a_report_from_the_browser_starts_recording_a_silent_window() {
         playing: true,
         position_seconds: None,
         video: None,
+        service: None,
+        work_title: None,
+        episode: None,
+        url: None,
+        confidence: None,
     };
     assert_eq!(
         rig.ask(Message::Playback(report.clone())),
@@ -868,4 +881,151 @@ fn the_editor_reads_and_adds_captures_through_requests() {
         panic!("tools are expected");
     };
     assert_eq!(tools.encoder, "libx264");
+}
+
+const TAB: &str = "作品の再生";
+
+fn browser() -> Vec<WindowInfo> {
+    vec![window(1, "作品の再生 - Google Chrome", false, true)]
+}
+
+fn watching(playing: bool) -> PlaybackReport {
+    PlaybackReport {
+        window_title: TAB.into(),
+        playing,
+        position_seconds: Some(30.0),
+        video: Some(VideoBox {
+            left: 0.0,
+            top: 20.0,
+            width: 320.0,
+            height: 160.0,
+            inner_width: 320.0,
+            inner_height: 180.0,
+            device_pixel_ratio: 1.0,
+            video_width: 320,
+            video_height: 160,
+        }),
+        service: Some("danime".into()),
+        work_title: Some("作品: 第2期".into()),
+        episode: Some("#3".into()),
+        url: Some("https://example.invalid/watch".into()),
+        confidence: Some(0.95),
+    }
+}
+
+impl Rig {
+    fn hear(&mut self, report: PlaybackReport) {
+        assert_eq!(self.ask(Message::Playback(report)), Message::Accepted);
+    }
+
+    fn bookmarks(&mut self) -> Vec<animemoria_ipc::BookmarkSummary> {
+        match self.ask(Message::GetBookmarks) {
+            Message::Bookmarks { bookmarks } => bookmarks,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_screenshot_is_cut_to_the_video_and_filed_under_the_work() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(watching(true));
+    rig.at(1100);
+    rig.play([1200, 1300, 1400]);
+    rig.press(Action::Screenshot);
+    rig.finish();
+    let saved = rig.saved();
+    let folder = rig
+        .home
+        .path()
+        .join("pictures/Animemoria/作品_ 第2期/第3話");
+    assert_eq!(saved[0].parent(), Some(folder.as_path()));
+    let (width, height, _) = grey(&saved[0]);
+    assert_eq!((width, height), (320, 160));
+}
+
+#[test]
+fn reports_of_a_hidden_tab_are_ignored() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    for tab in ["別のタブ", ""] {
+        rig.hear(PlaybackReport {
+            window_title: tab.into(),
+            ..watching(true)
+        });
+    }
+    rig.at(1100);
+    assert!(!rig.capturing());
+}
+
+#[test]
+fn playback_that_is_no_longer_reported_counts_as_stopped() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(watching(true));
+    rig.at(1100);
+    assert!(rig.capturing());
+    rig.at(7000);
+    assert!(matches!(
+        rig.resident.replay_state(),
+        ReplayState::Holding { .. }
+    ));
+}
+
+#[test]
+fn a_bookmark_keeps_the_scene_without_saving_a_file() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(watching(true));
+    rig.at(2000);
+    rig.press(Action::Bookmark);
+    let kept = rig.bookmarks().remove(0);
+    assert_eq!(kept.title, "作品: 第2期");
+    assert_eq!(kept.episode.as_deref(), Some("第3話"));
+    assert_eq!(kept.position_seconds, Some(32.0));
+    assert_eq!(kept.url.as_deref(), Some("https://example.invalid/watch"));
+    assert!(rig.saved().is_empty());
+
+    let memo = Message::SetBookmarkMemo {
+        id: kept.id,
+        memo: "名場面".into(),
+    };
+    assert_eq!(rig.ask(memo), Message::Accepted);
+    assert_eq!(rig.bookmarks()[0].memo, "名場面");
+    let delete = Message::DeleteBookmark { id: kept.id };
+    assert_eq!(rig.ask(delete.clone()), Message::Accepted);
+    assert!(matches!(rig.ask(delete), Message::Rejected { .. }));
+    assert!(rig.bookmarks().is_empty());
+}
+
+#[test]
+fn a_bookmark_without_the_extension_uses_what_the_system_shows() {
+    let mut rig = Rig::new(vec![window(1, "作品M 第4話 - Player", false, true)]);
+    rig.fake.world.lock().unwrap().media = vec![MediaSession {
+        title: "作品M 第4話".into(),
+        artist: String::new(),
+        position: Some(ms(9000)),
+        playing: true,
+    }];
+    rig.at(0);
+    rig.press(Action::Bookmark);
+    let kept = rig.bookmarks().remove(0);
+    assert_eq!((kept.title.as_str(), kept.url), ("作品M", None));
+    assert_eq!(kept.position_seconds, Some(9.0));
+
+    rig.set_windows(vec![window(1, "名前のない窓", false, true)]);
+    rig.at(2000);
+    rig.press(Action::Bookmark);
+    let titles: Vec<String> = rig.bookmarks().into_iter().map(|b| b.title).collect();
+    assert!(titles.contains(&"名前のない窓".to_owned()));
+}
+
+#[test]
+fn a_bookmark_needs_a_window() {
+    let mut rig = Rig::new(Vec::new());
+    rig.at(0);
+    rig.press(Action::Bookmark);
+    assert!(rig.bookmarks().is_empty());
+    assert_eq!(rig.seen().notices.last().unwrap(), "ブックマークできません");
 }

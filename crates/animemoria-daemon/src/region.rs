@@ -1,10 +1,15 @@
 use animemoria_capture::WindowGeometry;
-use animemoria_core::{AspectMode, AspectSetting, NormRect, PixelRect, Size, crop, detect_content};
+use animemoria_core::{
+    AspectMode, AspectSetting, NormRect, PixelRect, Size, VideoElement, crop, detect_content,
+    video_content_rect, viewport_origin,
+};
+use animemoria_ipc::VideoBox;
 use animemoria_media::{CropRatio, PixelLayout, RawFrame};
 
 pub fn region(
     frame: &RawFrame,
     geometry: Option<WindowGeometry>,
+    element: Option<&VideoBox>,
     aspect: AspectSetting,
 ) -> PixelRect {
     let size = Size {
@@ -21,8 +26,36 @@ pub fn region(
         .map(|g| g.viewport.unwrap_or(g.client))
         .and_then(|rect| clip(rect, size))
         .unwrap_or(whole);
-    let video = content(frame, shown).unwrap_or(shown);
+    let video = element
+        .zip(geometry)
+        .and_then(|(element, geometry)| placed(size, geometry, element))
+        .or_else(|| content(frame, shown))
+        .unwrap_or(shown);
     crop(size, video, mode(aspect)).unwrap_or(whole)
+}
+
+fn placed(size: Size, geometry: WindowGeometry, element: &VideoBox) -> Option<PixelRect> {
+    let ratio = element.device_pixel_ratio;
+    let origin = match geometry.viewport {
+        Some(viewport) => (viewport.x, viewport.y),
+        None => {
+            let inner = (element.inner_width, element.inner_height);
+            viewport_origin(geometry.client, inner, ratio).ok()?
+        }
+    };
+    let video = VideoElement {
+        left: element.left,
+        top: element.top,
+        width: element.width,
+        height: element.height,
+        device_pixel_ratio: ratio,
+        viewport_origin: origin,
+        intrinsic: Size {
+            width: element.video_width,
+            height: element.video_height,
+        },
+    };
+    video_content_rect(size, video).ok()
 }
 
 pub fn crop_ratio(region: PixelRect, width: u32, height: u32) -> Option<CropRatio> {

@@ -1,8 +1,7 @@
 use std::sync::mpsc::channel;
 use std::thread;
-use std::time::Duration;
 
-use animemoria_daemon::{Event, Ui, UiProcess, serve, show_running_instance};
+use animemoria_daemon::{Event, serve, show_running_instance};
 use animemoria_ipc::{Connection, Endpoint, Message, Server};
 
 #[test]
@@ -35,19 +34,4 @@ fn requests_from_other_processes_reach_the_core_and_are_answered() {
             Message::ShowEditor { capture: None }
         ]
     );
-}
-
-#[test]
-fn starts_the_settings_program_once_while_it_runs() {
-    let mut missing = UiProcess::new("animemoria-no-such-program".into());
-    assert!(missing.open(None).is_err());
-    assert_eq!(missing.process_id(), None);
-
-    let mut waiting = UiProcess::new("ffmpeg".into());
-    waiting.open(Some(3)).unwrap();
-    let first = waiting.process_id();
-    assert!(first.is_some());
-    thread::sleep(Duration::from_secs(2));
-    waiting.open(None).unwrap();
-    assert_ne!(waiting.process_id(), first);
 }

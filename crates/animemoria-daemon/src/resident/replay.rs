@@ -16,7 +16,10 @@ impl Resident {
         if self.active.is_none() {
             return self.start_holding();
         }
-        let path = self.reserve("mp4");
+        let Some(window) = self.active.as_ref().map(|active| active.window) else {
+            return;
+        };
+        let path = self.reserve("mp4", window);
         let Some(active) = self.active.as_ref() else {
             return;
         };
@@ -30,7 +33,10 @@ impl Resident {
         if self.active.is_none() {
             return self.start_holding();
         }
-        let path = self.reserve("gif");
+        let Some(window) = self.active.as_ref().map(|active| active.window) else {
+            return;
+        };
+        let path = self.reserve("gif", window);
         let Some(active) = self.active.as_ref() else {
             return;
         };
@@ -91,7 +97,8 @@ impl Resident {
     pub(super) fn replay_crop(&self, window: u64) -> Option<CropRatio> {
         let frame = self.raw.select(Duration::MAX, Duration::ZERO)?;
         let geometry = self.platform.desktop.geometry(window).ok();
-        let shown = region(frame, geometry, self.settings.aspect);
+        let video = self.video_box(window);
+        let shown = region(frame, geometry, video.as_ref(), self.settings.aspect);
         crop_ratio(shown, frame.width, frame.height)
     }
 }

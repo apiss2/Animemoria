@@ -25,3 +25,9 @@ repos:
         language: system
         files: (\.rs|Cargo\.(toml|lock))$
         pass_filenames: false
+      - id: extension
+        name: extension tests
+        entry: node --test extension/test/adapters.test.js
+        language: system
+        files: ^extension/
+        pass_filenames: false

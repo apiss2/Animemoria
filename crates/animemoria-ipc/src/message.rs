@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -22,6 +22,10 @@ pub enum Message {
     Tools(Tools),
     State(ResidentState),
     Playback(PlaybackReport),
+    GetBookmarks,
+    Bookmarks { bookmarks: Vec<BookmarkSummary> },
+    SetBookmarkMemo { id: i64, memo: String },
+    DeleteBookmark { id: i64 },
     Accepted,
     Rejected { reason: String },
 }
@@ -57,6 +61,22 @@ pub struct PlaybackReport {
     pub playing: bool,
     pub position_seconds: Option<f64>,
     pub video: Option<VideoBox>,
+    pub service: Option<String>,
+    pub work_title: Option<String>,
+    pub episode: Option<String>,
+    pub url: Option<String>,
+    pub confidence: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookmarkSummary {
+    pub id: i64,
+    pub title: String,
+    pub episode: Option<String>,
+    pub position_seconds: Option<f64>,
+    pub url: Option<String>,
+    pub memo: String,
+    pub created_unix_ms: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

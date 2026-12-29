@@ -3,7 +3,7 @@
 
 ## 使い方 (Windows)
 ```powershell
-cargo build --release -p animemoria-daemon -p animemoria-ui
+cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native-host
 ```
 
 `target\release\animemoria-daemon.exe` を起動するとタスクトレイに常駐します。FFmpeg は実行ファイルと同じ場所の `ffmpeg.exe`、環境変数 `ANIMEMORIA_FFMPEG`、`PATH` の順に使います。
@@ -17,6 +17,7 @@ cargo build --release -p animemoria-daemon -p animemoria-ui
 | `Ctrl+Shift+V` | 録画を開始、もう一度で停止して MP4 で保存 (最長60秒) |
 | `Ctrl+Shift+G` | 直近のリプレイ (最長15秒) を GIF で保存 |
 | `Ctrl+Shift+A` | 比率を切り替え (自動 / 16:9 / 4:3 / 切り出しなし) |
+| `Ctrl+Shift+B` | 映像は保存せず、作品名・話数・再生位置・視聴ページをブックマーク |
 | `Ctrl+Shift+L` | 使用中のウィンドウを対象に固定、もう一度で解除 |
 | `Ctrl+Shift+E` | 編集・設定画面を開く |
 
@@ -24,12 +25,22 @@ cargo build --release -p animemoria-daemon -p animemoria-ui
 
 音を出していないウィンドウでは、リプレイ保存か録画のショートカットで保持を始めます。映像が5分間変わらないと保持を終えます。設定の「録画開始のさかのぼり」で、録画の始点を最大10秒前にできます。
 
+### ブラウザ拡張機能
+dアニメストアと DMM TV の作品名・話数・再生位置・映像の位置を常駐プログラムへ伝えます。Chrome / Edge / Firefox に対応します。
+
+1. `animemoria-native-host.exe` を `animemoria-daemon.exe` と同じ場所に置いて、常駐プログラムを起動します (ブラウザとの接続は起動時に登録されます)。
+2. Chrome / Edge は拡張機能の管理画面で「デベロッパーモード」を有効にし、「パッケージ化されていない拡張機能を読み込む」で `extension` フォルダを指定します。Firefox は `about:debugging` の「一時的なアドオンを読み込む」で `extension\manifest.json` を指定します。
+3. Firefox は拡張機能の権限画面で、対象サイトへのアクセスを許可します。
+
+拡張機能があると、再生に合わせてリプレイの保持が始まり、タイトルバーやタブを除いた映像だけを切り出します。作品が分かる撮影は `<作品名>\<話数>` に保存します。拡張機能がない場合は、OS の再生情報かウィンドウのタイトルから分かる範囲で作品を判定し、分からなければ日付のフォルダに保存します。
+
 ### 編集画面
 | タブ | できること |
 | --- | --- |
 | 編集 | 静止画: 前後0.5秒のコマへの差し替え、切り出し (自由 / 全体 / 16:9 / 4:3、比率固定)、別名保存、クリップボードへコピー<br>動画: 開始と終了の指定、切り出し、MP4 保存、GIF 保存 (無限ループ / 1回再生 / 往復、横幅、容量の上限) |
 | パン合成 | 動画のパンを1枚の絵にする |
 | 最近の撮影 | 撮影したものや手元の画像・動画を開く (ウィンドウへのドロップでも開けます) |
+| ブックマーク | ブックマークの一覧、メモの編集、削除、視聴ページをブラウザで開く |
 | 設定 | 保存先、比率、長さ、画質、ショートカット |
 
 編集して保存したものは `ピクチャ\Animemoria\edited` に入ります。設定の「撮影直後に画面を開く」を有効にすると、撮影するたびに編集画面が開きます。
@@ -48,14 +59,24 @@ cargo build --release -p animemoria-daemon -p animemoria-ui
 
 | 内容 | 場所 |
 | --- | --- |
-| 撮影した画像と動画 | `ピクチャ\Animemoria\<日付>` |
+| 撮影した画像と動画 | `ピクチャ\Animemoria\<作品名>\<話数>` (作品が分からない場合は `<日付>`) |
 | 設定 | `%APPDATA%\Animemoria\settings.toml` |
-| 履歴、直近の撮影の前後0.5秒、ログ | `%LOCALAPPDATA%\Animemoria` |
+| 履歴、ブックマーク、直近の撮影の前後0.5秒、ログ | `%LOCALAPPDATA%\Animemoria` |
 
 `--home <フォルダ>` を指定して起動すると、設定・データ・画像をすべてそのフォルダに置きます。
 
 ## 開発
 `cargo test --workspace` の実行には、libx264 が有効な `ffmpeg` と `ffprobe` を PATH に置いてください。
+
+ブラウザ拡張機能のテストは Node.js で実行します。
+
+```powershell
+npm --prefix extension ci
+```
+
+```powershell
+npm --prefix extension test
+```
 
 Windows の実機テストは、出力先を指定してデスクトップセッションで実行します。
 

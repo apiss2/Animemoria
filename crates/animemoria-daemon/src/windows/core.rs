@@ -10,6 +10,7 @@ use animemoria_media::{VideoEncoder, detect_encoder};
 use chrono::Local;
 
 use super::host::UiCommand;
+use super::media::SystemMedia;
 use super::shell::{HostProxy, ToastNotifier, WindowsClipboard};
 
 pub fn run(
@@ -44,6 +45,7 @@ fn resident(
             desktop: Box::new(WindowsDesktop::new()?),
             video: Box::new(WindowsVideo),
             audio: Box::new(WindowsAudio),
+            media: Box::new(SystemMedia),
         },
         shell: shell(notifier, commands)?,
         layout,

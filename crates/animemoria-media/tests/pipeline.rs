@@ -396,9 +396,38 @@ fn keeps_nv12_samples_unchanged() {
     }
 }
 
+fn audio_packets(file: &Path) -> Vec<u8> {
+    Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(file)
+        .args(["-map", "0:a", "-c", "copy", "-f", "md5", "-"])
+        .output()
+        .unwrap()
+        .stdout
+}
+
+fn coded_bytes(file: &Path) -> usize {
+    Command::new("ffmpeg")
+        .args(["-v", "error", "-apply_cropping", "0", "-i"])
+        .arg(file)
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "yuv420p",
+            "-",
+        ])
+        .output()
+        .unwrap()
+        .stdout
+        .len()
+}
+
 #[test]
-fn a_crop_that_keeps_the_left_edge_leaves_every_pixel_untouched() {
-    let folder = Folder::new("crop-lossless");
+fn a_crop_removes_the_cut_picture_from_the_stream_and_keeps_the_sound() {
+    let folder = Folder::new("crop-physical");
     let mut recorder = recorder();
     record(&mut recorder, 0..12, 320, 180);
     recorder.seal().unwrap();
@@ -420,29 +449,6 @@ fn a_crop_that_keeps_the_left_edge_leaves_every_pixel_untouched() {
         info.contains("width=300\nheight=150\nnb_read_frames=24"),
         "{info}"
     );
-    let expected = Command::new("ffmpeg")
-        .args(["-v", "error", "-i"])
-        .arg(&whole)
-        .args(["-vf", "crop=300:150:0:30", "-frames:v", "1"])
-        .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-"])
-        .output()
-        .unwrap()
-        .stdout;
-    let actual = Command::new("ffmpeg")
-        .args(["-v", "error", "-i"])
-        .arg(&cropped)
-        .args([
-            "-frames:v",
-            "1",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "yuv420p",
-            "-",
-        ])
-        .output()
-        .unwrap()
-        .stdout;
-    assert_eq!(actual.len(), 300 * 150 * 3 / 2);
-    assert_eq!(actual, expected);
+    assert_eq!(coded_bytes(&cropped), 304 * 160 * 3 / 2);
+    assert_eq!(audio_packets(&cropped), audio_packets(&whole));
 }

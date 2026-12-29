@@ -1,16 +1,17 @@
 use std::collections::BTreeMap;
 
-use animemoria_core::{Action, AspectSetting, Playback, ReplayState, Settings};
-use animemoria_ipc::{Message, PlaybackReport, ResidentState};
+use animemoria_core::{Action, AspectSetting, ReplayState, Settings};
+use animemoria_ipc::{Message, ResidentState};
 
 use super::Resident;
 
-const SUPPORTED: [Action; 7] = [
+const SUPPORTED: [Action; 8] = [
     Action::Screenshot,
     Action::SaveReplay,
     Action::ToggleRecording,
     Action::SaveReplayAsGif,
     Action::CycleAspect,
+    Action::Bookmark,
     Action::LockWindow,
     Action::OpenEditor,
 ];
@@ -70,9 +71,12 @@ impl Resident {
                 Ok(Message::Accepted)
             }
             Message::Playback(report) => {
-                self.played(&report);
+                self.played(report);
                 Ok(Message::Accepted)
             }
+            Message::GetBookmarks => self.bookmarks(),
+            Message::SetBookmarkMemo { id, memo } => self.set_memo(id, &memo),
+            Message::DeleteBookmark { id } => self.delete_bookmark(id),
             _ => Err("unexpected message".to_owned()),
         };
         outcome.unwrap_or_else(|reason| Message::Rejected { reason })
@@ -125,22 +129,6 @@ impl Resident {
             if let Some(active) = self.active.as_mut() {
                 active.recorder = recorder;
             }
-        }
-    }
-
-    fn played(&mut self, report: &PlaybackReport) {
-        let now = self.platform.desktop.now().unwrap_or_default();
-        let playback = if report.playing {
-            Playback::Playing
-        } else {
-            Playback::StoppedAt(now)
-        };
-        let found = self
-            .windows
-            .iter()
-            .find(|w| w.title.contains(&report.window_title));
-        if let Some(window) = found {
-            self.playback.insert(window.id, playback);
         }
     }
 }
