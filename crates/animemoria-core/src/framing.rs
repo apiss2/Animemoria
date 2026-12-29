@@ -198,6 +198,34 @@ pub fn video_content_rect(window: Size, element: VideoElement) -> Result<PixelRe
     }
 }
 
+pub fn viewport_origin(
+    client: PixelRect,
+    inner: (f64, f64),
+    device_pixel_ratio: f64,
+) -> Result<(u32, u32), FramingError> {
+    let positive = |value: f64| value.is_finite() && value > 0.0;
+    if ![inner.0, inner.1, device_pixel_ratio]
+        .into_iter()
+        .all(positive)
+    {
+        return Err(FramingError::EmptySize);
+    }
+    let spare = |available: u32, css: f64| {
+        let left = f64::from(available) - css * device_pixel_ratio;
+        if left < -device_pixel_ratio {
+            Err(FramingError::OutsideWindow)
+        } else {
+            Ok(left.max(0.0))
+        }
+    };
+    let side = spare(client.width, inner.0)? / 2.0;
+    let above = spare(client.height, inner.1)?;
+    Ok((
+        client.x + side.round() as u32,
+        client.y + above.round() as u32,
+    ))
+}
+
 pub fn detect_content(luma: &[u8], size: Size) -> Result<Option<PixelRect>, FramingError> {
     let (width, height) = (size.width as usize, size.height as usize);
     if width == 0 || height == 0 {

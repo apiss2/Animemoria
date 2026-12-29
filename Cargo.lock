@@ -58,6 +58,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "animemoria-media"
+version = "0.0.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "animemoria-native-host"
 version = "0.0.0"
 dependencies = [
@@ -69,12 +76,25 @@ dependencies = [
 name = "animemoria-poc-capture"
 version = "0.0.0"
 dependencies = [
+ "animemoria-media",
  "anyhow",
  "objc2-core-graphics",
  "screencapturekit",
  "wasapi",
  "windows-capture",
  "windows-core 0.101.0",
+]
+
+[[package]]
+name = "animemoria-poc-probe"
+version = "0.0.0"
+dependencies = [
+ "animemoria-core",
+ "animemoria-native-host",
+ "anyhow",
+ "serde_json",
+ "windows-capture",
+ "winsafe",
 ]
 
 [[package]]
@@ -694,7 +714,7 @@ dependencies = [
 [[package]]
 name = "fontique"
 version = "0.12.0"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 dependencies = [
  "hashbrown 0.17.2",
  "linebender_resource_handle",
@@ -1222,7 +1242,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -1247,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
@@ -1445,12 +1465,12 @@ dependencies = [
 [[package]]
 name = "parlance"
 version = "0.1.1"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 
 [[package]]
 name = "parley"
 version = "0.12.0"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 dependencies = [
  "fontique",
  "hashbrown 0.17.2",
@@ -1463,7 +1483,7 @@ dependencies = [
 [[package]]
 name = "parley_data"
 version = "0.12.0"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 dependencies = [
  "icu_collections",
  "icu_properties",
@@ -1472,12 +1492,12 @@ dependencies = [
 [[package]]
 name = "parley_emoji"
 version = "0.12.0"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/bea4dev/parley?branch=query-reuse#635673990cc5edf7620e4895d34d45546d559279"
+source = "git+https://github.com/bea4dev/parley?rev=635673990cc5edf7620e4895d34d45546d559279#635673990cc5edf7620e4895d34d45546d559279"
 dependencies = [
  "fontique",
  "harfrust",
@@ -2393,7 +2413,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "arrayvec",
  "bitflags",
@@ -2422,7 +2442,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -2456,7 +2476,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-apple"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -2464,7 +2484,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-emscripten"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -2472,7 +2492,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-wasm"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -2480,7 +2500,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-windows-linux-android"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -2488,7 +2508,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -2543,7 +2563,7 @@ dependencies = [
 [[package]]
 name = "wgpu-naga-bridge"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -2552,7 +2572,7 @@ dependencies = [
 [[package]]
 name = "wgpu-types"
 version = "30.0.1"
-source = "git+https://github.com/bea4dev/wgpu?branch=adapter-filter#ff143aeeb126dce521b87f47547565c4b6a6da1e"
+source = "git+https://github.com/bea4dev/wgpu?rev=ff143aeeb126dce521b87f47547565c4b6a6da1e#ff143aeeb126dce521b87f47547565c4b6a6da1e"
 dependencies = [
  "bitflags",
  "bytemuck",
@@ -2772,6 +2792,12 @@ checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
 dependencies = [
  "windows-link 0.2.1",
 ]
+
+[[package]]
+name = "winsafe"
+version = "0.0.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "writeable"

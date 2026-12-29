@@ -15,13 +15,13 @@ repos:
         pass_filenames: false
       - id: coverage
         name: tests with coverage
-        entry: cargo llvm-cov --workspace --locked --exclude animemoria-poc-capture --exclude animemoria-poc-ui --lcov --output-path target/lcov.info
+        entry: cargo llvm-cov --workspace --locked --exclude animemoria-poc-capture --exclude animemoria-poc-probe --exclude animemoria-poc-ui --lcov --output-path target/lcov.info
         language: system
         files: (\.rs|Cargo\.(toml|lock))$
         pass_filenames: false
       - id: crap
         name: crap below 60
-        entry: cargo crap -p animemoria-core -p animemoria-stitch -p animemoria-native-host --lcov target/lcov.info --threshold 60 --fail-above
+        entry: cargo crap -p animemoria-core -p animemoria-media -p animemoria-stitch -p animemoria-native-host --lcov target/lcov.info --threshold 60 --fail-above
         language: system
         files: (\.rs|Cargo\.(toml|lock))$
         pass_filenames: false

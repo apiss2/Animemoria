@@ -1,6 +1,6 @@
 use animemoria_core::{
     AspectMode, FramingError, NormRect, PixelRect, Size, VideoElement, crop, detect_content,
-    video_content_rect,
+    video_content_rect, viewport_origin,
 };
 
 const fn size(width: u32, height: u32) -> Size {
@@ -198,4 +198,53 @@ fn malformed_luma_is_rejected() {
         detect_content(&[], size(2, 0)),
         Err(FramingError::EmptySize)
     );
+}
+
+#[test]
+fn viewport_origin_sits_below_the_browser_chrome_and_is_centered() {
+    let client = PixelRect {
+        x: 8,
+        y: 0,
+        width: 1288,
+        height: 900,
+    };
+    assert_eq!(
+        viewport_origin(client, (1024.0, 600.0), 1.25),
+        Ok((12, 150))
+    );
+}
+
+#[test]
+fn viewport_origin_absorbs_one_css_pixel_of_rounding_only() {
+    let client = PixelRect {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+    };
+    assert_eq!(viewport_origin(client, (67.0, 67.0), 1.5), Ok((0, 0)));
+    assert_eq!(
+        viewport_origin(client, (68.0, 50.0), 1.5),
+        Err(FramingError::OutsideWindow)
+    );
+    assert_eq!(
+        viewport_origin(client, (50.0, 68.0), 1.5),
+        Err(FramingError::OutsideWindow)
+    );
+}
+
+#[test]
+fn viewport_origin_rejects_unusable_metrics() {
+    let client = PixelRect {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+    };
+    for (inner, ratio) in [((0.0, 1.0), 1.0), ((1.0, f64::NAN), 1.0), ((1.0, 1.0), 0.0)] {
+        assert_eq!(
+            viewport_origin(client, inner, ratio),
+            Err(FramingError::EmptySize)
+        );
+    }
 }

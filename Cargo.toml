@@ -15,17 +15,17 @@ warnings = "deny"
 all = { level = "deny", priority = -1 }
 
 [patch.crates-io]
-naga = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-naga-types = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-core = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-core-deps-apple = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-core-deps-emscripten = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-core-deps-windows-linux-android = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-hal = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-naga-bridge = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-wgpu-types = { git = "https://github.com/bea4dev/wgpu", branch = "adapter-filter" }
-parley = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
-fontique = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
-parlance = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
-parley_engine = { git = "https://github.com/bea4dev/parley", branch = "query-reuse" }
+naga = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+naga-types = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-core = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-core-deps-apple = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-core-deps-emscripten = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-hal = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-naga-bridge = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+wgpu-types = { git = "https://github.com/bea4dev/wgpu", rev = "ff143aeeb126dce521b87f47547565c4b6a6da1e" }
+parley = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
+fontique = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
+parlance = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
+parley_engine = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }

@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [target.'cfg(windows)'.dependencies]
+animemoria-media = { path = "../../crates/animemoria-media" }
 anyhow = "1.0.105"
 wasapi = "0.29.0"
 windows-capture = "2.0.1"
