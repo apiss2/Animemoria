@@ -18,6 +18,7 @@ const STEP_SECONDS: f64 = 0.015;
 const DEFAULT_MODE: &str = "kCFRunLoopDefaultMode";
 const OPEN: &str = "open";
 const LOCK: &str = "lock";
+const RECORD: &str = "record";
 const QUIT: &str = "quit";
 const ICON_SIZE: u32 = 32;
 
@@ -134,6 +135,7 @@ impl Host {
         match item {
             OPEN => self.send(Input::OpenSettings),
             LOCK => self.send(Input::ToggleLock),
+            RECORD => self.send(Input::ToggleRecording),
             QUIT => self.send(Input::Quit),
             _ => {}
         }
@@ -182,6 +184,7 @@ fn tray(status: &MenuItem) -> Result<TrayIcon, Box<dyn Error>> {
         status,
         &PredefinedMenuItem::separator(),
         &MenuItem::with_id(OPEN, "設定を開く", true, None),
+        &MenuItem::with_id(RECORD, "録画の開始 / 停止", true, None),
         &MenuItem::with_id(LOCK, "対象ウィンドウのロック切替", true, None),
         &MenuItem::with_id(QUIT, "終了", true, None),
     ])?;

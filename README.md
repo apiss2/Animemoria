@@ -61,7 +61,7 @@ cargo build --release -p animemoria-daemon -p animemoria-ui
 
 `target/release/animemoria-daemon` を起動するとメニューバーに常駐します。初回は画面収録の許可が必要です。FFmpeg は実行ファイルと同じ場所の `ffmpeg`、環境変数 `ANIMEMORIA_FFMPEG`、`PATH` の順に使います。
 
-リプレイの動作とショートカットは Windows と同じで、`Ctrl` は control キーです。登録できないショートカットは通知されます。メニューバーのアイコンからは設定画面、対象ウィンドウのロック切替、終了を選べます。
+リプレイの動作とショートカットは Windows と同じで、`Ctrl` は control キーです。登録できないショートカットは通知されます。メニューバーのアイコンからは設定画面、録画の開始と停止、対象ウィンドウのロック切替、終了を選べます。
 
 | 内容 | 場所 |
 | --- | --- |

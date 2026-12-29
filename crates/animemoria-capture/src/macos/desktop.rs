@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
 use std::time::Duration;
@@ -12,16 +13,22 @@ use screencapturekit::prelude::*;
 
 use super::{find, platform, shareable};
 use crate::{
-    CaptureError, Desktop, Process, WindowGeometry, WindowInfo, application_processes,
+    CaptureError, Desktop, Process, RecentPids, WindowGeometry, WindowInfo, application_processes,
     audio_output_pids, frontmost, full_rect, owners_of,
 };
 
-pub struct MacDesktop;
+const AUDIBLE_LIFETIME: Duration = Duration::from_millis(2500);
+
+pub struct MacDesktop {
+    audible: RefCell<RecentPids>,
+}
 
 impl MacDesktop {
     pub fn new() -> Result<Self, CaptureError> {
         CGMainDisplayID();
-        Ok(Self)
+        Ok(Self {
+            audible: RefCell::new(RecentPids::new(AUDIBLE_LIFETIME)),
+        })
     }
 }
 
@@ -31,7 +38,10 @@ impl Desktop for MacDesktop {
             shareable()?.windows().iter().filter_map(describe).collect();
         let ids: Vec<u32> = found.iter().map(|window| window.id as u32).collect();
         let active = frontmost(&front_to_back()?, &ids).map(u64::from);
-        let audible = audible_processes()?;
+        let audible = self
+            .audible
+            .borrow_mut()
+            .at(self.now()?, audible_processes)?;
         for window in &mut found {
             window.active = active == Some(window.id);
             window.audible = audible.contains(&window.process_id);

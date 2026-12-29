@@ -20,7 +20,7 @@ pub use pixels::{Plane, pack_rows};
 pub use platform::{
     AudioSource, CaptureError, CaptureSession, Desktop, VideoSource, WindowGeometry, WindowInfo,
 };
-pub use playing::{application_processes, audio_output_pids};
+pub use playing::{RecentPids, application_processes, audio_output_pids};
 pub use processes::{Process, owners_of};
 pub use surface::{Content, frontmost, full_rect, resize_target};
 #[cfg(windows)]

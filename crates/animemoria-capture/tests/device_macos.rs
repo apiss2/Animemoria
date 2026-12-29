@@ -91,10 +91,11 @@ impl Live {
     fn record(&self, recorder: &mut Recorder, length: Duration, seen: &mut Seen) {
         let until = Instant::now() + length;
         let mut ticked = Instant::now();
+        let clock = MacDesktop::new().unwrap();
         while Instant::now() < until {
             if ticked.elapsed() >= TICK {
                 ticked = Instant::now();
-                recorder.tick(MacDesktop.now().unwrap()).unwrap();
+                recorder.tick(clock.now().unwrap()).unwrap();
             }
             if let Ok(event) = self.events.recv_timeout(TICK) {
                 seen.take(recorder, event);

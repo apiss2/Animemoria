@@ -1,8 +1,38 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use crate::Process;
 
 const BUNDLE: &str = ".app/";
+
+pub struct RecentPids {
+    lifetime: Duration,
+    held: Option<(Duration, HashSet<u32>)>,
+}
+
+impl RecentPids {
+    pub fn new(lifetime: Duration) -> Self {
+        Self {
+            lifetime,
+            held: None,
+        }
+    }
+
+    pub fn at<E>(
+        &mut self,
+        now: Duration,
+        read: impl FnOnce() -> Result<HashSet<u32>, E>,
+    ) -> Result<HashSet<u32>, E> {
+        if let Some((taken, pids)) = &self.held
+            && now.saturating_sub(*taken) < self.lifetime
+        {
+            return Ok(pids.clone());
+        }
+        let pids = read()?;
+        self.held = Some((now, pids.clone()));
+        Ok(pids)
+    }
+}
 
 pub fn audio_output_pids(assertions: &str) -> Vec<u32> {
     assertions

@@ -1,4 +1,7 @@
-use animemoria_capture::{application_processes, audio_output_pids, owners_of};
+use std::collections::HashSet;
+use std::time::Duration;
+
+use animemoria_capture::{RecentPids, application_processes, audio_output_pids, owners_of};
 
 const ASSERTIONS: &str = r#"
 Listed by owning process:
@@ -43,4 +46,28 @@ fn a_helper_marks_the_application_that_owns_it() {
 fn a_program_does_not_mark_the_terminal_that_started_it() {
     let owners = owners_of(&application_processes(PROCESSES), &[401]);
     assert!(owners.contains(&401) && !owners.contains(&400));
+}
+
+fn read(recent: &mut RecentPids, millis: u64, answer: Result<u32, ()>) -> Result<HashSet<u32>, ()> {
+    recent.at(Duration::from_millis(millis), || {
+        answer.map(|pid| HashSet::from([pid]))
+    })
+}
+
+#[test]
+fn keeps_an_answer_until_its_lifetime_has_passed() {
+    let mut recent = RecentPids::new(Duration::from_millis(2500));
+    assert_eq!(read(&mut recent, 1000, Ok(1)), Ok(HashSet::from([1])));
+    assert_eq!(read(&mut recent, 3499, Ok(2)), Ok(HashSet::from([1])));
+    assert_eq!(read(&mut recent, 3500, Ok(2)), Ok(HashSet::from([2])));
+    assert_eq!(read(&mut recent, 4000, Ok(3)), Ok(HashSet::from([2])));
+}
+
+#[test]
+fn reads_again_after_a_failure_instead_of_keeping_it() {
+    let mut recent = RecentPids::new(Duration::from_millis(2500));
+    assert_eq!(read(&mut recent, 0, Err(())), Err(()));
+    assert_eq!(read(&mut recent, 1, Ok(1)), Ok(HashSet::from([1])));
+    assert_eq!(read(&mut recent, 2501, Err(())), Err(()));
+    assert_eq!(read(&mut recent, 2502, Ok(2)), Ok(HashSet::from([2])));
 }
