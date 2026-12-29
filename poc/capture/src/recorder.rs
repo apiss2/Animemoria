@@ -8,7 +8,9 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use animemoria_media::{AudioFormat, FragmentRing, MatroskaWriter, Track, VideoFormat};
+use animemoria_media::{
+    AudioFormat, FragmentRing, MatroskaWriter, PixelLayout, Track, VideoFormat,
+};
 use anyhow::{Context as _, Result, anyhow, bail};
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
@@ -66,6 +68,7 @@ impl GraphicsCaptureApiHandler for Grabber {
         let size = VideoFormat {
             width: frame.width(),
             height: frame.height(),
+            layout: PixelLayout::Bgra,
         };
         let buffer = frame.buffer()?;
         let pixels = buffer.as_nopadding_buffer(&mut self.scratch).to_vec();

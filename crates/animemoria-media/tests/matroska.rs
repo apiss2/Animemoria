@@ -1,11 +1,16 @@
 use std::time::Duration;
 
-use animemoria_media::{AudioFormat, MatroskaWriter, Track, VideoFormat};
+use animemoria_media::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat};
 
 fn written(packets: &[(Track, Duration, &[u8])]) -> Vec<u8> {
+    written_as(PixelLayout::Bgra, packets)
+}
+
+fn written_as(layout: PixelLayout, packets: &[(Track, Duration, &[u8])]) -> Vec<u8> {
     let video = VideoFormat {
         width: 4,
         height: 2,
+        layout,
     };
     let audio = AudioFormat {
         sample_rate: 48_000,
@@ -31,6 +36,13 @@ fn header_declares_both_tracks() {
         assert!(contains(&bytes, name.as_bytes()), "{name}");
     }
     assert!(contains(&bytes, &48_000f64.to_be_bytes()));
+}
+
+#[test]
+fn header_declares_the_pixel_layout() {
+    let bytes = written_as(PixelLayout::Nv12, &[]);
+    assert!(contains(&bytes, b"NV12"));
+    assert!(!contains(&bytes, b"BGRA"));
 }
 
 #[test]

@@ -2,7 +2,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use animemoria_media::VideoFormat;
+use animemoria_media::{PixelLayout, VideoFormat};
 use anyhow::{Context as _, Result, ensure};
 use screencapturekit::cm::{CMSampleBufferSCExt as _, CMTime, SCFrameStatus};
 use screencapturekit::prelude::*;
@@ -77,8 +77,9 @@ impl Grabber {
                     size: VideoFormat {
                         width: image.width,
                         height: image.height,
+                        layout: PixelLayout::Nv12,
                     },
-                    pixels: image.bgra,
+                    pixels: image.nv12,
                 })
                 .context("encoder stopped accepting frames")?;
         }

@@ -15,6 +15,7 @@ use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use objc2_core_graphics::CGMainDisplayID;
 use screencapturekit::cm::CMTime;
 use screencapturekit::prelude::*;
+use screencapturekit::stream::configuration::color_matrix;
 
 use grab::Grabber;
 
@@ -85,7 +86,8 @@ fn start_stream(options: &Options, grabber: &Arc<Grabber>) -> Result<SCStream> {
     let configuration = SCStreamConfiguration::new()
         .with_width(pixel_length(frame.size.width, scale))
         .with_height(pixel_length(frame.size.height, scale))
-        .with_pixel_format(PixelFormat::BGRA)
+        .with_pixel_format(PixelFormat::YCbCr_420v)
+        .with_color_matrix(color_matrix::ITU_R_709_2)
         .with_minimum_frame_interval(&CMTime::new(1, options.max_fps))
         .with_shows_cursor(false)
         .with_captures_audio(true)

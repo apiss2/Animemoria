@@ -17,11 +17,8 @@ pub struct Fed {
 
 pub fn spawn_encoder(ffmpeg: &str) -> Result<Child> {
     let child = Command::new(ffmpeg)
-        .args(["-v", "error", "-init_hw_device", "videotoolbox=vt"])
-        .args(["-filter_hw_device", "vt"])
-        .args(["-f", "matroska", "-i", "pipe:0"])
+        .args(["-v", "error", "-f", "matroska", "-i", "pipe:0"])
         .args(["-map", "0:v", "-map", "0:a"])
-        .args(["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2,hwupload"])
         .args(["-fps_mode", "passthrough", "-enc_time_base:v", "1:90000"])
         .args(["-c:v", "h264_videotoolbox", "-b:v", "16M", "-bf", "0"])
         .args(["-force_key_frames", "expr:gte(t,n_forced*1)", "-g", "600"])

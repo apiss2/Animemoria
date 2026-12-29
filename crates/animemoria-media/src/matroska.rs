@@ -6,9 +6,16 @@ const VIDEO_NUMBER: u8 = 1;
 const AUDIO_NUMBER: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PixelLayout {
+    Bgra,
+    Nv12,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoFormat {
     pub width: u32,
     pub height: u32,
+    pub layout: PixelLayout,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,10 +102,14 @@ fn header(video: VideoFormat, audio: AudioFormat) -> Vec<u8> {
         uint(&[0x42, 0x85], 2),
     ]
     .concat();
+    let four_cc = match video.layout {
+        PixelLayout::Bgra => "BGRA",
+        PixelLayout::Nv12 => "NV12",
+    };
     let video_settings = [
         uint(&[0xB0], u64::from(video.width)),
         uint(&[0xBA], u64::from(video.height)),
-        text(&[0x2E, 0xB5, 0x24], "BGRA"),
+        text(&[0x2E, 0xB5, 0x24], four_cc),
     ]
     .concat();
     let audio_settings = [
