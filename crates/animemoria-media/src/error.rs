@@ -12,6 +12,8 @@ pub enum MediaError {
     Encoder(String),
     #[error("no usable H.264 encoder")]
     NoEncoder,
+    #[error("recording did not reach the requested time")]
+    NotCovered,
     #[error("nothing to export")]
     EmptyClip,
     #[error("crop is not inside the picture")]

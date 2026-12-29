@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use animemoria_core::PixelRect;
 use winsafe as w;
 
 use super::platform;
-use crate::{CaptureError, Desktop, WindowGeometry, WindowInfo};
+use super::sessions::audible_processes;
+use crate::{CaptureError, Desktop, WindowGeometry, WindowInfo, counter_to_time};
 
 const VIEWPORT_CLASS: &str = "Chrome_RenderWidgetHostHWND";
 
@@ -18,9 +21,13 @@ impl WindowsDesktop {
 impl Desktop for WindowsDesktop {
     fn windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
         let foreground = w::HWND::GetForegroundWindow().map(|window| id(&window));
+        let audible = audible_processes()?;
         let mut found = Vec::new();
         w::EnumWindows(|window| {
-            found.extend(describe(&window, foreground));
+            found.extend(describe(&window, foreground).map(|info| WindowInfo {
+                audible: audible.contains(&info.process_id),
+                ..info
+            }));
             true
         })
         .map_err(platform)?;
@@ -37,6 +44,12 @@ impl Desktop for WindowsDesktop {
         })
         .map_err(platform)?;
         found.ok_or(CaptureError::WindowNotFound)?
+    }
+
+    fn now(&self) -> Result<Duration, CaptureError> {
+        let counter = w::QueryPerformanceCounter().map_err(platform)?;
+        let frequency = w::QueryPerformanceFrequency().map_err(platform)?;
+        counter_to_time(counter, frequency).ok_or_else(|| platform("clock is out of range"))
     }
 }
 
@@ -55,6 +68,7 @@ fn describe(window: &w::HWND, foreground: Option<u64>) -> Option<WindowInfo> {
         title,
         process_id,
         active: foreground == Some(id(window)),
+        audible: false,
     })
 }
 

@@ -96,11 +96,16 @@ mod platform {
         path(endpoint).to_fs_name::<GenericFilePath>()
     }
 
-    pub fn listen(endpoint: &Endpoint) -> Result<Listener, IpcError> {
+    fn remove_stale(endpoint: &Endpoint) -> Result<(), IpcError> {
         let path = path(endpoint);
         if path.exists() && Stream::connect(name(endpoint)?).is_err() {
             std::fs::remove_file(&path)?;
         }
+        Ok(())
+    }
+
+    pub fn listen(endpoint: &Endpoint) -> Result<Listener, IpcError> {
+        remove_stale(endpoint)?;
         create(ListenerOptions::new().name(name(endpoint)?).mode(0o600))
     }
 }

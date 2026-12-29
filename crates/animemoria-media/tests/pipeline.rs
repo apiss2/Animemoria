@@ -8,6 +8,7 @@ use animemoria_media::{
 };
 
 const RATE: u32 = 48_000;
+const WAIT: Duration = Duration::from_secs(20);
 const STEP: Duration = Duration::from_millis(100);
 const BARS: [[u8; 3]; 8] = [
     [255, 255, 255],
@@ -116,7 +117,7 @@ fn saves_the_recording_as_tagged_bt709_with_accurate_colors() {
     record(&mut recorder, 0..30, 320, 180);
     recorder.seal().unwrap();
     let output = folder.0.join("bars.mp4");
-    let clips = recorder.tail(Duration::from_secs(60)).unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     export(&settings(), &clips, None, &output).unwrap();
 
     let info = probe(
@@ -149,7 +150,7 @@ fn keeps_recording_across_a_resize_and_exports_at_the_first_size() {
     record(&mut recorder, 0..20, 320, 180);
     record(&mut recorder, 20..40, 401, 301);
     recorder.seal().unwrap();
-    let clips = recorder.tail(Duration::from_secs(60)).unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     let sizes: Vec<_> = clips
         .iter()
         .map(|c| (c.info.width, c.info.height))
@@ -171,7 +172,7 @@ fn joins_sealed_segments_without_encoding_again() {
     recorder.seal().unwrap();
     record(&mut recorder, 15..30, 320, 180);
     recorder.seal().unwrap();
-    let clips = recorder.tail(Duration::from_secs(60)).unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     assert_eq!(clips.len(), 2);
     let output = folder.0.join("joined.mp4");
     export(&settings(), &clips, None, &output).unwrap();
@@ -187,6 +188,7 @@ fn crops_by_ratio() {
     recorder.seal().unwrap();
     let clips = recorder
         .clips(Duration::ZERO, Duration::from_secs(1))
+        .wait(WAIT)
         .unwrap();
     let output = folder.0.join("cropped.mp4");
     let crop = CropRatio {
@@ -209,7 +211,7 @@ fn rejects_exports_that_cannot_be_made() {
     let mut recorder = recorder();
     record(&mut recorder, 0..12, 64, 64);
     recorder.seal().unwrap();
-    let clips = recorder.tail(Duration::from_secs(1)).unwrap();
+    let clips = recorder.tail(Duration::from_secs(1)).wait(WAIT).unwrap();
     let outside = CropRatio {
         x: 0.5,
         y: 0.0,
@@ -222,7 +224,7 @@ fn rejects_exports_that_cannot_be_made() {
     broken[0].bytes = b"not a movie".to_vec();
     let result = export(&settings(), &broken, None, &output);
     assert!(matches!(result, Err(MediaError::Encoder(message)) if !message.is_empty()));
-    assert!(!folder.0.join("none.mp4.parts").exists());
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
 
 #[test]
@@ -237,7 +239,13 @@ fn records_nothing_before_the_first_picture() {
     let mut recorder = recorder();
     recorder.push_audio(Duration::ZERO, &[0; 8]).unwrap();
     recorder.seal().unwrap();
-    assert!(recorder.tail(Duration::from_secs(1)).unwrap().is_empty());
+    assert!(
+        recorder
+            .tail(Duration::from_secs(1))
+            .wait(WAIT)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(recorder.buffered_bytes(), 0);
     assert_eq!(recorder.elapsed(STEP), Duration::ZERO);
 }
@@ -273,17 +281,65 @@ fn keeps_timestamps_strictly_increasing() {
     assert_eq!(clock.next(at(2_000)), at(2_000));
 }
 
+fn frames(folder: &Folder, name: &str, clips: &[animemoria_media::Clip]) -> u32 {
+    let output = folder.0.join(name);
+    export(&settings(), clips, None, &output).unwrap();
+    let info = probe(&output, "stream=nb_read_frames");
+    info.trim().rsplit('=').next().unwrap().parse().unwrap()
+}
+
 #[test]
-fn saving_includes_the_pictures_still_being_encoded() {
-    let folder = Folder::new("open");
+fn saves_while_recording_without_splitting_the_stream() {
+    let folder = Folder::new("live");
     let mut recorder = recorder();
     record(&mut recorder, 0..15, 320, 180);
-    let clips = recorder.tail(Duration::from_secs(60)).unwrap();
-    record(&mut recorder, 15..20, 320, 180);
-    let output = folder.0.join("open.mp4");
-    export(&settings(), &clips, None, &output).unwrap();
-    assert!(probe(&output, "stream=nb_read_frames").contains("nb_read_frames=15"));
-    assert_eq!(recorder.tail(Duration::from_secs(60)).unwrap().len(), 2);
+    let requested = recorder.tail(Duration::from_secs(60));
+    let waiting = std::thread::spawn(move || requested.wait(WAIT).unwrap());
+    record(&mut recorder, 15..30, 320, 180);
+    let first = waiting.join().unwrap();
+    assert_eq!(first.len(), 1);
+    let saved = frames(&folder, "first.mp4", &first);
+    assert!((15..=20).contains(&saved), "{saved}");
+    recorder.seal().unwrap();
+    let all = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(frames(&folder, "all.mp4", &all), 30);
+}
+
+#[test]
+fn a_still_silent_picture_is_still_saved() {
+    let folder = Folder::new("still");
+    let mut recorder = recorder();
+    recorder
+        .push_video(Duration::ZERO, format(320, 180), bars(320, 180))
+        .unwrap();
+    for tick in 1..=30 {
+        recorder.tick(STEP * tick).unwrap();
+    }
+    let requested = recorder.clips(Duration::ZERO, Duration::from_secs(2));
+    let clips = requested.wait(WAIT).unwrap();
+    let saved = frames(&folder, "still.mp4", &clips);
+    assert!(saved >= 20, "{saved}");
+}
+
+#[test]
+fn gives_up_when_the_requested_time_is_never_recorded() {
+    let mut recorder = recorder();
+    record(&mut recorder, 0..5, 320, 180);
+    let future = recorder.clips(Duration::ZERO, Duration::from_secs(100));
+    let result = future.wait(Duration::from_millis(200));
+    assert!(matches!(result, Err(MediaError::NotCovered)));
+}
+
+#[test]
+fn a_leftover_working_folder_does_not_block_an_export() {
+    let folder = Folder::new("leftover");
+    let mut recorder = recorder();
+    record(&mut recorder, 0..5, 64, 64);
+    recorder.seal().unwrap();
+    let clips = recorder.tail(Duration::from_secs(5)).wait(WAIT).unwrap();
+    std::fs::create_dir(folder.0.join("out.mp4.parts")).unwrap();
+    assert_eq!(frames(&folder, "out.mp4", &clips), 5);
 }
 
 #[test]

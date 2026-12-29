@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::ffmpeg;
 use crate::{Clip, EncodeSettings, MediaError};
@@ -67,8 +68,10 @@ struct Parts {
 
 impl Parts {
     fn write(clips: &[Clip], output: &Path) -> Result<Self, MediaError> {
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
         let mut directory = output.as_os_str().to_owned();
-        directory.push(".parts");
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        directory.push(format!(".{}-{sequence}.parts", std::process::id()));
         let directory = PathBuf::from(directory);
         fs::create_dir(&directory)?;
         let mut parts = Self {

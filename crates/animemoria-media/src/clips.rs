@@ -42,9 +42,3 @@ pub(crate) fn range(ring: &FragmentRing, start: Duration, end: Duration) -> io::
     ring.write_range(start, end, collector(&clips))?;
     Ok(clips.take())
 }
-
-pub(crate) fn tail(ring: &FragmentRing, length: Duration) -> io::Result<Vec<Clip>> {
-    let clips = Rc::default();
-    ring.write_tail(length, collector(&clips))?;
-    Ok(clips.take())
-}

@@ -10,9 +10,10 @@ use windows_capture::settings::{
 };
 use windows_capture::window::Window;
 
+use super::convert::Nv12Converter;
 use super::platform;
 use crate::{
-    CaptureError, CaptureEvent, CaptureSession, EventSink, FrameLimiter, SizeTracker, VideoSource,
+    CaptureError, CaptureEvent, CaptureSession, EventSink, FramePlan, FramePlanner, VideoSource,
 };
 
 const DELIVERY_INTERVAL: Duration = Duration::from_millis(1);
@@ -76,31 +77,44 @@ impl Drop for VideoSession {
 
 struct Grabber {
     sink: EventSink,
-    size: SizeTracker,
-    limiter: FrameLimiter,
-    scratch: Vec<u8>,
+    planner: FramePlanner,
+    converter: Option<Nv12Converter>,
 }
 
 impl Grabber {
     fn forward(&mut self, frame: &mut Frame) -> Result<bool, CaptureError> {
         let ticks = frame.timestamp().map_err(platform)?.Duration;
-        let at = Duration::from_nanos(u64::try_from(ticks).map_err(platform)? * 100);
-        if !self.limiter.admits(at) {
+        let Some(plan) = self.planner.plan(ticks, frame.width(), frame.height()) else {
             return Ok(true);
+        };
+        let pixels = self.convert(frame, (plan.width, plan.height))?;
+        Ok(self.emit(plan, pixels))
+    }
+
+    fn convert(&mut self, frame: &Frame, size: (u32, u32)) -> Result<Vec<u8>, CaptureError> {
+        let current = self.converter.take().filter(|c| c.size() == size);
+        let converter = match current {
+            Some(converter) => converter,
+            None => Nv12Converter::new(frame.device(), frame.device_context(), size)?,
+        };
+        let pixels = converter.convert(frame.as_raw_texture())?;
+        self.converter = Some(converter);
+        Ok(pixels)
+    }
+
+    fn emit(&self, plan: FramePlan, pixels: Vec<u8>) -> bool {
+        let at = plan.at;
+        if let Some((width, height)) = plan.resized
+            && !self.sink.send(CaptureEvent::Resized { at, width, height })
+        {
+            return false;
         }
         let format = VideoFormat {
-            width: frame.width(),
-            height: frame.height(),
-            layout: PixelLayout::Bgra,
+            width: plan.width,
+            height: plan.height,
+            layout: PixelLayout::Nv12,
         };
-        let buffer = frame.buffer().map_err(platform)?;
-        let pixels = buffer.as_nopadding_buffer(&mut self.scratch).to_vec();
-        let VideoFormat { width, height, .. } = format;
-        let resized = self.size.changed(width, height);
-        if resized && !self.sink.send(CaptureEvent::Resized { at, width, height }) {
-            return Ok(false);
-        }
-        Ok(self.sink.send(CaptureEvent::Video { at, format, pixels }))
+        self.sink.send(CaptureEvent::Video { at, format, pixels })
     }
 }
 
@@ -111,9 +125,8 @@ impl GraphicsCaptureApiHandler for Grabber {
     fn new(context: Context<Self::Flags>) -> Result<Self, CaptureError> {
         Ok(Self {
             sink: context.flags,
-            size: SizeTracker::default(),
-            limiter: FrameLimiter::default(),
-            scratch: Vec::new(),
+            planner: FramePlanner::default(),
+            converter: None,
         })
     }
 

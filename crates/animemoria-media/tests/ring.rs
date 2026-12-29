@@ -258,3 +258,37 @@ fn rejects_a_box_larger_than_the_limit() {
     let mut ring = FragmentRing::new(seconds(60), 16);
     assert_eq!(ring.push(&words(&[1_000, 0])), Err(RingError::BoxTooLarge));
 }
+
+fn timed_fragment(second: u64, header: &[u32], run: &[u32]) -> Vec<u8> {
+    let mut decode = words(&[0x0100_0000]);
+    decode.extend((second * 1_000).to_be_bytes());
+    let boxes = [
+        boxed("tfhd", &words(header)),
+        boxed("tfdt", &decode),
+        boxed("trun", &words(run)),
+    ]
+    .concat();
+    let moof = boxed("traf", &boxes);
+    [boxed("moof", &moof), boxed("mdat", b"x")].concat()
+}
+
+fn covered(header: &[u32], run: &[u32]) -> Result<Option<Duration>, RingError> {
+    let mut ring = FragmentRing::new(seconds(60), 1 << 20);
+    ring.push(&[init(), timed_fragment(1, header, run)].concat())?;
+    Ok(ring.covered_until())
+}
+
+#[test]
+fn knows_how_far_the_fragments_reach() {
+    let millis = |value| Ok(Some(Duration::from_millis(value)));
+    assert_eq!(covered(&[0, 1], &[0x100, 2, 300, 200]), millis(1_500));
+    let all = [0xF05, 2, 0, 0, 300, 9, 9, 9, 200, 9, 9, 9];
+    assert_eq!(covered(&[0, 1], &all), millis(1_500));
+    assert_eq!(covered(&[0x0B, 1, 0, 0, 0, 100], &[0, 4]), millis(1_400));
+    assert_eq!(covered(&[0x08, 1, 100], &[0, 2]), millis(1_200));
+    assert_eq!(
+        covered(&[0, 1], &[0x100, 3, 300]),
+        Err(RingError::MalformedBox)
+    );
+    assert_eq!(FragmentRing::new(seconds(1), 64).covered_until(), None);
+}

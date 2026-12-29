@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use animemoria_media::AudioFormat;
 use wasapi::{
@@ -9,7 +8,7 @@ use wasapi::{
 };
 
 use super::platform;
-use crate::{AudioSource, CaptureError, CaptureEvent, CaptureSession, EventSink};
+use crate::{AudioSource, CaptureError, CaptureEvent, CaptureSession, EventSink, ticks_to_time};
 
 pub const APPLICATION_AUDIO: AudioFormat = AudioFormat {
     sample_rate: 48_000,
@@ -72,6 +71,23 @@ struct Stream {
 
 fn open(process_id: u32) -> Result<Stream, CaptureError> {
     windows_core::init_mta().map_err(platform)?;
+    let client = loopback(process_id)?;
+    let (event, capture) = handles(&client)?;
+    client.start_stream().map_err(platform)?;
+    Ok(Stream {
+        client,
+        capture,
+        event,
+    })
+}
+
+fn handles(client: &AudioClient) -> Result<(Handle, AudioCaptureClient), CaptureError> {
+    let event = client.set_get_eventhandle().map_err(platform)?;
+    let capture = client.get_audiocaptureclient().map_err(platform)?;
+    Ok((event, capture))
+}
+
+fn loopback(process_id: u32) -> Result<AudioClient, CaptureError> {
     let format = WaveFormat::new(
         32,
         32,
@@ -90,14 +106,7 @@ fn open(process_id: u32) -> Result<Stream, CaptureError> {
     client
         .initialize_client(&format, Direction::Capture, mode, None)
         .map_err(platform)?;
-    let event = client.set_get_eventhandle().map_err(platform)?;
-    let capture = client.get_audiocaptureclient().map_err(platform)?;
-    client.start_stream().map_err(platform)?;
-    Ok(Stream {
-        client,
-        capture,
-        event,
-    })
+    Ok(client)
 }
 
 fn run(process_id: u32, sink: &EventSink, ready: &Sender<Result<(), CaptureError>>) {
@@ -137,7 +146,7 @@ fn drain(
         > 0
     {
         let info = capture.read_from_device_to_deque(bytes).map_err(platform)?;
-        let at = Duration::from_nanos(info.timestamp * 100);
+        let at = ticks_to_time(info.timestamp);
         let samples = bytes.drain(..).collect();
         if !sink.send(CaptureEvent::Audio { at, samples }) {
             break;

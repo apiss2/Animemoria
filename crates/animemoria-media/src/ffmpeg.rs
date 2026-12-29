@@ -42,10 +42,18 @@ impl VideoEncoder {
 
     fn options(self) -> &'static [&'static str] {
         match self {
-            Self::Nvenc => &["-forced-idr", "1"],
-            Self::Qsv => &["-forced_idr", "1"],
-            Self::X264 => &["-preset", "veryfast", "-forced-idr", "1"],
-            Self::Amf | Self::MediaFoundation | Self::VideoToolbox => &[],
+            Self::Nvenc => &["-forced-idr", "1", "-delay", "0"],
+            Self::Qsv => &["-forced_idr", "1", "-async_depth", "1"],
+            Self::X264 => &[
+                "-preset",
+                "veryfast",
+                "-tune",
+                "zerolatency",
+                "-forced-idr",
+                "1",
+            ],
+            Self::VideoToolbox => &["-realtime", "1"],
+            Self::Amf | Self::MediaFoundation => &[],
         }
     }
 
@@ -61,7 +69,7 @@ impl VideoEncoder {
             "-g",
             "600",
             "-force_key_frames",
-            "expr:gte(t,n_forced*1)",
+            "expr:gte(t,n_forced*0.5)",
             "-color_range",
             "tv",
             "-colorspace",

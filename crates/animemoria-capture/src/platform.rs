@@ -1,4 +1,6 @@
-use animemoria_core::PixelRect;
+use std::time::Duration;
+
+use animemoria_core::{PixelRect, Playback, WindowState};
 use thiserror::Error;
 
 use crate::EventSink;
@@ -17,6 +19,18 @@ pub struct WindowInfo {
     pub title: String,
     pub process_id: u32,
     pub active: bool,
+    pub audible: bool,
+}
+
+impl WindowInfo {
+    pub fn state(&self, playback: Playback) -> WindowState {
+        WindowState {
+            id: self.id,
+            playback,
+            audible: self.audible,
+            active: self.active,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +42,7 @@ pub struct WindowGeometry {
 pub trait Desktop {
     fn windows(&self) -> Result<Vec<WindowInfo>, CaptureError>;
     fn geometry(&self, window: u64) -> Result<WindowGeometry, CaptureError>;
+    fn now(&self) -> Result<Duration, CaptureError>;
 }
 
 pub trait CaptureSession {

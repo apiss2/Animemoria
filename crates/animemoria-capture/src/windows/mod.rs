@@ -1,5 +1,7 @@
 mod audio;
+mod convert;
 mod desktop;
+mod sessions;
 mod video;
 
 pub use audio::{APPLICATION_AUDIO, WindowsAudio};

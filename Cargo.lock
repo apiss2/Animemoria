@@ -59,6 +59,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wasapi",
+ "windows",
  "windows-capture",
  "windows-core 0.101.0",
  "winsafe",

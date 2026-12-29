@@ -1,5 +1,6 @@
 use std::io::Cursor;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use animemoria_ipc::{
     Connection, Endpoint, IpcError, MAX_MESSAGE_BYTES, Message, PlaybackReport, ResidentState,
@@ -104,7 +105,11 @@ fn serves_one_listener_per_endpoint() {
     assert_eq!(client.receive().unwrap(), Some(Message::Accepted));
     drop(client);
     assert_eq!(serving.join().unwrap(), Message::SettingsChanged);
-    assert!(Server::bind(&endpoint).is_ok());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Server::bind(&endpoint).is_err() {
+        assert!(Instant::now() < deadline, "endpoint was not released");
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]

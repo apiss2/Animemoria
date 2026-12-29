@@ -6,6 +6,8 @@ mod matroska;
 mod raw;
 mod recorder;
 mod ring;
+mod shared;
+mod snapshot;
 
 pub use clips::Clip;
 pub use error::MediaError;
@@ -15,3 +17,4 @@ pub use matroska::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat}
 pub use raw::{RawFrame, RawFrameRing};
 pub use recorder::{EncodeSettings, Monotonic, Recorder};
 pub use ring::{ClipInfo, FragmentRing, RingError};
+pub use snapshot::Snapshot;

@@ -1,9 +1,12 @@
+use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::Duration;
 
 use animemoria_capture::{
-    CaptureEvent, EventSink, FrameLimiter, LayoutError, Plane, SizeTracker, interleave, pack_rows,
+    CaptureEvent, EventSink, FrameLimiter, FramePlanner, LayoutError, Plane, Process, SizeTracker,
+    WindowInfo, counter_to_time, interleave, owners_of, pack_nv12, pack_rows, ticks_to_time,
 };
+use animemoria_core::{Playback, Reason, resolve_target};
 
 fn packed(bytes: &[u8], row: usize, height: usize, stride: usize) -> Result<Vec<u8>, LayoutError> {
     let mut packed = Vec::new();
@@ -120,4 +123,93 @@ fn delivers_at_most_sixty_frames_a_second() {
         let count = admitted(period, 0);
         assert!((590..=602).contains(&count), "{period}: {count}");
     }
+}
+
+#[test]
+fn plans_even_frames_and_reports_resizes() {
+    let mut planner = FramePlanner::default();
+    let first = planner.plan(10_000_000, 1283, 721).unwrap();
+    assert_eq!(first.at, Duration::from_secs(1));
+    assert_eq!(
+        (first.width, first.height, first.resized),
+        (1282, 720, None)
+    );
+    assert_eq!(planner.plan(10_000_001, 1283, 721), None);
+    let next = planner.plan(10_200_000, 800, 600).unwrap();
+    assert_eq!(next.resized, Some((800, 600)));
+}
+
+#[test]
+fn skips_frames_that_cannot_be_encoded() {
+    let mut planner = FramePlanner::default();
+    assert_eq!(planner.plan(-1, 640, 360), None);
+    assert_eq!(planner.plan(10_000_000, 1, 360), None);
+    assert_eq!(planner.plan(10_000_000, 640, 1), None);
+    assert!(planner.plan(10_000_000, 2, 2).is_some());
+    assert_eq!(ticks_to_time(u64::MAX), Duration::from_nanos(u64::MAX));
+}
+
+#[test]
+fn packs_both_planes_of_a_padded_nv12_picture() {
+    let mapped = [1, 2, 0, 3, 4, 0, 5, 6, 0];
+    assert_eq!(pack_nv12(&mapped, 3, 2, 2).unwrap(), [1, 2, 3, 4, 5, 6]);
+    for (length, pitch) in [(5, 3), (8, 3), (9, usize::MAX), (9, 1)] {
+        let result = pack_nv12(&mapped[..length], pitch, 2, 2);
+        assert_eq!(result, Err(LayoutError::Plane), "{length} {pitch}");
+    }
+}
+
+fn processes(list: &[(u32, u32, &str)]) -> HashMap<u32, Process> {
+    list.iter()
+        .map(|&(id, parent, name)| {
+            let name = name.to_owned();
+            (id, Process { parent, name })
+        })
+        .collect()
+}
+
+#[test]
+fn a_playing_child_process_counts_for_its_own_program_only() {
+    let table = processes(&[
+        (1, 0, "explorer.exe"),
+        (2, 1, "chrome.exe"),
+        (3, 2, "Chrome.exe"),
+        (4, 3, "chrome.exe"),
+    ]);
+    assert_eq!(owners_of(&table, &[4]), HashSet::from([2, 3, 4]));
+    assert_eq!(owners_of(&table, &[9]), HashSet::from([9]));
+    assert!(owners_of(&table, &[]).is_empty());
+}
+
+#[test]
+fn a_loop_in_the_process_table_ends() {
+    let table = processes(&[(5, 6, "a.exe"), (6, 5, "a.exe")]);
+    assert_eq!(owners_of(&table, &[5]), HashSet::from([5, 6]));
+}
+
+#[test]
+fn window_information_feeds_target_resolution() {
+    let window = WindowInfo {
+        id: 7,
+        title: "player".into(),
+        process_id: 1,
+        active: false,
+        audible: true,
+    };
+    let windows = [window.state(Playback::Unknown)];
+    assert_eq!(
+        resolve_target(&windows, None, Duration::ZERO),
+        Some((7, Reason::Audio))
+    );
+}
+
+#[test]
+fn converts_a_performance_counter_to_time() {
+    let time = counter_to_time(25_000_000, 10_000_000);
+    assert_eq!(time, Some(Duration::from_millis(2_500)));
+    let long = counter_to_time(i64::MAX / 2, 10_000_000_000);
+    assert_eq!(long.map(|t| t.as_secs()), Some(461_168_601));
+    assert_eq!(counter_to_time(-1, 10), None);
+    assert_eq!(counter_to_time(1, 0), None);
+    assert_eq!(counter_to_time(i64::MAX, 1), None);
 }

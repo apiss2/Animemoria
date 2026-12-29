@@ -99,7 +99,8 @@ impl FrameLimiter {
         if earliest < self.due {
             return false;
         }
-        self.due = self.due.max(at.saturating_sub(FRAME_INTERVAL)) + FRAME_INTERVAL;
+        let idle = at > self.due + FRAME_INTERVAL;
+        self.due = if idle { at } else { self.due } + FRAME_INTERVAL;
         true
     }
 }
