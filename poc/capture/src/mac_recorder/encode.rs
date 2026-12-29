@@ -74,7 +74,7 @@ pub fn feed_encoder(
 }
 
 pub fn fill_ring(mut encoded: impl Read, retain: Duration) -> Result<FragmentRing> {
-    let mut ring = FragmentRing::new(retain);
+    let mut ring = FragmentRing::new(retain, usize::MAX);
     let mut chunk = vec![0; 1 << 16];
     loop {
         let length = encoded.read(&mut chunk)?;
@@ -92,7 +92,13 @@ pub fn save(ring: &FragmentRing, ffmpeg: &str, output: &str) -> Result<()> {
         .stdin(Stdio::piped())
         .spawn()?;
     let input = remuxer.stdin.take().context("remuxer stdin missing")?;
-    ring.write_to(BufWriter::new(input))?;
+    let mut input = Some(input);
+    ring.write_range(Duration::ZERO, Duration::MAX, |_| {
+        input
+            .take()
+            .map(BufWriter::new)
+            .ok_or_else(|| std::io::Error::other("ring holds several segments"))
+    })?;
     let status = remuxer.wait()?;
     if !status.success() {
         bail!("remux failed: {status}");

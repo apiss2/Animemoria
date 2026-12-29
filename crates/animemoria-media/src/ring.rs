@@ -10,6 +10,15 @@ pub enum RingError {
     NoVideoTrack,
     #[error("fragment has no video timestamp")]
     NoTimestamp,
+    #[error("MP4 box exceeds the memory limit")]
+    BoxTooLarge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClipInfo {
+    pub start: Duration,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -25,30 +34,49 @@ struct Fragment {
     bytes: Vec<u8>,
 }
 
-pub struct FragmentRing {
-    retain: Duration,
-    pending: Vec<u8>,
+#[derive(Default)]
+struct Segment {
+    offset: Duration,
+    width: u32,
+    height: u32,
     init: Vec<u8>,
     clock: Option<VideoClock>,
-    open: Option<Fragment>,
     fragments: VecDeque<Fragment>,
 }
 
+pub struct FragmentRing {
+    retain: Duration,
+    max_bytes: usize,
+    pending: Vec<u8>,
+    open: Option<Fragment>,
+    next: (Duration, u32, u32),
+    segments: VecDeque<Segment>,
+}
+
 impl FragmentRing {
-    pub fn new(retain: Duration) -> Self {
+    pub fn new(retain: Duration, max_bytes: usize) -> Self {
         Self {
             retain,
+            max_bytes,
             pending: Vec::new(),
-            init: Vec::new(),
-            clock: None,
             open: None,
-            fragments: VecDeque::new(),
+            next: (Duration::ZERO, 0, 0),
+            segments: VecDeque::new(),
         }
+    }
+
+    pub fn begin_segment(&mut self, offset: Duration, width: u32, height: u32) {
+        self.pending.clear();
+        self.open = None;
+        self.next = (offset, width, height);
     }
 
     pub fn push(&mut self, bytes: &[u8]) -> Result<(), RingError> {
         self.pending.extend_from_slice(bytes);
         while let Some(length) = box_length(&self.pending)? {
+            if length > self.max_bytes {
+                return Err(RingError::BoxTooLarge);
+            }
             if self.pending.len() < length {
                 break;
             }
@@ -60,43 +88,100 @@ impl FragmentRing {
     }
 
     pub fn len(&self) -> usize {
-        self.fragments.len()
+        self.segments.iter().map(|s| s.fragments.len()).sum()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.fragments.is_empty()
+        self.len() == 0
     }
 
     pub fn byte_len(&self) -> usize {
-        self.fragments.iter().map(|f| f.bytes.len()).sum()
+        self.fragments().map(|f| f.bytes.len()).sum()
     }
 
-    pub fn write_to(&self, mut output: impl Write) -> io::Result<()> {
-        output.write_all(&self.init)?;
-        for fragment in &self.fragments {
-            output.write_all(&fragment.bytes)?;
+    pub fn newest_start(&self) -> Option<Duration> {
+        self.fragments().next_back().map(|f| f.start)
+    }
+
+    pub fn write_range<W: Write>(
+        &self,
+        start: Duration,
+        end: Duration,
+        mut open: impl FnMut(ClipInfo) -> io::Result<W>,
+    ) -> io::Result<()> {
+        let mut following = self.fragments().skip(1).map(|f| f.start);
+        for segment in &self.segments {
+            let chosen: Vec<&Fragment> = segment
+                .fragments
+                .iter()
+                .filter(|fragment| {
+                    let until = following.next().unwrap_or(Duration::MAX);
+                    fragment.start < end && until > start
+                })
+                .collect();
+            let Some(first) = chosen.first() else {
+                continue;
+            };
+            let mut output = open(ClipInfo {
+                start: first.start,
+                width: segment.width,
+                height: segment.height,
+            })?;
+            output.write_all(&segment.init)?;
+            for fragment in &chosen {
+                output.write_all(&fragment.bytes)?;
+            }
+            output.flush()?;
         }
-        output.flush()
+        Ok(())
+    }
+
+    pub fn write_tail<W: Write>(
+        &self,
+        length: Duration,
+        open: impl FnMut(ClipInfo) -> io::Result<W>,
+    ) -> io::Result<()> {
+        let newest = self.newest_start().unwrap_or_default();
+        self.write_range(newest.saturating_sub(length), Duration::MAX, open)
+    }
+
+    fn fragments(&self) -> impl DoubleEndedIterator<Item = &Fragment> {
+        self.segments.iter().flat_map(|s| &s.fragments)
     }
 
     fn accept(&mut self, whole: Vec<u8>) -> Result<(), RingError> {
+        if &whole[4..8] == b"ftyp" {
+            let (offset, width, height) = self.next;
+            self.open = None;
+            self.segments.retain(|s| !s.fragments.is_empty());
+            self.segments.push_back(Segment {
+                offset,
+                width,
+                height,
+                init: whole,
+                ..Segment::default()
+            });
+            return Ok(());
+        }
+        let Some(segment) = self.segments.back_mut() else {
+            return Err(RingError::NoVideoTrack);
+        };
         match &whole[4..8] {
-            b"ftyp" => self.init = whole,
             b"moov" => {
-                self.clock = Some(video_clock(&whole)?);
-                self.init.extend_from_slice(&whole);
+                segment.clock = Some(video_clock(&whole)?);
+                segment.init.extend_from_slice(&whole);
             }
             b"moof" => {
-                let clock = self.clock.ok_or(RingError::NoVideoTrack)?;
+                let clock = segment.clock.ok_or(RingError::NoVideoTrack)?;
                 self.open = Some(Fragment {
-                    start: fragment_start(&whole, clock)?,
+                    start: segment.offset + fragment_start(&whole, clock)?,
                     bytes: whole,
                 });
             }
             b"mdat" => {
                 let mut fragment = self.open.take().ok_or(RingError::MalformedBox)?;
                 fragment.bytes.extend_from_slice(&whole);
-                self.fragments.push_back(fragment);
+                segment.fragments.push_back(fragment);
                 self.evict();
             }
             _ => {}
@@ -105,16 +190,24 @@ impl FragmentRing {
     }
 
     fn evict(&mut self) {
-        let Some(newest) = self.fragments.back().map(|f| f.start) else {
-            return;
-        };
-        while self
-            .fragments
-            .get(1)
-            .is_some_and(|second| newest.saturating_sub(second.start) >= self.retain)
-        {
-            self.fragments.pop_front();
+        while self.expired() || self.byte_len() > self.max_bytes {
+            let Some(oldest) = self.segments.front_mut() else {
+                return;
+            };
+            oldest.fragments.pop_front();
+            if oldest.fragments.is_empty() && self.segments.len() > 1 {
+                self.segments.pop_front();
+            }
         }
+    }
+
+    fn expired(&self) -> bool {
+        let Some(newest) = self.newest_start() else {
+            return false;
+        };
+        self.fragments()
+            .nth(1)
+            .is_some_and(|second| newest.saturating_sub(second.start) >= self.retain)
     }
 }
 
