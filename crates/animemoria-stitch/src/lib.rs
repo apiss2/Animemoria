@@ -1,6 +1,14 @@
-mod compose;
-mod motion;
-mod stitch;
+mod align;
+mod canvas;
+mod correlate;
+mod cuts;
+mod features;
+mod frame;
+mod mask;
+mod output;
 
-pub use motion::Shift;
-pub use stitch::{Frame, Panorama, StitchError, stitch};
+pub use align::{Alignment, Issue, Placement, Reason, align};
+pub use canvas::{Canvas, Mode};
+pub use cuts::{is_cut, segments};
+pub use frame::{Frame, StitchError};
+pub use mask::Area;

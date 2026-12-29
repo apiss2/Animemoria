@@ -35,3 +35,9 @@ opt-level = 3
 
 [profile.dev.package.imagequant]
 opt-level = 3
+
+[profile.dev.package.animemoria-stitch]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3

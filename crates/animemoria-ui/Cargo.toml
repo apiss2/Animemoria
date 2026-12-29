@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 animemoria-gif = { version = "0.0.0", path = "../animemoria-gif" }
+animemoria-stitch = { version = "0.0.0", path = "../animemoria-stitch" }
 animemoria-media = { version = "0.0.0", path = "../animemoria-media" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }

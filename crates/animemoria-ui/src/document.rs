@@ -20,6 +20,12 @@ pub enum EditError {
     Gif(#[from] animemoria_gif::GifError),
     #[error("対応していない形式です")]
     Unsupported,
+    #[error("パンを合成できません: {0}")]
+    Stitch(#[from] animemoria_stitch::StitchError),
+    #[error("区間が長すぎます。短くしてください")]
+    TooLong,
+    #[error("自動合成に自信がありません。ずれを確認して「確定」を押してください")]
+    Unconfirmed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

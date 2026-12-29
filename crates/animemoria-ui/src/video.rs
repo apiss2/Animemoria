@@ -49,6 +49,10 @@ impl Video {
         &self.path
     }
 
+    pub fn size(&self) -> (u32, u32) {
+        (self.info.width, self.info.height)
+    }
+
     pub fn duration(&self) -> Duration {
         self.info.duration
     }

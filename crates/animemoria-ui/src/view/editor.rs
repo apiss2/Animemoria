@@ -12,10 +12,20 @@ use super::canvas::{Shown, canvas};
 use super::{Workspace, line, page, section};
 
 #[derive(Clone, Copy)]
-struct Preview {
-    shown: Signal<Shown>,
+pub(super) struct Preview {
+    pub shown: Signal<Shown>,
     wanted: Signal<Option<Duration>>,
     busy: Signal<bool>,
+}
+
+impl Preview {
+    pub fn new() -> Self {
+        Self {
+            shown: signal(Shown::default()),
+            wanted: signal(None),
+            busy: signal(false),
+        }
+    }
 }
 
 fn crop_of(document: &Document) -> Crop {
@@ -33,7 +43,7 @@ fn change_crop(workspace: &Workspace, change: impl FnOnce(&mut Crop)) {
     });
 }
 
-fn show_picture(preview: Preview, picture: &Picture) {
+pub(super) fn show_picture(preview: Preview, picture: &Picture) {
     let rgba = picture
         .rgb
         .as_chunks::<3>()
@@ -55,7 +65,7 @@ fn still_of(workspace: &Workspace) -> Option<Still> {
     }
 }
 
-fn video_of(workspace: &Workspace) -> Option<(Video, Tools)> {
+pub(super) fn video_of(workspace: &Workspace) -> Option<(Video, Tools)> {
     match (
         workspace.document.get_untracked(),
         workspace.tools.get_untracked(),
@@ -75,7 +85,7 @@ fn show_still(workspace: &Workspace, preview: Preview) {
     }
 }
 
-fn seek(workspace: &Workspace, preview: Preview, time: Duration) {
+pub(super) fn seek(workspace: &Workspace, preview: Preview, time: Duration) {
     preview.wanted.set(Some(time));
     if !preview.busy.get_untracked() {
         extract(workspace.clone(), preview);
@@ -115,11 +125,12 @@ fn in_background(
     thread::spawn(move || done.send(job()));
 }
 
-fn drag(workspace: &Workspace, held: Signal<Option<(Grip, Crop)>>, event: &GrabEvent) {
-    let Some(document) = workspace.document.get_untracked() else {
-        return;
-    };
-    let crop = crop_of(&document);
+pub(super) fn drag(
+    crop: Crop,
+    held: Signal<Option<(Grip, Crop)>>,
+    event: &GrabEvent,
+    change: impl FnOnce(Crop),
+) {
     let size = (f64::from(event.rect.width), f64::from(event.rect.height));
     let fit = Fit::new(crop.bounds(), size);
     let start = fit.source((
@@ -134,11 +145,11 @@ fn drag(workspace: &Workspace, held: Signal<Option<(Grip, Crop)>>, event: &GrabE
             f64::from(event.total.x) / fit.scale,
             f64::from(event.total.y) / fit.scale,
         );
-        change_crop(workspace, |crop| *crop = from.dragged(grip, moved));
+        change(from.dragged(grip, moved));
     }
 }
 
-fn picture_area(workspace: Workspace, preview: Preview) -> Div {
+pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     let held = signal(None);
     let document = workspace.document;
     let props = move || {
@@ -151,12 +162,14 @@ fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     };
     div()
         .w_full()
-        .child(
-            canvas(props)
-                .w_full()
-                .h(430.0)
-                .on_grab(move |event| drag(&workspace, held, event)),
-        )
+        .child(canvas(props).w_full().h(430.0).on_grab(move |event| {
+            let Some(document) = workspace.document.get_untracked() else {
+                return;
+            };
+            drag(crop_of(&document), held, event, |next| {
+                change_crop(&workspace, |crop| *crop = next);
+            });
+        }))
         .child(text(move || {
             document
                 .get()
@@ -172,7 +185,7 @@ fn picture_area(workspace: Workspace, preview: Preview) -> Div {
         }))
 }
 
-fn shapes(workspace: &Workspace) -> Div {
+pub(super) fn shapes(workspace: &Workspace) -> Div {
     let choices = [
         (Shape::Free, "自由"),
         (Shape::Full, "全体"),
@@ -240,7 +253,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
     });
 }
 
-fn copy(picture: &Picture) -> Result<(), String> {
+pub(super) fn copy(picture: &Picture) -> Result<(), String> {
     let bytes = picture
         .rgb
         .as_chunks::<3>()
@@ -291,7 +304,7 @@ fn still_controls(workspace: Workspace, preview: Preview) -> Div {
         )
 }
 
-fn trim_slider(
+pub(super) fn trim_slider(
     workspace: &Workspace,
     preview: Preview,
     label: &'static str,
@@ -423,11 +436,7 @@ fn panel(workspace: Workspace) -> Div {
             "「最近の撮影」から開くか、ファイルをここへドロップしてください",
         ));
     };
-    let preview = Preview {
-        shown: signal(Shown::default()),
-        wanted: signal(None),
-        busy: signal(false),
-    };
+    let preview = Preview::new();
     let controls = match &document {
         Document::Still(_) => still_controls(workspace.clone(), preview),
         Document::Video(video) => video_controls(workspace.clone(), preview, video),

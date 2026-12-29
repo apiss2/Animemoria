@@ -23,4 +23,4 @@ pub use recorder::{EncodeSettings, Monotonic, Recorder};
 pub use ring::{ClipInfo, FragmentRing, RingError};
 pub use snapshot::Snapshot;
 pub use still::{rgb, write_png};
-pub use video::{Picture, VideoInfo, picture_at, probe};
+pub use video::{Cut, Picture, Pictures, VideoInfo, picture_at, probe, read_pictures};
