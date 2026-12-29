@@ -1,0 +1,100 @@
+use std::time::{Duration, Instant};
+
+use objc2::MainThreadOnly;
+use objc2::rc::Retained;
+use objc2_app_kit::{
+    NSBackingStoreType, NSColor, NSFont, NSPanel, NSScreen, NSStatusWindowLevel, NSTextAlignment,
+    NSTextField, NSWindowCollectionBehavior, NSWindowStyleMask,
+};
+use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
+
+const WIDTH: f64 = 420.0;
+const HEIGHT: f64 = 48.0;
+const TOP: f64 = 32.0;
+const FONT_SIZE: f64 = 18.0;
+const LINE_HEIGHT: f64 = 24.0;
+const SHOWN: Duration = Duration::from_millis(1500);
+
+pub struct Osd {
+    marker: MainThreadMarker,
+    panel: Retained<NSPanel>,
+    label: Retained<NSTextField>,
+    until: Option<Instant>,
+}
+
+impl Osd {
+    pub fn new(marker: MainThreadMarker) -> Self {
+        let panel = panel(marker);
+        let label = label(marker);
+        if let Some(content) = panel.contentView() {
+            content.addSubview(&label);
+        }
+        Self {
+            marker,
+            panel,
+            label,
+            until: None,
+        }
+    }
+
+    pub fn show(&mut self, text: &str) {
+        self.label.setStringValue(&NSString::from_str(text));
+        self.place();
+        self.panel.orderFrontRegardless();
+        self.until = Some(Instant::now() + SHOWN);
+    }
+
+    pub fn expire(&mut self) {
+        if self.until.is_some_and(|until| Instant::now() >= until) {
+            self.panel.orderOut(None);
+            self.until = None;
+        }
+    }
+
+    fn place(&self) {
+        let Some(screen) = NSScreen::mainScreen(self.marker) else {
+            return;
+        };
+        let area = screen.visibleFrame();
+        let origin = NSPoint::new(
+            area.origin.x + (area.size.width - WIDTH) / 2.0,
+            area.origin.y + area.size.height - TOP - HEIGHT,
+        );
+        self.panel.setFrameOrigin(origin);
+    }
+}
+
+fn panel(marker: MainThreadMarker) -> Retained<NSPanel> {
+    let area = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, HEIGHT));
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(marker),
+        area,
+        NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+        NSBackingStoreType::Buffered,
+        false,
+    );
+    panel.setLevel(NSStatusWindowLevel);
+    panel.setOpaque(false);
+    panel.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
+        0.09, 0.09, 0.13, 0.86,
+    )));
+    panel.setIgnoresMouseEvents(true);
+    panel.setHidesOnDeactivate(false);
+    panel.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    panel
+}
+
+fn label(marker: MainThreadMarker) -> Retained<NSTextField> {
+    let label = NSTextField::labelWithString(&NSString::new(), marker);
+    label.setFrame(NSRect::new(
+        NSPoint::new(12.0, (HEIGHT - LINE_HEIGHT) / 2.0),
+        NSSize::new(WIDTH - 24.0, LINE_HEIGHT),
+    ));
+    label.setAlignment(NSTextAlignment::Center);
+    label.setFont(Some(&NSFont::systemFontOfSize(FONT_SIZE)));
+    label.setTextColor(Some(&NSColor::whiteColor()));
+    label
+}

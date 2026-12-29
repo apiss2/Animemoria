@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+use std::process::Command;
 use std::time::Duration;
 
 use core_graphics::window::{
@@ -9,7 +11,10 @@ use objc2_quartz_core::CACurrentMediaTime;
 use screencapturekit::prelude::*;
 
 use super::{find, platform, shareable};
-use crate::{CaptureError, Desktop, WindowGeometry, WindowInfo, frontmost, full_rect};
+use crate::{
+    CaptureError, Desktop, Process, WindowGeometry, WindowInfo, application_processes,
+    audio_output_pids, frontmost, full_rect, owners_of,
+};
 
 pub struct MacDesktop;
 
@@ -26,8 +31,10 @@ impl Desktop for MacDesktop {
             shareable()?.windows().iter().filter_map(describe).collect();
         let ids: Vec<u32> = found.iter().map(|window| window.id as u32).collect();
         let active = frontmost(&front_to_back()?, &ids).map(u64::from);
+        let audible = audible_processes()?;
         for window in &mut found {
             window.active = active == Some(window.id);
+            window.audible = audible.contains(&window.process_id);
         }
         Ok(found)
     }
@@ -48,6 +55,36 @@ impl Desktop for MacDesktop {
     fn now(&self) -> Result<Duration, CaptureError> {
         Duration::try_from_secs_f64(CACurrentMediaTime()).map_err(platform)
     }
+}
+
+fn audible_processes() -> Result<HashSet<u32>, CaptureError> {
+    let playing = audio_output_pids(&output("pmset", &["-g", "assertions"])?);
+    Ok(owners_of(&lineage(&playing)?, &playing))
+}
+
+fn lineage(pids: &[u32]) -> Result<HashMap<u32, Process>, CaptureError> {
+    let mut known = HashMap::new();
+    let mut wanted = pids.to_vec();
+    while !wanted.is_empty() {
+        let list: Vec<String> = wanted.iter().map(u32::to_string).collect();
+        let arguments = ["-o", "pid=,ppid=,comm=", "-p", &list.join(",")];
+        let found = application_processes(&output("ps", &arguments)?);
+        wanted = found
+            .values()
+            .map(|process| process.parent)
+            .filter(|parent| *parent > 1 && !known.contains_key(parent))
+            .collect();
+        known.extend(found);
+    }
+    Ok(known)
+}
+
+fn output(program: &str, arguments: &[&str]) -> Result<String, CaptureError> {
+    let finished = Command::new(program)
+        .args(arguments)
+        .output()
+        .map_err(platform)?;
+    Ok(String::from_utf8_lossy(&finished.stdout).into_owned())
 }
 
 fn describe(window: &SCWindow) -> Option<WindowInfo> {

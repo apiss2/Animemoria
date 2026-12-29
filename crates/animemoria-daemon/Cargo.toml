@@ -30,6 +30,14 @@ tauri-winrt-notification = "0.9.0"
 tray-icon = "0.29.0"
 winsafe = { version = "0.0.29", features = ["gui", "user", "gdi", "advapi", "kernel"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+arboard = "3.7.0"
+global-hotkey = "0.11.0"
+objc2 = "0.6.3"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+tray-icon = "0.29.0"
+
 [dev-dependencies]
 png = "0.18"
 serde_json = "1"
