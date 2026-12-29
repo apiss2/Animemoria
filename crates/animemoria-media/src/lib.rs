@@ -8,6 +8,7 @@ mod recorder;
 mod ring;
 mod shared;
 mod snapshot;
+mod still;
 
 pub use clips::Clip;
 pub use error::MediaError;
@@ -18,3 +19,4 @@ pub use raw::{RawFrame, RawFrameRing};
 pub use recorder::{EncodeSettings, Monotonic, Recorder};
 pub use ring::{ClipInfo, FragmentRing, RingError};
 pub use snapshot::Snapshot;
+pub use still::{rgb, write_png};

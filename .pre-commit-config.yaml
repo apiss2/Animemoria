@@ -21,7 +21,7 @@ repos:
         pass_filenames: false
       - id: crap
         name: crap below 60
-        entry: cargo crap -p animemoria-core -p animemoria-ipc -p animemoria-capture -p animemoria-media -p animemoria-stitch -p animemoria-native-host --lcov target/lcov.info --threshold 60 --fail-above
+        entry: cargo crap -p animemoria-core -p animemoria-ipc -p animemoria-capture -p animemoria-media -p animemoria-stitch -p animemoria-native-host -p animemoria-daemon -p animemoria-ui --lcov target/lcov.info --threshold 60 --fail-above
         language: system
         files: (\.rs|Cargo\.(toml|lock))$
         pass_filenames: false

@@ -1,0 +1,190 @@
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use animemoria_capture::{CaptureError, CaptureEvent, EventSink};
+use animemoria_core::{CacheLimit, CaptureKind, EditMode, PixelRect};
+use animemoria_media::{RawFrame, rgb, write_png};
+
+use super::watch::stop;
+use super::{Event, Outcome, Resident};
+use crate::{Clipboard, cache, capture_path, region};
+
+const HALF_WINDOW: Duration = Duration::from_millis(500);
+const FIRST_FRAME: Duration = Duration::from_secs(2);
+
+pub(crate) struct Shot {
+    pub frame: RawFrame,
+    pub region: PixelRect,
+}
+
+pub(crate) struct Pending {
+    pub ticket: u64,
+    pub shot: Shot,
+    frames: Option<Vec<RawFrame>>,
+    capture: Option<i64>,
+}
+
+impl Resident {
+    pub(super) fn screenshot(&mut self, pressed: Instant) {
+        match self.shoot(pressed) {
+            Ok(()) => {}
+            Err(error) => self.report("撮影できません", &error.to_string()),
+        }
+    }
+
+    fn shoot(&mut self, pressed: Instant) -> Result<(), CaptureError> {
+        let now = self.platform.desktop.now()?;
+        let shown = now.saturating_sub(pressed.elapsed());
+        self.refresh_windows()?;
+        let window = self.target(now).ok_or(CaptureError::WindowNotFound)?;
+        let delay = Duration::from_secs_f64(self.settings.delay_seconds);
+        let captured = self.active.as_ref().is_some_and(|a| a.window == window);
+        let buffered = self.raw.select(shown, delay).filter(|_| captured).cloned();
+        let (frame, frames) = match buffered {
+            Some(frame) => (frame, None),
+            None => {
+                let frame = self.first_frame(window)?;
+                (frame.clone(), Some(vec![frame]))
+            }
+        };
+        let geometry = self.platform.desktop.geometry(window).ok();
+        let region = region(&frame, geometry, self.settings.aspect);
+        self.shots += 1;
+        self.save_picture(self.shots, &frame, region, pressed);
+        self.pending.push(Pending {
+            ticket: self.shots,
+            shot: Shot { frame, region },
+            frames,
+            capture: None,
+        });
+        Ok(())
+    }
+
+    fn first_frame(&self, window: u64) -> Result<RawFrame, CaptureError> {
+        let (sink, events) = EventSink::channel(4);
+        let session = self.platform.video.start(window, sink)?;
+        let deadline = Instant::now() + FIRST_FRAME;
+        let found = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match events.recv_timeout(left) {
+                Ok(CaptureEvent::Video { at, format, pixels }) => {
+                    break Ok(RawFrame {
+                        at,
+                        width: format.width,
+                        height: format.height,
+                        layout: format.layout,
+                        pixels: pixels.into(),
+                    });
+                }
+                Ok(CaptureEvent::Failed(error)) => break Err(error),
+                Ok(_) => {}
+                Err(_) => break Err(CaptureError::Platform("no picture arrived".into())),
+            }
+        };
+        drop(events);
+        stop(vec![session]);
+        found
+    }
+
+    fn save_picture(&self, ticket: u64, frame: &RawFrame, region: PixelRect, pressed: Instant) {
+        let path = capture_path(&self.save_root(), (self.clock)(), "png", Path::exists);
+        let clipboard = self
+            .settings
+            .copy_to_clipboard
+            .then(|| self.shell.clipboard.clone());
+        let (frame, events) = (frame.clone(), self.events.clone());
+        thread::spawn(move || {
+            let saved = picture(&frame, region, &path, clipboard.as_deref());
+            tracing::info!(elapsed = ?pressed.elapsed(), ok = saved.is_ok(), "screenshot written");
+            let saved = saved.map(|()| path);
+            events
+                .send(Event::Done(Outcome::Screenshot { ticket, saved }))
+                .ok();
+        });
+    }
+
+    pub(super) fn save_root(&self) -> PathBuf {
+        self.layout.pictures.join(&self.settings.save_root)
+    }
+
+    pub(super) fn screenshot_saved(&mut self, ticket: u64, saved: Result<PathBuf, String>) {
+        let path = match saved {
+            Ok(path) => path,
+            Err(error) => {
+                self.pending.retain(|p| p.ticket != ticket);
+                return self.report("スクリーンショットを保存できません", &error);
+            }
+        };
+        let capture = self.record(CaptureKind::Screenshot, &path);
+        if let Some(pending) = self.pending.iter_mut().find(|p| p.ticket == ticket) {
+            pending.capture = capture;
+        }
+        self.notify(
+            "スクリーンショットを保存しました",
+            &path.display().to_string(),
+        );
+        if self.settings.edit_mode == EditMode::Immediately {
+            self.open_ui(capture);
+        }
+    }
+
+    pub(super) fn collect_candidates(&mut self, now: Duration) {
+        for pending in &mut self.pending {
+            let selected = pending.shot.frame.at;
+            if pending.frames.is_none() && now >= selected + HALF_WINDOW {
+                let found = self.raw.candidates(selected).into_iter().cloned().collect();
+                pending.frames = Some(found);
+            }
+        }
+        let ready = |p: &Pending| p.capture.is_some() && p.frames.is_some();
+        let (complete, waiting) = self.pending.drain(..).partition(ready);
+        self.pending = waiting;
+        for pending in Vec::<Pending>::into_iter(complete) {
+            if let Err(error) = self.cache(pending) {
+                self.report("候補フレームを保存できません", &error);
+            }
+        }
+    }
+
+    fn cache(&mut self, pending: Pending) -> Result<(), String> {
+        let (Some(capture), Some(mut frames)) = (pending.capture, pending.frames) else {
+            return Ok(());
+        };
+        if frames.is_empty() {
+            frames.push(pending.shot.frame.clone());
+        }
+        let directory = self.layout.cache.join(capture.to_string());
+        let shot = &pending.shot;
+        let bytes = cache::write(&directory, &frames, shot.frame.at, shot.region)
+            .map_err(|e| e.to_string())?;
+        self.history
+            .cache_candidates(capture, &directory, bytes)
+            .map_err(|e| e.to_string())?;
+        let evicted = self
+            .history
+            .evict_candidates(CacheLimit::default())
+            .map_err(|e| e.to_string())?;
+        for directory in evicted {
+            std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+fn picture(
+    frame: &RawFrame,
+    region: PixelRect,
+    path: &Path,
+    clipboard: Option<&dyn Clipboard>,
+) -> Result<(), String> {
+    let pixels = rgb(frame, region).map_err(|e| e.to_string())?;
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+    }
+    write_png(&pixels, region.width, region.height, path).map_err(|e| e.to_string())?;
+    if let Some(clipboard) = clipboard {
+        clipboard.copy_image(region.width, region.height, &pixels)?;
+    }
+    Ok(())
+}

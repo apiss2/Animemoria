@@ -16,6 +16,7 @@ fn messages() -> Vec<Message> {
             replaying: true,
             recording_seconds: Some(12),
             locked_window: Some("作品 第1話".into()),
+            problem: None,
         }),
         Message::Playback(PlaybackReport {
             window_title: "player".into(),

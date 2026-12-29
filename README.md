@@ -1,6 +1,33 @@
 # Animemoria
 アニメに特化したスクリーンショットツールです
 
+## 使い方 (Windows)
+```powershell
+cargo build --release -p animemoria-daemon -p animemoria-ui
+```
+
+`target\release\animemoria-daemon.exe` を起動するとタスクトレイに常駐します。FFmpeg は実行ファイルと同じ場所の `ffmpeg.exe`、環境変数 `ANIMEMORIA_FFMPEG`、`PATH` の順に使います。
+
+音声を再生しているウィンドウがあるとリプレイの保持が始まり、再生が止まってから5分間は直前の場面を保存できます。
+
+| ショートカット | 動作 |
+| --- | --- |
+| `Ctrl+Shift+S` | スクリーンショットを PNG で保存し、クリップボードへコピー |
+| `Ctrl+Shift+R` | 直近のリプレイを MP4 で保存 |
+| `Ctrl+Shift+A` | 比率を切り替え (自動 / 16:9 / 4:3 / 切り出しなし) |
+| `Ctrl+Shift+L` | 使用中のウィンドウを対象に固定、もう一度で解除 |
+| `Ctrl+Shift+E` | 設定画面を開く |
+
+他のアプリが使用中のショートカットは通知され、設定画面で変更できます。トレイのメニューからは設定画面、対象ウィンドウのロック切替、終了を選べます。
+
+| 内容 | 場所 |
+| --- | --- |
+| 撮影した画像と動画 | `ピクチャ\Animemoria\<日付>` |
+| 設定 | `%APPDATA%\Animemoria\settings.toml` |
+| 履歴、直近の撮影の前後0.5秒、ログ | `%LOCALAPPDATA%\Animemoria` |
+
+`--home <フォルダ>` を指定して起動すると、設定・データ・画像をすべてそのフォルダに置きます。
+
 ## 開発
 `cargo test --workspace` の実行には、libx264 が有効な `ffmpeg` と `ffprobe` を PATH に置いてください。
 

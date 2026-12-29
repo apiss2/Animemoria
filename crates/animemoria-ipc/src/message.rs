@@ -7,6 +7,10 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub enum Message {
     ShowEditor { capture: Option<i64> },
     SettingsChanged,
+    GetSettings,
+    CurrentSettings { toml: String },
+    UpdateSettings { toml: String },
+    GetState,
     State(ResidentState),
     Playback(PlaybackReport),
     Accepted,
@@ -18,6 +22,7 @@ pub struct ResidentState {
     pub replaying: bool,
     pub recording_seconds: Option<u32>,
     pub locked_window: Option<String>,
+    pub problem: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

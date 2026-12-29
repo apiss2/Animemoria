@@ -9,4 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+animemoria-core = { version = "0.0.0", path = "../animemoria-core" }
+png = "0.18"
 thiserror = "2.0.27"
+
+[dev-dependencies]
+tempfile = "3"

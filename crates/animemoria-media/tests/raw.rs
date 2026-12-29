@@ -195,6 +195,12 @@ fn a_second_of_1080p60_stays_under_200_megabytes() {
 }
 
 #[test]
+fn a_1080p_window_with_its_title_bar_stays_under_200_megabytes() {
+    let ring = full_of_changing_pictures(1920, 1200);
+    assert!(ring.byte_len() <= 200_000_000, "{}", ring.byte_len());
+}
+
+#[test]
 fn larger_pictures_are_bounded_by_their_own_limit() {
     let ring = full_of_changing_pictures(3840, 2160);
     assert_eq!(ring.len(), 31);

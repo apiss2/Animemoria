@@ -14,6 +14,10 @@ pub enum MediaError {
     NoEncoder,
     #[error("recording did not reach the requested time")]
     NotCovered,
+    #[error("picture is not a complete NV12 frame")]
+    InvalidFrame,
+    #[error("picture cannot be written: {0}")]
+    Png(#[from] png::EncodingError),
     #[error("nothing to export")]
     EmptyClip,
     #[error("crop is not inside the picture")]

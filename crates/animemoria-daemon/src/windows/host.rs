@@ -1,0 +1,223 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::Instant;
+
+use animemoria_core::Action;
+use animemoria_daemon::{Event, Input};
+use global_hotkey::hotkey::HotKey;
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use winsafe::co;
+use winsafe::prelude::*;
+use winsafe::{self as w, gui};
+
+use super::osd::Osd;
+
+const TIMER: usize = 1;
+const INTERVAL_MILLIS: u32 = 15;
+const OPEN: &str = "open";
+const LOCK: &str = "lock";
+const QUIT: &str = "quit";
+const ICON_SIZE: u32 = 32;
+
+pub enum UiCommand {
+    Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
+    Status(String),
+    Osd(String),
+    Quit,
+}
+
+struct Shortcuts {
+    manager: GlobalHotKeyManager,
+    keys: Vec<(HotKey, Action)>,
+}
+
+impl Shortcuts {
+    fn replace(&mut self, wanted: &BTreeMap<Action, String>) -> Result<(), String> {
+        let parsed = parse(wanted)?;
+        let previous = std::mem::take(&mut self.keys);
+        for (key, _) in &previous {
+            self.manager.unregister(*key).ok();
+        }
+        let failed = self.add(parsed);
+        if failed.is_empty() {
+            return Ok(());
+        }
+        let taken: Vec<&str> = failed
+            .iter()
+            .filter_map(|action| wanted.get(action).map(String::as_str))
+            .collect();
+        if !previous.is_empty() {
+            for (key, _) in std::mem::take(&mut self.keys) {
+                self.manager.unregister(key).ok();
+            }
+            self.add(previous);
+        }
+        Err(format!("他のアプリが使用中です: {}", taken.join(", ")))
+    }
+
+    fn add(&mut self, keys: Vec<(HotKey, Action)>) -> Vec<Action> {
+        let mut failed = Vec::new();
+        for (key, action) in keys {
+            match self.manager.register(key) {
+                Ok(()) => self.keys.push((key, action)),
+                Err(_) => failed.push(action),
+            }
+        }
+        failed
+    }
+
+    fn pressed(&self) -> Vec<Action> {
+        GlobalHotKeyEvent::receiver()
+            .try_iter()
+            .filter(|event| event.state() == HotKeyState::Pressed)
+            .filter_map(|event| {
+                let found = self.keys.iter().find(|(key, _)| key.id() == event.id());
+                found.map(|(_, action)| *action)
+            })
+            .collect()
+    }
+}
+
+fn parse(wanted: &BTreeMap<Action, String>) -> Result<Vec<(HotKey, Action)>, String> {
+    wanted
+        .iter()
+        .map(|(action, text)| {
+            text.parse::<HotKey>()
+                .map(|key| (key, *action))
+                .map_err(|_| format!("ショートカットを解釈できません: {text}"))
+        })
+        .collect()
+}
+
+struct Host {
+    events: Sender<Event>,
+    commands: Receiver<UiCommand>,
+    shortcuts: Shortcuts,
+    status: MenuItem,
+    tray: TrayIcon,
+    osd: Osd,
+}
+
+impl Host {
+    fn step(&mut self) {
+        let pressed = Instant::now();
+        for action in self.shortcuts.pressed() {
+            self.send(Input::Shortcut(action, pressed));
+        }
+        for event in MenuEvent::receiver().try_iter() {
+            self.menu(event.id().as_ref());
+        }
+        while let Ok(command) = self.commands.try_recv() {
+            self.obey(command);
+        }
+        self.osd.expire();
+    }
+
+    fn menu(&self, item: &str) {
+        match item {
+            OPEN => self.send(Input::OpenSettings),
+            LOCK => self.send(Input::ToggleLock),
+            QUIT => self.send(Input::Quit),
+            _ => {}
+        }
+    }
+
+    fn send(&self, input: Input) {
+        self.events.send(Event::Input(input)).ok();
+    }
+
+    fn obey(&mut self, command: UiCommand) {
+        match command {
+            UiCommand::Register(wanted, reply) => {
+                reply.send(self.shortcuts.replace(&wanted)).ok();
+            }
+            UiCommand::Status(text) => {
+                self.status.set_text(&text);
+                self.tray
+                    .set_tooltip(Some(format!("Animemoria - {text}")))
+                    .ok();
+            }
+            UiCommand::Osd(text) => self.osd.show(text),
+            UiCommand::Quit => w::PostQuitMessage(0),
+        }
+    }
+}
+
+fn icon() -> Result<Icon, Box<dyn Error>> {
+    let centre = f64::from(ICON_SIZE - 1) / 2.0;
+    let pixels = (0..ICON_SIZE * ICON_SIZE)
+        .flat_map(|index| {
+            let x = f64::from(index % ICON_SIZE) - centre;
+            let y = f64::from(index / ICON_SIZE) - centre;
+            let inside = x.hypot(y) <= centre;
+            [235, 90, 140, if inside { 255 } else { 0 }]
+        })
+        .collect();
+    Ok(Icon::from_rgba(pixels, ICON_SIZE, ICON_SIZE)?)
+}
+
+fn tray(status: &MenuItem) -> Result<TrayIcon, Box<dyn Error>> {
+    let menu = Menu::new();
+    menu.append_items(&[
+        status,
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id(OPEN, "設定を開く", true, None),
+        &MenuItem::with_id(LOCK, "対象ウィンドウのロック切替", true, None),
+        &MenuItem::with_id(QUIT, "終了", true, None),
+    ])?;
+    Ok(TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip("Animemoria")
+        .with_icon(icon()?)
+        .build()?)
+}
+
+pub fn run(events: Sender<Event>, commands: Receiver<UiCommand>) -> Result<(), Box<dyn Error>> {
+    let window = gui::WindowMain::new(gui::WindowMainOpts {
+        class_name: "AnimemoriaResident",
+        style: co::WS::POPUP,
+        ex_style: co::WS_EX::LAYERED
+            | co::WS_EX::TOPMOST
+            | co::WS_EX::TOOLWINDOW
+            | co::WS_EX::NOACTIVATE
+            | co::WS_EX::TRANSPARENT,
+        ..Default::default()
+    });
+    let status = MenuItem::new("待機中", false, None);
+    let host = Rc::new(RefCell::new(Host {
+        events,
+        commands,
+        shortcuts: Shortcuts {
+            manager: GlobalHotKeyManager::new()?,
+            keys: Vec::new(),
+        },
+        tray: tray(&status)?,
+        status,
+        osd: Osd::new(&window),
+    }));
+    attach(&window, &host);
+    window
+        .run_main(Some(co::SW::HIDE))
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn attach(window: &gui::WindowMain, host: &Rc<RefCell<Host>>) {
+    let created = window.clone();
+    window.on().wm_create(move |_| {
+        created.hwnd().SetTimer(TIMER, INTERVAL_MILLIS, None)?;
+        Ok(0)
+    });
+    let stepping = host.clone();
+    window.on().wm_timer(TIMER, move || {
+        if let Ok(mut host) = stepping.try_borrow_mut() {
+            host.step();
+        }
+        Ok(())
+    });
+}
