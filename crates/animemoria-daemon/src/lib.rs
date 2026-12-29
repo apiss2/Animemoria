@@ -1,4 +1,3 @@
-mod cache;
 mod paths;
 mod region;
 mod resident;

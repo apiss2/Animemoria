@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -11,10 +13,34 @@ pub enum Message {
     CurrentSettings { toml: String },
     UpdateSettings { toml: String },
     GetState,
+    GetCaptures,
+    Captures { captures: Vec<CaptureSummary> },
+    GetCapture { id: i64 },
+    CaptureFound { capture: CaptureSummary },
+    AddCapture { kind: String, path: PathBuf },
+    GetTools,
+    Tools(Tools),
     State(ResidentState),
     Playback(PlaybackReport),
     Accepted,
     Rejected { reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureSummary {
+    pub id: i64,
+    pub kind: String,
+    pub path: PathBuf,
+    pub created_unix_ms: i64,
+    pub candidates: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tools {
+    pub ffmpeg: PathBuf,
+    pub encoder: String,
+    pub save_root: PathBuf,
+    pub bitrate_mbps: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

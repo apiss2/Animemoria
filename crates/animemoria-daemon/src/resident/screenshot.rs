@@ -3,12 +3,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use animemoria_capture::{CaptureError, CaptureEvent, EventSink};
-use animemoria_core::{CacheLimit, CaptureKind, EditMode, PixelRect};
-use animemoria_media::{RawFrame, rgb, write_png};
+use animemoria_core::{CacheLimit, CaptureKind, PixelRect};
+use animemoria_media::{RawFrame, rgb, write_candidates, write_png};
 
 use super::watch::stop;
 use super::{Event, Outcome, Resident};
-use crate::{Clipboard, cache, capture_path, region};
+use crate::{Clipboard, region};
 
 const HALF_WINDOW: Duration = Duration::from_millis(500);
 const FIRST_FRAME: Duration = Duration::from_secs(2);
@@ -87,8 +87,8 @@ impl Resident {
         found
     }
 
-    fn save_picture(&self, ticket: u64, frame: &RawFrame, region: PixelRect, pressed: Instant) {
-        let path = capture_path(&self.save_root(), (self.clock)(), "png", Path::exists);
+    fn save_picture(&mut self, ticket: u64, frame: &RawFrame, region: PixelRect, pressed: Instant) {
+        let path = self.reserve("png");
         let clipboard = self
             .settings
             .copy_to_clipboard
@@ -124,9 +124,6 @@ impl Resident {
             "スクリーンショットを保存しました",
             &path.display().to_string(),
         );
-        if self.settings.edit_mode == EditMode::Immediately {
-            self.open_ui(capture);
-        }
     }
 
     pub(super) fn collect_candidates(&mut self, now: Duration) {
@@ -141,34 +138,63 @@ impl Resident {
         let (complete, waiting) = self.pending.drain(..).partition(ready);
         self.pending = waiting;
         for pending in Vec::<Pending>::into_iter(complete) {
-            if let Err(error) = self.cache(pending) {
-                self.report("候補フレームを保存できません", &error);
-            }
+            self.cache(pending);
         }
     }
 
-    fn cache(&mut self, pending: Pending) -> Result<(), String> {
+    fn cache(&mut self, pending: Pending) {
         let (Some(capture), Some(mut frames)) = (pending.capture, pending.frames) else {
-            return Ok(());
+            return;
         };
         if frames.is_empty() {
             frames.push(pending.shot.frame.clone());
         }
         let directory = self.layout.cache.join(capture.to_string());
-        let shot = &pending.shot;
-        let bytes = cache::write(&directory, &frames, shot.frame.at, shot.region)
-            .map_err(|e| e.to_string())?;
-        self.history
-            .cache_candidates(capture, &directory, bytes)
-            .map_err(|e| e.to_string())?;
-        let evicted = self
-            .history
-            .evict_candidates(CacheLimit::default())
-            .map_err(|e| e.to_string())?;
-        for directory in evicted {
-            std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        let shot = pending.shot;
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let written = write_candidates(&directory, &frames, shot.frame.at, shot.region)
+                .map_err(|e| e.to_string());
+            let outcome = Outcome::Cached {
+                capture,
+                directory,
+                written,
+            };
+            events.send(Event::Done(outcome)).ok();
+        });
+    }
+
+    pub(super) fn candidates_written(
+        &mut self,
+        capture: i64,
+        directory: &Path,
+        written: Result<u64, String>,
+    ) {
+        let evicted = written.and_then(|bytes| {
+            self.history
+                .cache_candidates(capture, directory, bytes)
+                .and_then(|()| self.history.evict_candidates(CacheLimit::default()))
+                .map_err(|e| e.to_string())
+        });
+        match evicted {
+            Ok(evicted) => self.discard(evicted),
+            Err(error) => self.report("候補フレームを保存できません", &error),
         }
-        Ok(())
+        self.edit_now(Some(capture));
+    }
+
+    fn discard(&self, directories: Vec<PathBuf>) {
+        if directories.is_empty() {
+            return;
+        }
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let removed = directories
+                .iter()
+                .try_for_each(std::fs::remove_dir_all)
+                .map_err(|e| e.to_string());
+            events.send(Event::Done(Outcome::Evicted(removed))).ok();
+        });
     }
 }
 

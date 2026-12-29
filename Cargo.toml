@@ -29,3 +29,9 @@ parley = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620
 fontique = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
 parlance = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
 parley_engine = { git = "https://github.com/bea4dev/parley", rev = "635673990cc5edf7620e4895d34d45546d559279" }
+
+[profile.dev.package.gifski]
+opt-level = 3
+
+[profile.dev.package.imagequant]
+opt-level = 3

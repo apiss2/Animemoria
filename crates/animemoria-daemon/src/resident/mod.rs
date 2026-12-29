@@ -1,25 +1,28 @@
 mod control;
+mod library;
+mod recording;
 mod replay;
 mod screenshot;
 mod watch;
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use animemoria_capture::{AudioSource, CaptureError, Desktop, VideoSource, WindowInfo};
 use animemoria_core::{
-    Action, CaptureKind, DEFAULT_HOLD, History, HistoryError, Playback, Replay, ReplayState,
-    Settings, SettingsError,
+    Action, CaptureKind, DEFAULT_HOLD, EditMode, History, HistoryError, Playback, Replay,
+    ReplayState, Settings, SettingsError,
 };
 use animemoria_ipc::Message;
 use animemoria_media::{MediaError, RawFrameRing, VideoEncoder};
 use chrono::{DateTime, Local};
 use thiserror::Error;
 
-use crate::{Layout, Shell};
+use crate::{Layout, Shell, capture_path};
 
+use recording::Recording;
 use screenshot::Pending;
 use watch::Active;
 
@@ -44,6 +47,7 @@ pub enum Input {
     Shortcut(Action, Instant),
     ToggleLock,
     OpenSettings,
+    ToggleRecording,
     Quit,
 }
 
@@ -59,6 +63,14 @@ pub enum Outcome {
         saved: Result<PathBuf, String>,
     },
     Replay(Result<PathBuf, String>),
+    Recording(Result<PathBuf, String>),
+    Gif(Result<PathBuf, String>),
+    Cached {
+        capture: i64,
+        directory: PathBuf,
+        written: Result<u64, String>,
+    },
+    Evicted(Result<(), String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +111,8 @@ pub struct Resident {
     windows: Vec<WindowInfo>,
     playback: HashMap<u64, Playback>,
     locked: Option<u64>,
+    pinned: Option<u64>,
+    recording: Option<Recording>,
     polled: Option<Duration>,
     ticked: Option<Duration>,
     blocked_until: Duration,
@@ -106,6 +120,7 @@ pub struct Resident {
     shots: u64,
     status: String,
     problem: Option<String>,
+    reserved: BTreeSet<PathBuf>,
 }
 
 impl Resident {
@@ -129,6 +144,8 @@ impl Resident {
             windows: Vec::new(),
             playback: HashMap::new(),
             locked: None,
+            pinned: None,
+            recording: None,
             polled: None,
             ticked: None,
             blocked_until: Duration::ZERO,
@@ -136,6 +153,7 @@ impl Resident {
             shots: 0,
             status: String::new(),
             problem: None,
+            reserved: BTreeSet::new(),
         };
         if let Err(error) = resident.shell.shortcuts.register(&resident.supported()) {
             resident.report("ショートカットを登録できません", &error);
@@ -169,6 +187,7 @@ impl Resident {
         self.drain();
         self.poll(now);
         self.tick(now);
+        self.limit_recording();
         self.collect_candidates(now);
         self.show_status();
     }
@@ -178,6 +197,7 @@ impl Resident {
             Input::Shortcut(action, pressed) => self.shortcut(action, pressed),
             Input::ToggleLock => self.toggle_lock(self.replay.window()),
             Input::OpenSettings => self.open_ui(None),
+            Input::ToggleRecording => self.toggle_recording(),
             Input::Quit => {}
         }
     }
@@ -189,7 +209,9 @@ impl Resident {
             Action::CycleAspect => self.cycle_aspect(),
             Action::LockWindow => self.toggle_lock(self.focused()),
             Action::OpenEditor => self.open_ui(None),
-            Action::ToggleRecording | Action::SaveReplayAsGif | Action::Bookmark => {}
+            Action::ToggleRecording => self.toggle_recording(),
+            Action::SaveReplayAsGif => self.save_replay_gif(),
+            Action::Bookmark => {}
         }
     }
 
@@ -197,14 +219,45 @@ impl Resident {
         match outcome {
             Outcome::Screenshot { ticket, saved } => self.screenshot_saved(ticket, saved),
             Outcome::Replay(Ok(path)) => {
-                self.record(CaptureKind::Replay, &path);
-                self.notify("リプレイを保存しました", &path.display().to_string());
+                self.saved(CaptureKind::Replay, &path, "リプレイを保存しました");
             }
+            Outcome::Gif(Ok(path)) => self.saved(CaptureKind::Gif, &path, "GIF を保存しました"),
+            Outcome::Gif(Err(error)) => self.report("GIF を保存できません", &error),
             Outcome::Replay(Err(error)) => self.report("リプレイを保存できません", &error),
+            Outcome::Recording(Ok(path)) => {
+                self.saved(CaptureKind::Recording, &path, "録画を保存しました");
+            }
+            Outcome::Recording(Err(error)) => self.report("録画を保存できません", &error),
+            Outcome::Cached {
+                capture,
+                directory,
+                written,
+            } => self.candidates_written(capture, &directory, written),
+            Outcome::Evicted(Ok(())) => {}
+            Outcome::Evicted(Err(error)) => self.report("候補フレームを削除できません", &error),
         }
     }
 
-    fn record(&mut self, kind: CaptureKind, path: &std::path::Path) -> Option<i64> {
+    fn reserve(&mut self, extension: &str) -> PathBuf {
+        let taken = |path: &Path| path.exists() || self.reserved.contains(path);
+        let path = capture_path(&self.save_root(), (self.clock)(), extension, taken);
+        self.reserved.insert(path.clone());
+        path
+    }
+
+    fn saved(&mut self, kind: CaptureKind, path: &Path, title: &str) {
+        let capture = self.record(kind, path);
+        self.notify(title, &path.display().to_string());
+        self.edit_now(capture);
+    }
+
+    fn edit_now(&mut self, capture: Option<i64>) {
+        if self.settings.edit_mode == EditMode::Immediately {
+            self.open_ui(capture);
+        }
+    }
+
+    fn record(&mut self, kind: CaptureKind, path: &Path) -> Option<i64> {
         let created = (self.clock)().timestamp_millis();
         match self.history.record(kind, path, created) {
             Ok(id) => Some(id),
@@ -245,6 +298,9 @@ impl Resident {
             ReplayState::Holding { .. } => "リプレイ保持中",
         }
         .to_owned();
+        if let Some(seconds) = self.recording_seconds() {
+            status = format!("録画中 {seconds}秒");
+        }
         if let Some(title) = self.locked.and_then(|id| self.title(id)) {
             status += &format!(" / ロック中: {title}");
         }

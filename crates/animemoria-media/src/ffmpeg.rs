@@ -129,7 +129,7 @@ pub fn detect_encoder(
     .ok_or(MediaError::NoEncoder)
 }
 
-pub(crate) fn command(ffmpeg: &Path) -> Command {
+pub fn command(ffmpeg: &Path) -> Command {
     let mut command = Command::new(ffmpeg);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, NO_CONSOLE_WINDOW);

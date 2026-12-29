@@ -1,7 +1,9 @@
 use std::ffi::OsString;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use crate::ffmpeg;
 use crate::{Clip, EncodeSettings, MediaError};
@@ -15,7 +17,23 @@ pub struct CropRatio {
 }
 
 impl CropRatio {
-    fn filter(self) -> Result<String, MediaError> {
+    fn header(self, (width, height): (u32, u32)) -> Option<String> {
+        let pixels = |ratio: f64, length: u32| (ratio * f64::from(length)).round() as u32;
+        let even = |value: u32| value / 2 * 2;
+        if pixels(self.x, width) > 1 {
+            return None;
+        }
+        let top = even(pixels(self.y, height));
+        let shown_width = even(pixels(self.width, width));
+        let shown_height = even(pixels(self.height, height).min(height - top));
+        let right = width.next_multiple_of(16) - shown_width;
+        let bottom = height.next_multiple_of(16) - top - shown_height;
+        Some(format!(
+            "h264_metadata=crop_left=0:crop_right={right}:crop_top={top}:crop_bottom={bottom}"
+        ))
+    }
+
+    pub fn filter(self) -> Result<String, MediaError> {
         let Self {
             x,
             y,
@@ -46,19 +64,62 @@ pub fn export(
     let Some(first) = clips.first() else {
         return Err(MediaError::EmptyClip);
     };
-    let crop = crop.map(CropRatio::filter).transpose()?;
+    let filter = crop.map(CropRatio::filter).transpose()?;
     let parts = Parts::write(clips, output)?;
     let size = (first.info.width, first.info.height);
     let same_size = clips.iter().all(|c| (c.info.width, c.info.height) == size);
+    let header = crop
+        .and_then(|crop| crop.header(size))
+        .filter(|_| same_size);
     let mut args: Vec<OsString> = vec!["-y".into()];
-    if crop.is_none() && same_size {
+    if let Some(header) = header {
+        args.extend(copy_args(&parts)?);
+        args.extend(["-bsf:v", &header].map(OsString::from));
+        let cropped = parts.directory.join("cropped.mp4");
+        args.push(cropped.clone().into());
+        ffmpeg::run(&settings.ffmpeg, &args)?;
+        args = vec!["-y".into(), "-i".into(), cropped.into()];
+        args.extend(["-c", "copy"].map(OsString::from));
+    } else if filter.is_none() && same_size {
         args.extend(copy_args(&parts)?);
     } else {
-        args.extend(encode_args(settings, &parts, size, crop.as_deref()));
+        args.extend(encode_args(settings, &parts, size, filter.as_deref()));
     }
     args.extend(["-movflags", "+faststart"].map(OsString::from));
     args.push(output.into());
     ffmpeg::run(&settings.ffmpeg, &args)
+}
+
+pub fn trim(
+    settings: &EncodeSettings,
+    input: &Path,
+    range: Range<Duration>,
+    crop: Option<CropRatio>,
+    output: &Path,
+) -> Result<(), MediaError> {
+    if range.end <= range.start {
+        return Err(MediaError::EmptyClip);
+    }
+    let crop = crop.map(CropRatio::filter).transpose()?;
+    let even = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+    let mut args: Vec<OsString> = vec!["-y".into(), "-ss".into()];
+    args.push(seconds(range.start));
+    args.push("-i".into());
+    args.push(input.into());
+    args.push("-t".into());
+    args.push(seconds(range.end - range.start));
+    args.extend(["-map", "0:v:0", "-map", "0:a:0?", "-vf"].map(OsString::from));
+    args.push(crop.as_deref().unwrap_or(even).into());
+    args.extend(["-fps_mode", "passthrough", "-enc_time_base:v", "1:90000"].map(OsString::from));
+    let encoding = settings.encoder.output_args(settings.bitrate_mbps);
+    args.extend(encoding.into_iter().map(OsString::from));
+    args.extend(["-movflags", "+faststart"].map(OsString::from));
+    args.push(output.into());
+    ffmpeg::run(&settings.ffmpeg, &args)
+}
+
+fn seconds(time: Duration) -> OsString {
+    format!("{:.6}", time.as_secs_f64()).into()
 }
 
 struct Parts {

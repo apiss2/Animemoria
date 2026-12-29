@@ -62,7 +62,7 @@ impl UiProcess {
 
 impl Ui for UiProcess {
     fn open(&mut self, capture: Option<i64>) -> io::Result<()> {
-        if self.running() {
+        if capture.is_none() && self.running() {
             return Ok(());
         }
         let mut command = Command::new(&self.program);

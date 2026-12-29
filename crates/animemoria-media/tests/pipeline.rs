@@ -395,3 +395,54 @@ fn keeps_nv12_samples_unchanged() {
         assert!(saved.abs_diff(source) <= 1, "{middle:?}");
     }
 }
+
+#[test]
+fn a_crop_that_keeps_the_left_edge_leaves_every_pixel_untouched() {
+    let folder = Folder::new("crop-lossless");
+    let mut recorder = recorder();
+    record(&mut recorder, 0..12, 320, 180);
+    recorder.seal().unwrap();
+    record(&mut recorder, 12..24, 320, 180);
+    recorder.seal().unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    let whole = folder.0.join("whole.mp4");
+    export(&settings(), &clips, None, &whole).unwrap();
+    let cropped = folder.0.join("cropped.mp4");
+    let crop = CropRatio {
+        x: 0.0,
+        y: 30.0 / 180.0,
+        width: 300.0 / 320.0,
+        height: 150.0 / 180.0,
+    };
+    export(&settings(), &clips, Some(crop), &cropped).unwrap();
+    let info = probe(&cropped, "stream=width,height,nb_read_frames");
+    assert!(
+        info.contains("width=300\nheight=150\nnb_read_frames=24"),
+        "{info}"
+    );
+    let expected = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&whole)
+        .args(["-vf", "crop=300:150:0:30", "-frames:v", "1"])
+        .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-"])
+        .output()
+        .unwrap()
+        .stdout;
+    let actual = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&cropped)
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "yuv420p",
+            "-",
+        ])
+        .output()
+        .unwrap()
+        .stdout;
+    assert_eq!(actual.len(), 300 * 150 * 3 / 2);
+    assert_eq!(actual, expected);
+}

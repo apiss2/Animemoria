@@ -3,16 +3,19 @@ use animemoria_ipc::ResidentState;
 use animemoria_ui::{Client, Form};
 use anti_webui::prelude::*;
 
+use super::{line, page, section};
+
 #[derive(Clone, Copy)]
 struct Fields {
     save_root: Signal<String>,
     delay: Signal<f32>,
     replay: Signal<f32>,
+    lead: Signal<f32>,
     bitrate: Signal<f32>,
     aspect: Signal<usize>,
     clipboard: Signal<bool>,
     immediately: Signal<bool>,
-    shortcuts: [Signal<String>; 5],
+    shortcuts: [Signal<String>; 7],
 }
 
 impl Fields {
@@ -27,6 +30,7 @@ impl Fields {
             save_root: signal(form.save_root.clone()),
             delay: signal(form.delay_seconds),
             replay: signal(form.replay_seconds),
+            lead: signal(form.record_lead_seconds),
             bitrate: signal(form.bitrate_mbps),
             aspect: signal(aspect.unwrap_or(0)),
             clipboard: signal(form.copy_to_clipboard),
@@ -40,6 +44,7 @@ impl Fields {
             save_root: self.save_root.get_untracked(),
             delay_seconds: self.delay.get_untracked(),
             replay_seconds: self.replay.get_untracked(),
+            record_lead_seconds: self.lead.get_untracked(),
             bitrate_mbps: self.bitrate.get_untracked(),
             aspect: Form::ASPECTS[self.aspect.get_untracked()].0,
             copy_to_clipboard: self.clipboard.get_untracked(),
@@ -74,10 +79,6 @@ fn status(client: &Client) -> String {
         .map_or_else(|error| error.to_string(), |state| describe(&state))
 }
 
-fn line() -> Div {
-    div().flex().flex_row().items_center().gap(12.0_f32)
-}
-
 fn labelled(label: &str, control: impl IntoView) -> Div {
     line()
         .child(div().w(220.0).child(text(label.to_owned())))
@@ -101,14 +102,6 @@ fn amount(label: &str, value: Signal<f32>, range: (f32, f32), unit: &'static str
         .child(text(move || format!("{:.digits$}{unit}", value.get())))
 }
 
-fn section(title: &str) -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap(10.0_f32)
-        .child(heading(title.to_owned()))
-}
-
 fn saving(fields: Fields) -> Div {
     let aspects = Form::ASPECTS
         .iter()
@@ -130,6 +123,12 @@ fn recording(fields: Fields) -> Div {
     section("撮影と録画")
         .child(amount("遅延補正", fields.delay, (0.0, 0.5), " 秒"))
         .child(amount("リプレイの長さ", fields.replay, (5.0, 60.0), " 秒"))
+        .child(amount(
+            "録画開始のさかのぼり",
+            fields.lead,
+            (0.0, 10.0),
+            " 秒",
+        ))
         .child(amount(
             "ビットレート",
             fields.bitrate,
@@ -180,17 +179,7 @@ fn editor(client: Client, settings: Settings) -> Div {
         )
 }
 
-fn page() -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(14.0_f32)
-        .p(18.0_f32)
-        .h_full()
-        .overflow_y_scroll()
-}
-
-pub fn root(client: Client) -> Div {
+pub(super) fn settings(client: Client) -> Div {
     match client.settings() {
         Ok(settings) => editor(client, settings),
         Err(error) => page().child(text(error.to_string())),

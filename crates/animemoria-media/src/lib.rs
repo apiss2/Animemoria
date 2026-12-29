@@ -1,3 +1,4 @@
+mod candidates;
 mod clips;
 mod error;
 mod export;
@@ -9,14 +10,17 @@ mod ring;
 mod shared;
 mod snapshot;
 mod still;
+mod video;
 
+pub use candidates::{Candidate, Candidates, read_candidates, write_candidates};
 pub use clips::Clip;
 pub use error::MediaError;
-pub use export::{CropRatio, export};
-pub use ffmpeg::{VideoEncoder, detect_encoder, first_usable};
+pub use export::{CropRatio, export, trim};
+pub use ffmpeg::{VideoEncoder, command, detect_encoder, first_usable};
 pub use matroska::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat};
 pub use raw::{RawFrame, RawFrameRing};
 pub use recorder::{EncodeSettings, Monotonic, Recorder};
 pub use ring::{ClipInfo, FragmentRing, RingError};
 pub use snapshot::Snapshot;
 pub use still::{rgb, write_png};
+pub use video::{Picture, VideoInfo, picture_at, probe};

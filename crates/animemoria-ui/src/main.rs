@@ -8,8 +8,14 @@ use anti_webui::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new(Endpoint::for_current_user());
+    let capture = requested(std::env::args().skip(1));
     App::new()
-        .title("Animemoria 設定")
-        .size(720, 820)
-        .run(move || view::root(client.clone()))
+        .title("Animemoria")
+        .size(860, 900)
+        .run(move || view::root(client.clone(), capture))
+}
+
+fn requested(mut arguments: impl Iterator<Item = String>) -> Option<i64> {
+    arguments.find(|a| a == "--capture")?;
+    arguments.next()?.parse().ok()
 }

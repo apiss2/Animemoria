@@ -247,6 +247,10 @@ impl Recorder {
         self.clips(self.latest.saturating_sub(length), self.latest)
     }
 
+    pub fn position(&self) -> Duration {
+        self.latest
+    }
+
     fn observe(&mut self, at: Duration) {
         self.latest = self.latest.max(self.elapsed(at));
     }

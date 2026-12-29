@@ -1,0 +1,277 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use animemoria_core::{PixelRect, Size};
+use animemoria_gif::Looping;
+use animemoria_ipc::{CaptureSummary, Tools};
+use animemoria_media::{PixelLayout, RawFrame, probe, write_candidates};
+use animemoria_ui::{
+    Crop, Document, EditError, Fit, GifChoice, Grip, Kind, Shape, Still, Video, open, output_path,
+};
+
+const BOUNDS: Size = Size {
+    width: 1920,
+    height: 1080,
+};
+
+fn rect(x: u32, y: u32, width: u32, height: u32) -> PixelRect {
+    PixelRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn tools(save_root: &Path) -> Tools {
+    Tools {
+        ffmpeg: "ffmpeg".into(),
+        encoder: "libx264".into(),
+        save_root: save_root.to_owned(),
+        bitrate_mbps: 12,
+    }
+}
+
+#[test]
+fn the_free_frame_moves_and_resizes_inside_the_picture() {
+    let crop = Crop::new(BOUNDS, rect(100, 100, 400, 300));
+    assert_eq!(
+        crop.grip((101.0, 99.0), 8.0),
+        Grip::Corner {
+            right: false,
+            bottom: false
+        }
+    );
+    assert_eq!(
+        crop.grip((500.0, 400.0), 8.0),
+        Grip::Corner {
+            right: true,
+            bottom: true
+        }
+    );
+    assert_eq!(crop.grip((300.0, 250.0), 8.0), Grip::Move);
+    assert_eq!(
+        crop.dragged(Grip::Move, (-500.0, 5000.0)).rect(),
+        rect(0, 780, 400, 300)
+    );
+    let grown = crop.dragged(
+        Grip::Corner {
+            right: true,
+            bottom: true,
+        },
+        (100.0, -100.0),
+    );
+    assert_eq!(grown.rect(), rect(100, 100, 500, 200));
+    let pulled = crop.dragged(
+        Grip::Corner {
+            right: false,
+            bottom: false,
+        },
+        (-500.0, 50.0),
+    );
+    assert_eq!(pulled.rect(), rect(0, 150, 500, 250));
+    let crushed = crop.dragged(
+        Grip::Corner {
+            right: true,
+            bottom: true,
+        },
+        (-900.0, -900.0),
+    );
+    assert_eq!(crushed.rect(), rect(100, 100, 16, 16));
+}
+
+#[test]
+fn a_fixed_ratio_is_kept_until_released() {
+    let mut crop = Crop::full(BOUNDS);
+    crop.shape(Shape::Standard);
+    assert_eq!(crop.rect(), rect(240, 0, 1440, 1080));
+    assert!(crop.locked() && !crop.whole());
+    let smaller = crop.dragged(
+        Grip::Corner {
+            right: true,
+            bottom: true,
+        },
+        (-400.0, 0.0),
+    );
+    assert_eq!(smaller.rect(), rect(240, 0, 1040, 780));
+    crop.shape(Shape::Free);
+    assert!(!crop.locked());
+    crop.lock(true);
+    assert!(crop.locked());
+    crop.shape(Shape::Wide);
+    assert_eq!(crop.rect(), rect(0, 0, 1920, 1080));
+    crop.shape(Shape::Full);
+    assert!(crop.whole());
+    let ratios = Crop::new(BOUNDS, rect(960, 540, 960, 540)).ratios();
+    assert_eq!(
+        (ratios.x, ratios.y, ratios.width, ratios.height),
+        (0.5, 0.5, 0.5, 0.5)
+    );
+    let mut tall = Crop::full(Size {
+        width: 400,
+        height: 900,
+    });
+    tall.shape(Shape::Wide);
+    assert_eq!(tall.rect(), rect(0, 337, 400, 225));
+}
+
+#[test]
+fn pointer_positions_map_into_the_shown_picture() {
+    let fit = Fit::new(BOUNDS, (960.0, 960.0));
+    assert_eq!((fit.scale, fit.left, fit.top), (0.5, 0.0, 210.0));
+    assert_eq!(fit.source((480.0, 480.0)), (960.0, 540.0));
+}
+
+fn candidates(directory: &Path) {
+    let frames: Vec<RawFrame> = [(40, 60u8), (80, 120), (120, 180)]
+        .map(|(at, luma)| {
+            let mut pixels = vec![luma; 64 * 36];
+            pixels.resize(64 * 36 * 3 / 2, 128);
+            RawFrame {
+                at: Duration::from_millis(at),
+                width: 64,
+                height: 36,
+                layout: PixelLayout::Nv12,
+                pixels: pixels.into(),
+            }
+        })
+        .to_vec();
+    write_candidates(
+        directory,
+        &frames,
+        Duration::from_millis(80),
+        rect(0, 0, 64, 36),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_screenshot_can_be_swapped_for_a_neighbouring_frame_and_saved_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = directory.path().join("cache");
+    candidates(&cache);
+    let tools = tools(directory.path());
+    let mut still = Still::open(&tools, Path::new("shot.png"), Some(&cache)).unwrap();
+    assert_eq!((still.count(), still.index()), (3, 1));
+    let selected = still.picture().unwrap();
+    still.step(-5);
+    assert_eq!(still.index(), 0);
+    assert!((still.offset_seconds() + 0.04).abs() < 1e-9);
+    assert!(still.picture().unwrap().rgb[0] < selected.rgb[0]);
+    still.step(5);
+    assert_eq!(still.index(), 2);
+    still.crop = Crop::new(
+        Size {
+            width: 64,
+            height: 36,
+        },
+        rect(8, 4, 20, 10),
+    );
+    let saved = output_path(directory.path(), Path::new("shot.png"), "png");
+    let picture = still.save(&saved).unwrap();
+    assert_eq!(
+        (picture.width, picture.height, picture.rgb.len()),
+        (20, 10, 600)
+    );
+    let next = output_path(directory.path(), Path::new("shot.png"), "png");
+    assert_eq!(next.file_name().unwrap(), "shot-edit-2.png");
+
+    let reopened = Still::open(&tools, &saved, Some(&directory.path().join("gone"))).unwrap();
+    assert_eq!((reopened.count(), reopened.offset_seconds()), (1, 0.0));
+    assert_eq!(reopened.picture().unwrap().rgb, picture.rgb);
+}
+
+fn video(directory: &Path) -> PathBuf {
+    let path = directory.join("source.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=24:duration=4",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=duration=4"])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+        ])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    path
+}
+
+#[test]
+fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = tools(directory.path());
+    let mut edit = Video::open(&tools, &video(directory.path())).unwrap();
+    assert_eq!(edit.duration(), Duration::from_secs(4));
+    edit.end_at(Duration::from_secs(3));
+    edit.start_at(Duration::from_secs(1));
+    assert_eq!(
+        edit.range(),
+        (Duration::from_secs(1), Duration::from_secs(3))
+    );
+    assert_eq!(edit.gif_length(), Duration::from_secs(2));
+    edit.crop.shape(Shape::Standard);
+    let preview = edit.preview(&tools, Duration::from_secs(9)).unwrap();
+    assert_eq!((preview.width, preview.height), (640, 360));
+
+    let mp4 = output_path(directory.path(), edit.path(), "mp4");
+    edit.save_video(&tools, &mp4).unwrap();
+    let info = probe(&tools.ffmpeg, &mp4).unwrap();
+    assert_eq!((info.width, info.height), (480, 360));
+    assert!(
+        (info.duration.as_secs_f64() - 2.0).abs() < 0.1,
+        "{:?}",
+        info.duration
+    );
+
+    let gif = output_path(directory.path(), edit.path(), "gif");
+    let choice = GifChoice {
+        looping: Looping::Once,
+        width: 320,
+        max_bytes: None,
+    };
+    let report = edit.save_gif(&tools, choice, &gif).unwrap();
+    assert_eq!((report.width, report.height), (320, 240));
+
+    edit.start_at(Duration::from_secs(10));
+    assert_eq!(edit.range().1, Duration::from_secs(4));
+    edit.end_at(Duration::ZERO);
+    assert_eq!(edit.range(), (Duration::ZERO, Duration::from_millis(100)));
+}
+
+#[test]
+fn a_document_is_chosen_by_the_kind_of_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = tools(directory.path());
+    let cache = directory.path().join("cache");
+    candidates(&cache);
+    let capture = CaptureSummary {
+        id: 1,
+        kind: "screenshot".into(),
+        path: "shot.PNG".into(),
+        created_unix_ms: 0,
+        candidates: Some(cache),
+    };
+    let opened = open(&tools, &capture.path, Some(&capture)).unwrap();
+    assert!(matches!(opened, Document::Still(still) if still.count() == 3));
+    let moving = open(&tools, &video(directory.path()), None).unwrap();
+    assert!(matches!(moving, Document::Video(_)));
+    assert!(matches!(
+        Kind::of(Path::new("notes.txt")),
+        Err(EditError::Unsupported)
+    ));
+    assert!(open(&tools, Path::new("missing.mp4"), None).is_err());
+}

@@ -8,6 +8,7 @@ use thiserror::Error;
 
 const MAX_DELAY_SECONDS: f64 = 0.5;
 const REPLAY_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
+const RECORD_LEAD_SECONDS: std::ops::RangeInclusive<u32> = 0..=10;
 const BITRATE_MBPS: std::ops::RangeInclusive<u32> = 12..=50;
 
 #[derive(Debug, Error)]
@@ -60,6 +61,7 @@ pub struct Settings {
     pub save_root: PathBuf,
     pub delay_seconds: f64,
     pub replay_seconds: u32,
+    pub record_lead_seconds: u32,
     pub bitrate_mbps: u32,
     pub aspect: AspectSetting,
     pub copy_to_clipboard: bool,
@@ -86,6 +88,7 @@ impl Default for Settings {
             save_root: PathBuf::from("Animemoria"),
             delay_seconds: 0.15,
             replay_seconds: 15,
+            record_lead_seconds: 0,
             bitrate_mbps: 16,
             aspect: AspectSetting::Auto,
             copy_to_clipboard: true,
@@ -135,6 +138,10 @@ impl Settings {
             (
                 "replay_seconds",
                 REPLAY_SECONDS.contains(&self.replay_seconds),
+            ),
+            (
+                "record_lead_seconds",
+                RECORD_LEAD_SECONDS.contains(&self.record_lead_seconds),
             ),
             ("bitrate_mbps", BITRATE_MBPS.contains(&self.bitrate_mbps)),
         ];

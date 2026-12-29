@@ -5,9 +5,11 @@ use animemoria_ipc::{Message, PlaybackReport, ResidentState};
 
 use super::Resident;
 
-const SUPPORTED: [Action; 5] = [
+const SUPPORTED: [Action; 7] = [
     Action::Screenshot,
     Action::SaveReplay,
+    Action::ToggleRecording,
+    Action::SaveReplayAsGif,
     Action::CycleAspect,
     Action::LockWindow,
     Action::OpenEditor,
@@ -53,6 +55,10 @@ impl Resident {
     pub(super) fn answer(&mut self, request: Message) -> Message {
         let outcome = match request {
             Message::GetState => return Message::State(self.state()),
+            Message::GetTools => return self.tools(),
+            Message::GetCaptures => self.captures(),
+            Message::GetCapture { id } => self.capture(id),
+            Message::AddCapture { kind, path } => self.add_capture(&kind, &path),
             Message::GetSettings => self.settings.to_toml().map_or_else(
                 |error| Err(error.to_string()),
                 |toml| Ok(Message::CurrentSettings { toml }),
@@ -75,7 +81,7 @@ impl Resident {
     fn state(&self) -> ResidentState {
         ResidentState {
             replaying: matches!(self.replay.state(), ReplayState::Running { .. }),
-            recording_seconds: None,
+            recording_seconds: self.recording_seconds(),
             locked_window: self.locked.and_then(|id| self.title(id)),
             problem: self.problem.clone(),
         }
@@ -108,8 +114,11 @@ impl Resident {
     }
 
     fn adopt(&mut self, next: Settings) {
-        let encoding = |s: &Settings| (s.replay_seconds, s.bitrate_mbps);
+        let encoding = |s: &Settings| s.bitrate_mbps;
         let changed = encoding(&next) != encoding(&self.settings);
+        if changed {
+            self.stop_recording();
+        }
         self.settings = next;
         if changed && self.active.is_some() {
             let recorder = self.recorder();

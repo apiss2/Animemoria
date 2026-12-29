@@ -273,6 +273,12 @@ impl Rig {
         captures.into_iter().map(|c| c.saved_path).collect()
     }
 
+    fn saved_all(&self) -> Vec<PathBuf> {
+        let history = History::open(&self.layout.history).unwrap();
+        let captures = history.recent(100).unwrap();
+        captures.into_iter().map(|c| c.saved_path).collect()
+    }
+
     fn seen(&self) -> std::sync::MutexGuard<'_, Seen> {
         self.fake.seen.lock().unwrap()
     }
@@ -319,6 +325,7 @@ fn a_screenshot_takes_the_picture_shown_before_the_delay() {
     let manifest = rig.layout.cache.join("1").join("candidates.json");
     assert!(!manifest.exists());
     rig.play([700, 800, 900, 1000]);
+    rig.finish();
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     let frames = manifest["frames"].as_array().unwrap();
@@ -338,6 +345,7 @@ fn a_screenshot_of_a_silent_window_captures_one_picture_on_demand() {
     assert!(!rig.capturing());
     assert_eq!(grey(&rig.saved()[0]), (WIDTH, HEIGHT, 128));
     rig.at(1000);
+    rig.finish();
     assert!(rig.layout.cache.join("1").join("0.nv12").exists());
 }
 
@@ -353,6 +361,9 @@ fn immediate_editing_opens_the_screen_for_the_new_capture() {
     let toml = settings.to_toml().unwrap();
     assert_eq!(rig.ask(Message::UpdateSettings { toml }), Message::Accepted);
     rig.press(Action::Screenshot);
+    rig.finish();
+    assert!(rig.seen().opened.is_empty());
+    rig.at(1000);
     rig.finish();
     assert_eq!(rig.seen().opened, [Some(1)]);
     assert!(rig.seen().images.is_empty());
@@ -383,8 +394,6 @@ fn failures_to_take_or_store_a_screenshot_are_reported() {
 #[test]
 fn saves_a_replay_while_it_keeps_recording_and_after_a_pause() {
     let mut rig = Rig::new(anime(true));
-    rig.press(Action::SaveReplay);
-    assert_eq!(rig.seen().notices, ["保存できるリプレイがありません"]);
     rig.at(0);
     assert_eq!(
         rig.resident.replay_state(),
@@ -417,6 +426,122 @@ fn saves_a_replay_while_it_keeps_recording_and_after_a_pause() {
     assert_eq!(rig.resident.replay_state(), ReplayState::Idle);
     assert!(!rig.capturing());
     assert_eq!(rig.seen().statuses.last().unwrap(), "待機中");
+}
+
+fn duration_of(path: &Path) -> f64 {
+    let output = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn records_from_the_first_press_to_the_second_even_without_sound() {
+    let mut rig = Rig::new(anime(false));
+    rig.at(0);
+    assert!(!rig.capturing());
+    rig.press(Action::ToggleRecording);
+    assert!(rig.capturing());
+    assert_eq!(rig.seen().overlays, ["録画開始"]);
+    rig.play((1..=30).map(|step| step * 100));
+    let state = rig.ask(Message::GetState);
+    let Message::State(state) = state else {
+        panic!("{state:?}");
+    };
+    assert_eq!(state.recording_seconds, Some(2));
+    assert_eq!(rig.seen().statuses.last().unwrap(), "録画中 2秒");
+    rig.press(Action::ToggleRecording);
+    assert_eq!(rig.seen().overlays.last().unwrap(), "録画停止");
+    rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
+    rig.finish();
+    assert_eq!(rig.seen().notices, ["録画を保存しました"]);
+    let length = duration_of(&rig.saved()[0]);
+    assert!((2.4..=3.6).contains(&length), "{length}");
+}
+
+#[test]
+fn the_start_of_a_recording_can_reach_back_into_what_is_held() {
+    let mut rig = Rig::new(anime(true));
+    let settings = Settings {
+        record_lead_seconds: 2,
+        ..Settings::default()
+    };
+    let toml = settings.to_toml().unwrap();
+    rig.ask(Message::UpdateSettings { toml });
+    rig.at(0);
+    rig.play((1..=30).map(|step| step * 100));
+    rig.press(Action::ToggleRecording);
+    rig.play((31..=45).map(|step| step * 100));
+    rig.press(Action::ToggleRecording);
+    rig.play([4600, 4700, 4800, 4900, 5000, 5100, 5200, 5300]);
+    rig.finish();
+    let length = duration_of(&rig.saved()[0]);
+    assert!((3.0..=4.2).contains(&length), "{length}");
+}
+
+#[test]
+fn a_recording_stops_by_itself_after_sixty_seconds() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.press(Action::ToggleRecording);
+    rig.play((1..=625).map(|step| step * 100));
+    assert!(rig.seen().overlays.contains(&"録画停止".to_owned()));
+    rig.finish();
+    let length = duration_of(&rig.saved()[0]);
+    assert!((59.0..=61.0).contains(&length), "{length}");
+}
+
+#[test]
+fn closing_the_window_saves_the_running_recording() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.press(Action::ToggleRecording);
+    rig.play((1..=20).map(|step| step * 100));
+    let sink = rig.fake.world.lock().unwrap().video[0].clone();
+    sink.send(CaptureEvent::Closed);
+    rig.set_windows(Vec::new());
+    rig.at(2100);
+    rig.finish();
+    assert_eq!(rig.saved().len(), 1);
+    assert_eq!(rig.resident.replay_state(), ReplayState::Idle);
+}
+
+#[test]
+fn saving_on_an_idle_silent_window_starts_holding_it_until_the_picture_rests() {
+    let mut rig = Rig::new(anime(false));
+    rig.press(Action::SaveReplay);
+    assert_eq!(rig.seen().notices, ["リプレイの保持を開始しました"]);
+    rig.play([100, 200]);
+    assert_eq!(
+        rig.resident.replay_state(),
+        ReplayState::Running { window: 1 }
+    );
+    rig.at(200 + 5 * 60 * 1000);
+    rig.at(1300 + 5 * 60 * 1000);
+    assert!(matches!(
+        rig.resident.replay_state(),
+        ReplayState::Holding { .. }
+    ));
+    rig.set_windows(Vec::new());
+    rig.at(2400 + 5 * 60 * 1000);
+    rig.press(Action::SaveReplay);
+    assert_eq!(
+        rig.seen().notices.last().unwrap(),
+        "保存できるリプレイがありません"
+    );
 }
 
 #[test]
@@ -670,4 +795,77 @@ fn the_resident_loop_serves_events_until_told_to_quit() {
     events.send(Event::Input(Input::Quit)).unwrap();
     run(rig.resident, &inbox);
     assert!(matches!(answer.recv().unwrap(), Message::State(_)));
+}
+
+#[test]
+fn screenshots_taken_in_a_burst_get_their_own_files_and_old_candidates_are_removed() {
+    let mut rig = Rig::new(anime(false));
+    rig.fake.world.lock().unwrap().still = Some(126);
+    for _ in 0..25 {
+        rig.press(Action::Screenshot);
+    }
+    for _ in 0..25 {
+        rig.finish();
+    }
+    let mut saved = rig.saved_all();
+    saved.sort();
+    saved.dedup();
+    assert_eq!(saved.len(), 25);
+    assert!(saved.iter().all(|path| path.exists()));
+    rig.at(1000);
+    for _ in 0..25 {
+        rig.finish();
+    }
+    while let Ok(event) = rig.inbox.recv_timeout(Duration::from_secs(1)) {
+        rig.resident.dispatch(event);
+    }
+    assert_eq!(std::fs::read_dir(&rig.layout.cache).unwrap().count(), 20);
+}
+
+#[test]
+fn the_replay_can_be_saved_as_a_gif() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.play((1..=30).map(|step| step * 100));
+    rig.press(Action::SaveReplayAsGif);
+    rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
+    rig.finish();
+    assert_eq!(rig.seen().notices, ["GIF を保存しました"]);
+    let saved = rig.saved();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(&std::fs::read(&saved[0]).unwrap()[..3], b"GIF");
+    let folder = saved[0].parent().unwrap();
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
+}
+
+#[test]
+fn the_editor_reads_and_adds_captures_through_requests() {
+    let mut rig = Rig::new(Vec::new());
+    let added = rig.ask(Message::AddCapture {
+        kind: "gif".into(),
+        path: "made.gif".into(),
+    });
+    assert_eq!(added, Message::Accepted);
+    let Message::Captures { captures } = rig.ask(Message::GetCaptures) else {
+        panic!("captures are expected");
+    };
+    assert_eq!(captures[0].kind, "gif");
+    let id = captures[0].id;
+    let Message::CaptureFound { capture } = rig.ask(Message::GetCapture { id }) else {
+        panic!("a capture is expected");
+    };
+    assert_eq!(capture.path, PathBuf::from("made.gif"));
+    for refused in [
+        Message::GetCapture { id: id + 1 },
+        Message::AddCapture {
+            kind: "film".into(),
+            path: "x".into(),
+        },
+    ] {
+        assert!(matches!(rig.ask(refused), Message::Rejected { .. }));
+    }
+    let Message::Tools(tools) = rig.ask(Message::GetTools) else {
+        panic!("tools are expected");
+    };
+    assert_eq!(tools.encoder, "libx264");
 }

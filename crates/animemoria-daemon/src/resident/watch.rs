@@ -4,7 +4,9 @@ use std::time::Duration;
 use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink, WindowInfo,
 };
-use animemoria_core::{Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState};
+use animemoria_core::{
+    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
+};
 use animemoria_media::{EncodeSettings, MediaError, RawFrame, Recorder, VideoFormat};
 
 use super::Resident;
@@ -14,6 +16,7 @@ const POLL: Duration = Duration::from_secs(1);
 const TICK: Duration = Duration::from_millis(100);
 const RETRY: Duration = Duration::from_secs(5);
 const EVENT_QUEUE: usize = 64;
+const RETAINED: Duration = Duration::from_secs(60);
 
 pub(crate) struct Active {
     pub window: u64,
@@ -31,6 +34,7 @@ impl Resident {
         if let Err(error) = self.refresh_windows() {
             return self.report("ウィンドウを調べられません", &error.to_string());
         }
+        self.unpin_still_picture(now);
         for event in self.observations(now) {
             self.apply(event, now);
         }
@@ -43,6 +47,7 @@ impl Resident {
         self.playback
             .retain(|id, _| windows.iter().any(|w| w.id == *id));
         self.locked = self.locked.filter(|id| windows.iter().any(|w| w.id == *id));
+        self.pinned = self.pinned.filter(|id| windows.iter().any(|w| w.id == *id));
         self.windows = windows;
         Ok(())
     }
@@ -58,7 +63,8 @@ impl Resident {
     }
 
     pub(super) fn target(&self, now: Duration) -> Option<u64> {
-        choose_target(&self.states(), self.locked, self.replay.window(), now)
+        let chosen = self.locked.or(self.pinned);
+        choose_target(&self.states(), chosen, self.replay.window(), now)
     }
 
     pub(super) fn focused(&self) -> Option<u64> {
@@ -67,11 +73,12 @@ impl Resident {
 
     fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
         let states = self.states();
+        let pinned = self.pinned;
         let playing = |id: u64| {
             states
                 .iter()
                 .find(|w| w.id == id)
-                .map(|w| w.audible || w.playback == Playback::Playing)
+                .map(|w| w.audible || w.playback == Playback::Playing || pinned == Some(id))
         };
         let mut events = Vec::new();
         if let Some(window) = self.replay.window() {
@@ -86,6 +93,22 @@ impl Resident {
         }
         events.push(ReplayEvent::Tick { at: now });
         events
+    }
+
+    pub(super) fn pin(&mut self, window: u64, now: Duration) {
+        self.pinned = Some(window);
+        self.blocked_until = Duration::ZERO;
+        self.apply(ReplayEvent::Playing { window }, now);
+    }
+
+    fn unpin_still_picture(&mut self, now: Duration) {
+        if self.recording.is_some() {
+            return;
+        }
+        let changed = self.raw.select(Duration::MAX, Duration::ZERO).map(|f| f.at);
+        if changed.is_some_and(|at| now >= at + DEFAULT_HOLD) {
+            self.pinned = None;
+        }
     }
 
     fn apply(&mut self, event: ReplayEvent, now: Duration) {
@@ -135,13 +158,12 @@ impl Resident {
     }
 
     pub(super) fn recorder(&self) -> Recorder {
-        let seconds = u64::from(self.settings.replay_seconds);
         let bytes_per_second = u64::from(self.settings.bitrate_mbps) * 125_000;
         let settings = self.encode_settings();
-        let limit = bytes_per_second * (seconds + 2) * 3 / 2;
+        let limit = bytes_per_second * (RETAINED.as_secs() + 2) * 3 / 2;
         Recorder::new(
             settings,
-            Duration::from_secs(seconds),
+            RETAINED,
             usize::try_from(limit).unwrap_or(usize::MAX),
         )
     }
@@ -197,6 +219,9 @@ impl Resident {
     }
 
     fn closed(&mut self) {
+        self.record_with(Recorder::seal);
+        self.stop_recording();
+        self.pinned = None;
         if let Some(window) = self.replay.window() {
             self.replay.handle(ReplayEvent::Closed { window });
         }

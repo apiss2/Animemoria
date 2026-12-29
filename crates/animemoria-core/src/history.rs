@@ -35,16 +35,22 @@ pub enum CaptureKind {
     Screenshot,
     Replay,
     Recording,
+    Gif,
 }
 
 impl CaptureKind {
-    const ALL: [Self; 3] = [Self::Screenshot, Self::Replay, Self::Recording];
+    const ALL: [Self; 4] = [Self::Screenshot, Self::Replay, Self::Recording, Self::Gif];
 
-    fn name(self) -> &'static str {
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
         match self {
             Self::Screenshot => "screenshot",
             Self::Replay => "replay",
             Self::Recording => "recording",
+            Self::Gif => "gif",
         }
     }
 }
@@ -102,6 +108,19 @@ impl History {
             params![kind.name(), text(saved_path)?, created_unix_ms],
         )?;
         Ok(self.database.last_insert_rowid())
+    }
+
+    pub fn get(&self, id: i64) -> Result<Option<Capture>, HistoryError> {
+        let found = self
+            .database
+            .query_row(
+                "SELECT id, kind, saved_path, created_unix_ms, directory FROM captures
+                 LEFT JOIN candidate_cache ON capture_id = id WHERE id = ?1",
+                [id],
+                capture,
+            )
+            .optional()?;
+        Ok(found)
     }
 
     pub fn recent(&self, limit: usize) -> Result<Vec<Capture>, HistoryError> {

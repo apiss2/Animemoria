@@ -1,5 +1,9 @@
+use std::path::Path;
+
 use animemoria_core::{Settings, SettingsError};
-use animemoria_ipc::{Connection, Endpoint, IpcError, Message, ResidentState};
+use animemoria_ipc::{
+    CaptureSummary, Connection, Endpoint, IpcError, Message, ResidentState, Tools,
+};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -40,6 +44,38 @@ impl Client {
         let toml = settings.to_toml()?;
         match self.ask(&Message::UpdateSettings { toml })? {
             Message::Accepted => Ok(()),
+            _ => Err(ClientError::Unexpected),
+        }
+    }
+
+    pub fn captures(&self) -> Result<Vec<CaptureSummary>, ClientError> {
+        match self.ask(&Message::GetCaptures)? {
+            Message::Captures { captures } => Ok(captures),
+            _ => Err(ClientError::Unexpected),
+        }
+    }
+
+    pub fn capture(&self, id: i64) -> Result<CaptureSummary, ClientError> {
+        match self.ask(&Message::GetCapture { id })? {
+            Message::CaptureFound { capture } => Ok(capture),
+            _ => Err(ClientError::Unexpected),
+        }
+    }
+
+    pub fn add_capture(&self, kind: &str, path: &Path) -> Result<(), ClientError> {
+        let request = Message::AddCapture {
+            kind: kind.to_owned(),
+            path: path.to_owned(),
+        };
+        match self.ask(&request)? {
+            Message::Accepted => Ok(()),
+            _ => Err(ClientError::Unexpected),
+        }
+    }
+
+    pub fn tools(&self) -> Result<Tools, ClientError> {
+        match self.ask(&Message::GetTools)? {
+            Message::Tools(tools) => Ok(tools),
             _ => Err(ClientError::Unexpected),
         }
     }

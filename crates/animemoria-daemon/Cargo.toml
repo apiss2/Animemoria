@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 animemoria-capture = { path = "../animemoria-capture" }
+animemoria-gif = { version = "0.0.0", path = "../animemoria-gif" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 animemoria-media = { path = "../animemoria-media" }
