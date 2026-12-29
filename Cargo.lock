@@ -92,6 +92,8 @@ dependencies = [
  "animemoria-core",
  "animemoria-native-host",
  "anyhow",
+ "objc2-core-graphics",
+ "screencapturekit",
  "serde_json",
  "windows-capture",
  "winsafe",
