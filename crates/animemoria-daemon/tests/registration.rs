@@ -49,3 +49,16 @@ fn reports_a_copy_that_cannot_be_made() {
     assert!(Browser::register_in(&at("support"), &at("data"), &at("host")).is_err());
     assert!(!at("support").exists());
 }
+
+#[test]
+fn a_browser_that_refuses_does_not_keep_the_others_unregistered() {
+    let home = tempfile::tempdir().unwrap();
+    let at = |name: &str| home.path().join(name);
+    std::fs::write(at("host"), "x").unwrap();
+    std::fs::create_dir_all(at("support")).unwrap();
+    std::fs::write(at("support/Google"), "not a folder").unwrap();
+    assert!(Browser::register_in(&at("support"), &at("data"), &at("host")).is_err());
+    for browser in [Browser::Edge, Browser::Firefox] {
+        assert_eq!(manifest(&at("support"), browser)["name"], HOST_NAME);
+    }
+}

@@ -44,13 +44,17 @@ impl Browser {
             return Ok(());
         }
         let copy = install(host, copies)?;
-        for browser in Self::ALL {
-            let directory = support.join(browser.support_directory());
-            std::fs::create_dir_all(&directory)?;
-            let manifest = directory.join(format!("{HOST_NAME}.json"));
-            std::fs::write(manifest, browser.manifest(&copy))?;
-        }
-        Ok(())
+        Self::ALL
+            .map(|browser| browser.write_manifest(support, &copy))
+            .into_iter()
+            .collect()
+    }
+
+    fn write_manifest(self, support: &Path, host: &Path) -> io::Result<()> {
+        let directory = support.join(self.support_directory());
+        std::fs::create_dir_all(&directory)?;
+        let manifest = directory.join(format!("{HOST_NAME}.json"));
+        std::fs::write(manifest, self.manifest(host))
     }
 
     pub fn manifest(self, host: &Path) -> String {
