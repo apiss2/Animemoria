@@ -548,6 +548,21 @@ fn closing_the_window_saves_the_running_recording() {
 }
 
 #[test]
+fn a_window_that_disappears_between_checks_saves_the_running_recording() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.press(Action::ToggleRecording);
+    rig.play((1..=20).map(|step| step * 100));
+    rig.set_windows(Vec::new());
+    rig.at(3100);
+    rig.finish();
+    assert_eq!(rig.seen().notices, ["録画を保存しました"]);
+    let length = duration_of(&rig.saved()[0]);
+    assert!((1.5..=2.5).contains(&length), "{length}");
+    assert!(!rig.capturing());
+}
+
+#[test]
 fn saving_on_an_idle_silent_window_starts_holding_it_until_the_picture_rests() {
     let mut rig = Rig::new(anime(false));
     rig.press(Action::SaveReplay);

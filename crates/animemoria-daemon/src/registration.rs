@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 pub const HOST_NAME: &str = "dev.animemoria.host";
 const EXTENSION_ORIGIN: &str = "chrome-extension://pmikcdncoklnheachgjnipahahdnjcfp/";
@@ -30,6 +31,28 @@ impl Browser {
         }
     }
 
+    pub fn support_directory(self) -> &'static str {
+        match self {
+            Self::Chrome => "Google/Chrome/NativeMessagingHosts",
+            Self::Edge => "Microsoft Edge/NativeMessagingHosts",
+            Self::Firefox => "Mozilla/NativeMessagingHosts",
+        }
+    }
+
+    pub fn register_in(support: &Path, copies: &Path, host: &Path) -> io::Result<()> {
+        if !host.is_file() {
+            return Ok(());
+        }
+        let copy = install(host, copies)?;
+        for browser in Self::ALL {
+            let directory = support.join(browser.support_directory());
+            std::fs::create_dir_all(&directory)?;
+            let manifest = directory.join(format!("{HOST_NAME}.json"));
+            std::fs::write(manifest, browser.manifest(&copy))?;
+        }
+        Ok(())
+    }
+
     pub fn manifest(self, host: &Path) -> String {
         let (key, allowed) = match self {
             Self::Chrome | Self::Edge => ("allowed_origins", EXTENSION_ORIGIN),
@@ -44,4 +67,14 @@ impl Browser {
         manifest[key] = serde_json::json!([allowed]);
         manifest.to_string()
     }
+}
+
+fn install(host: &Path, copies: &Path) -> io::Result<PathBuf> {
+    let name = host.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(copies)?;
+    let copy = copies.join(name);
+    let staged = copy.with_extension("new");
+    std::fs::copy(host, &staged)?;
+    std::fs::rename(&staged, &copy)?;
+    Ok(copy)
 }

@@ -32,6 +32,16 @@ tray-icon = "0.29.0"
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control"] }
 winsafe = { version = "0.0.29", features = ["gui", "user", "gdi", "advapi", "kernel"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+arboard = "3.7.0"
+block2 = "0.6"
+global-hotkey = "0.11.0"
+objc2 = "0.6.3"
+objc2-app-kit = { version = "0.3.2", features = ["objc2-uniform-type-identifiers"] }
+objc2-foundation = "0.3.2"
+objc2-uniform-type-identifiers = "0.3.2"
+tray-icon = "0.29.0"
+
 [[test]]
 name = "ui_process"
 harness = false

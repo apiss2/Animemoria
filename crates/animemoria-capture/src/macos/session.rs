@@ -119,7 +119,7 @@ impl<R: Fn(&SCStream, (u32, u32)) -> Result<SCStreamConfiguration, CaptureError>
     }
 }
 
-fn exists(window: u64) -> bool {
+pub fn exists(window: u64) -> bool {
     u32::try_from(window)
         .ok()
         .and_then(|id| create_window_list(kCGWindowListOptionIncludingWindow, id))

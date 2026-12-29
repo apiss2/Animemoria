@@ -1,0 +1,51 @@
+use std::path::Path;
+
+use animemoria_daemon::{Browser, HOST_NAME};
+
+fn manifest(support: &Path, browser: Browser) -> serde_json::Value {
+    let path = support
+        .join(browser.support_directory())
+        .join(format!("{HOST_NAME}.json"));
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn points_every_browser_at_a_copy_outside_the_build_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let at = |name: &str| home.path().join(name);
+    std::fs::write(at("animemoria-native-host"), "first").unwrap();
+    for content in ["first", "second"] {
+        std::fs::write(at("animemoria-native-host"), content).unwrap();
+        Browser::register_in(&at("support"), &at("data"), &at("animemoria-native-host")).unwrap();
+        let copy = at("data").join("animemoria-native-host");
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), content);
+        for browser in Browser::ALL {
+            assert_eq!(
+                manifest(&at("support"), browser)["path"],
+                copy.to_str().unwrap()
+            );
+        }
+    }
+    let chrome = manifest(&at("support"), Browser::Chrome);
+    assert!(chrome["allowed_origins"].is_array());
+    let firefox = manifest(&at("support"), Browser::Firefox);
+    assert!(firefox["allowed_extensions"].is_array());
+}
+
+#[test]
+fn registers_nothing_without_the_host_program() {
+    let home = tempfile::tempdir().unwrap();
+    let at = |name: &str| home.path().join(name);
+    Browser::register_in(&at("support"), &at("data"), &at("missing")).unwrap();
+    assert!(!at("support").exists() && !at("data").exists());
+}
+
+#[test]
+fn reports_a_copy_that_cannot_be_made() {
+    let home = tempfile::tempdir().unwrap();
+    let at = |name: &str| home.path().join(name);
+    std::fs::write(at("host"), "x").unwrap();
+    std::fs::write(at("data"), "not a folder").unwrap();
+    assert!(Browser::register_in(&at("support"), &at("data"), &at("host")).is_err());
+    assert!(!at("support").exists());
+}

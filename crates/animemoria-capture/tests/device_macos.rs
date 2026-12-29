@@ -91,10 +91,11 @@ impl Live {
     fn record(&self, recorder: &mut Recorder, length: Duration, seen: &mut Seen) {
         let until = Instant::now() + length;
         let mut ticked = Instant::now();
+        let clock = MacDesktop::new().unwrap();
         while Instant::now() < until {
             if ticked.elapsed() >= TICK {
                 ticked = Instant::now();
-                recorder.tick(MacDesktop.now().unwrap()).unwrap();
+                recorder.tick(clock.now().unwrap()).unwrap();
             }
             if let Ok(event) = self.events.recv_timeout(TICK) {
                 seen.take(recorder, event);
@@ -410,4 +411,41 @@ fn costs_of_a_1080p60_recording() {
     video_only.stop(&mut recorder);
     assert!(seen.raw.byte_len() <= 200_000_000);
     assert!(cost[0] + cost[1] <= 3.0);
+}
+
+#[test]
+#[ignore = "needs a desktop session"]
+fn a_window_on_another_space_stays_listed_and_a_hidden_one_does_not() {
+    let desktop = MacDesktop::new().unwrap();
+    let mut watched = Player::bars("animemoria-watched");
+    let found = window(&desktop, "animemoria-watched");
+    let mut cover = Player::bars("animemoria-cover");
+    window(&desktop, "animemoria-cover");
+    let listed = || {
+        desktop
+            .windows()
+            .unwrap()
+            .into_iter()
+            .find(|w| w.id == found.id)
+    };
+
+    cover.tell("fullscreen");
+    thread::sleep(SECOND * 4);
+    assert!(!listed().expect("a window on another Space").active);
+    desktop.geometry(found.id).unwrap();
+    let (sink, events) = EventSink::channel(8);
+    let video = MacVideo.start(found.id, sink).unwrap();
+    assert!(matches!(
+        events.recv_timeout(WAIT),
+        Ok(CaptureEvent::Video { .. })
+    ));
+    video.stop().unwrap();
+    drop(cover);
+
+    watched.tell("hide");
+    thread::sleep(SECOND * 3);
+    assert!(listed().is_none());
+    let (sink, _events) = EventSink::channel(8);
+    let audio = MacAudio.start(found.process_id, sink).unwrap();
+    audio.stop().unwrap();
 }
