@@ -11,6 +11,7 @@ use objc2_core_graphics::CGMainDisplayID;
 use objc2_quartz_core::CACurrentMediaTime;
 use screencapturekit::prelude::*;
 
+use super::session::exists;
 use super::{find, platform, shareable};
 use crate::{
     CaptureError, Desktop, Process, RecentPids, WindowGeometry, WindowInfo, application_processes,
@@ -98,8 +99,11 @@ fn output(program: &str, arguments: &[&str]) -> Result<String, CaptureError> {
 }
 
 fn describe(window: &SCWindow) -> Option<WindowInfo> {
-    let normal = window.is_on_screen() && window.window_layer() == 0;
+    let normal = window.window_layer() == 0;
     let title = window.title().filter(|title| normal && !title.is_empty())?;
+    if !window.is_on_screen() && !exists(u64::from(window.window_id())) {
+        return None;
+    }
     Some(WindowInfo {
         id: u64::from(window.window_id()),
         title,

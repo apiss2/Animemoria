@@ -33,6 +33,10 @@ Thread.detachNewThread {
             } else if parts.first == "close" {
                 window.close()
                 window = nil
+            } else if parts.first == "hide" {
+                app.hide(nil)
+            } else if parts.first == "fullscreen" {
+                window.toggleFullScreen(nil)
             }
         }
     }

@@ -412,3 +412,40 @@ fn costs_of_a_1080p60_recording() {
     assert!(seen.raw.byte_len() <= 200_000_000);
     assert!(cost[0] + cost[1] <= 3.0);
 }
+
+#[test]
+#[ignore = "needs a desktop session"]
+fn a_window_on_another_space_stays_listed_and_a_hidden_one_does_not() {
+    let desktop = MacDesktop::new().unwrap();
+    let mut watched = Player::bars("animemoria-watched");
+    let found = window(&desktop, "animemoria-watched");
+    let mut cover = Player::bars("animemoria-cover");
+    window(&desktop, "animemoria-cover");
+    let listed = || {
+        desktop
+            .windows()
+            .unwrap()
+            .into_iter()
+            .find(|w| w.id == found.id)
+    };
+
+    cover.tell("fullscreen");
+    thread::sleep(SECOND * 4);
+    assert!(!listed().expect("a window on another Space").active);
+    desktop.geometry(found.id).unwrap();
+    let (sink, events) = EventSink::channel(8);
+    let video = MacVideo.start(found.id, sink).unwrap();
+    assert!(matches!(
+        events.recv_timeout(WAIT),
+        Ok(CaptureEvent::Video { .. })
+    ));
+    video.stop().unwrap();
+    drop(cover);
+
+    watched.tell("hide");
+    thread::sleep(SECOND * 3);
+    assert!(listed().is_none());
+    let (sink, _events) = EventSink::channel(8);
+    let audio = MacAudio.start(found.process_id, sink).unwrap();
+    audio.stop().unwrap();
+}

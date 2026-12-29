@@ -118,7 +118,7 @@ impl Resident {
         for command in self.replay.handle(event) {
             match command {
                 ReplayCommand::Start { window } => self.start(window, now),
-                ReplayCommand::Release { .. } => self.stop_capture(),
+                ReplayCommand::Release { .. } => self.abandon_capture(),
             }
         }
         if matches!(self.replay.state(), ReplayState::Holding { .. }) {
@@ -255,6 +255,14 @@ impl Resident {
 
     pub(super) fn release(&mut self) {
         self.closed();
+    }
+
+    fn abandon_capture(&mut self) {
+        if self.recording.is_some() {
+            self.record_with(Recorder::seal);
+            self.stop_recording();
+        }
+        self.stop_capture();
     }
 
     fn stop_capture(&mut self) {

@@ -25,7 +25,7 @@ fn platform(error: impl std::fmt::Display) -> CaptureError {
 fn shareable() -> Result<SCShareableContent, CaptureError> {
     SCShareableContent::create()
         .with_exclude_desktop_windows(true)
-        .with_on_screen_windows_only(true)
+        .with_on_screen_windows_only(false)
         .get()
         .map_err(platform)
 }
