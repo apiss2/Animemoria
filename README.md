@@ -28,6 +28,21 @@ cargo build --release -p animemoria-daemon -p animemoria-ui
 
 `--home <フォルダ>` を指定して起動すると、設定・データ・画像をすべてそのフォルダに置きます。
 
+## 使い方 (macOS)
+```bash
+cargo build --release -p animemoria-daemon -p animemoria-ui
+```
+
+`target/release/animemoria-daemon` を起動するとメニューバーに常駐します。初回は画面収録の許可が必要です。FFmpeg は実行ファイルと同じ場所の `ffmpeg`、環境変数 `ANIMEMORIA_FFMPEG`、`PATH` の順に使います。
+
+リプレイの動作とショートカットは Windows と同じで、`Ctrl` は control キーです。登録できないショートカットは通知されます。メニューバーのアイコンからは設定画面、対象ウィンドウのロック切替、終了を選べます。
+
+| 内容 | 場所 |
+| --- | --- |
+| 撮影した画像と動画 | `~/Pictures/Animemoria/<日付>` |
+| 設定 | `~/Library/Application Support/Animemoria/settings.toml` |
+| 履歴、直近の撮影の前後0.5秒、ログ | `~/Library/Application Support/Animemoria` |
+
 ## 開発
 `cargo test --workspace` の実行には、libx264 が有効な `ffmpeg` と `ffprobe` を PATH に置いてください。
 
@@ -37,4 +52,10 @@ Windows の実機テストは、出力先を指定してデスクトップセッ
 $env:ANIMEMORIA_DEVICE_OUT = "$env:TEMP"
 $env:ANIMEMORIA_BROWSER = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 cargo test --release -p animemoria-capture --test device -- --ignored --test-threads=1
+```
+
+macOS の実機テストは、画面収録を許可したターミナルで実行します。
+
+```bash
+ANIMEMORIA_DEVICE_OUT="$TMPDIR" cargo test --release -p animemoria-capture --test device_macos -- --ignored --test-threads=1
 ```
