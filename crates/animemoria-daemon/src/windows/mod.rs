@@ -1,4 +1,5 @@
 mod core;
+mod files;
 mod host;
 mod media;
 mod osd;

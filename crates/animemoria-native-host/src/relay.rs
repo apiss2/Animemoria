@@ -22,7 +22,6 @@ struct Playback {
     service: Option<String>,
     work_title: Option<String>,
     episode: Option<String>,
-    url: Option<String>,
     confidence: Option<f64>,
 }
 
@@ -60,7 +59,6 @@ fn message(value: Value) -> Result<Message, serde_json::Error> {
         service: playback.service,
         work_title: playback.work_title,
         episode: playback.episode,
-        url: playback.url,
         confidence: playback.confidence,
     }))
 }

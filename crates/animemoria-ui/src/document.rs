@@ -22,9 +22,9 @@ pub enum EditError {
     Unsupported,
     #[error("パンを合成できません: {0}")]
     Stitch(#[from] animemoria_stitch::StitchError),
-    #[error("区間が長すぎます。短くしてください")]
+    #[error("区間が長すぎます")]
     TooLong,
-    #[error("自動合成に自信がありません。ずれを確認して「確定」を押してください")]
+    #[error("ずれの確定が必要です")]
     Unconfirmed,
 }
 

@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use animemoria_core::{
-    CacheLimit, CaptureKind, Episode, History, HistoryError, NewBookmark, Viewing, Work,
-};
+use animemoria_core::{CacheLimit, CaptureKind, Episode, History, HistoryError, Viewing, Work};
 
 fn shot(history: &History, at: i64) -> i64 {
     history
@@ -146,7 +144,6 @@ fn upgrades_the_first_version_without_losing_entries() {
     assert_eq!(old.saved_path, Path::new("old.png"));
     assert_eq!(old.candidates.as_deref(), Some(Path::new("kept")));
     assert_eq!(old.viewing, Viewing::default());
-    assert!(history.bookmarks().unwrap().is_empty());
     drop(history);
     assert_eq!(History::open(&path).unwrap().recent(9).unwrap().len(), 1);
 }
@@ -162,43 +159,9 @@ fn keeps_what_was_being_watched_with_a_capture() {
         }),
         position_seconds: Some(61.5),
         service: Some("danime".into()),
-        url: None,
     };
     let id = history
         .record(CaptureKind::Screenshot, Path::new("a.png"), 1, &viewing)
         .unwrap();
     assert_eq!(history.get(id).unwrap().unwrap().viewing, viewing);
-}
-
-fn bookmark(title: &str) -> NewBookmark {
-    NewBookmark {
-        title: title.into(),
-        episode: Some("第1話".into()),
-        position_seconds: Some(12.0),
-        url: Some("https://example.invalid/watch".into()),
-    }
-}
-
-#[test]
-fn bookmarks_are_listed_newest_first_edited_and_deleted() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("history.db");
-    let history = History::open(&path).unwrap();
-    let first = history.add_bookmark(&bookmark("一"), 10).unwrap();
-    let second = history.add_bookmark(&bookmark("二"), 20).unwrap();
-    assert!(history.set_memo(first, "名場面").unwrap());
-    drop(history);
-
-    let history = History::open(&path).unwrap();
-    let listed = history.bookmarks().unwrap();
-    assert_eq!(listed[0].id, second);
-    assert_eq!(listed[1].content, bookmark("一"));
-    assert_eq!(
-        (listed[1].memo.as_str(), listed[1].created_unix_ms),
-        ("名場面", 10)
-    );
-    assert!(history.delete_bookmark(first).unwrap());
-    assert!(!history.delete_bookmark(first).unwrap());
-    assert!(!history.set_memo(first, "x").unwrap());
-    assert_eq!(history.bookmarks().unwrap().len(), 1);
 }

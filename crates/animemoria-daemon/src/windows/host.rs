@@ -6,10 +6,10 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use animemoria_core::Action;
-use animemoria_daemon::{Event, Input};
+use animemoria_daemon::{Event, Input, TrayItem, TrayMenu};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use winsafe::co;
 use winsafe::prelude::*;
@@ -19,15 +19,11 @@ use super::osd::Osd;
 
 const TIMER: usize = 1;
 const INTERVAL_MILLIS: u32 = 15;
-const OPEN: &str = "open";
-const LOCK: &str = "lock";
-const RECORD: &str = "record";
-const QUIT: &str = "quit";
 const ICON_SIZE: u32 = 32;
 
 pub enum UiCommand {
     Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
-    Status(String),
+    Menu(TrayMenu),
     Osd(String),
     Quit,
 }
@@ -99,7 +95,7 @@ struct Host {
     events: Sender<Event>,
     commands: Receiver<UiCommand>,
     shortcuts: Shortcuts,
-    status: MenuItem,
+    items: Items,
     tray: TrayIcon,
     osd: Osd,
 }
@@ -111,22 +107,14 @@ impl Host {
             self.send(Input::Shortcut(action, pressed));
         }
         for event in MenuEvent::receiver().try_iter() {
-            self.menu(event.id().as_ref());
+            if let Some(item) = TrayItem::parse(event.id().as_ref()) {
+                self.send(Input::Tray(item));
+            }
         }
         while let Ok(command) = self.commands.try_recv() {
             self.obey(command);
         }
         self.osd.expire();
-    }
-
-    fn menu(&self, item: &str) {
-        match item {
-            OPEN => self.send(Input::OpenSettings),
-            LOCK => self.send(Input::ToggleLock),
-            RECORD => self.send(Input::ToggleRecording),
-            QUIT => self.send(Input::Quit),
-            _ => {}
-        }
     }
 
     fn send(&self, input: Input) {
@@ -138,10 +126,12 @@ impl Host {
             UiCommand::Register(wanted, reply) => {
                 reply.send(self.shortcuts.replace(&wanted)).ok();
             }
-            UiCommand::Status(text) => {
-                self.status.set_text(&text);
+            UiCommand::Menu(menu) => {
+                if let Err(error) = self.items.show(&menu) {
+                    tracing::warn!(%error, "the tray menu cannot be updated");
+                }
                 self.tray
-                    .set_tooltip(Some(format!("Animemoria - {text}")))
+                    .set_tooltip(Some(format!("Animemoria - {}", menu.status)))
                     .ok();
             }
             UiCommand::Osd(text) => self.osd.show(text),
@@ -163,16 +153,36 @@ fn icon() -> Result<Icon, Box<dyn Error>> {
     Ok(Icon::from_rgba(pixels, ICON_SIZE, ICON_SIZE)?)
 }
 
-fn tray(status: &MenuItem) -> Result<TrayIcon, Box<dyn Error>> {
+struct Items {
+    status: MenuItem,
+    recent: Submenu,
+}
+
+impl Items {
+    fn show(&self, menu: &TrayMenu) -> Result<(), tray_icon::menu::Error> {
+        self.status.set_text(&menu.status);
+        while self.recent.remove_at(0).is_some() {}
+        for recent in &menu.recent {
+            let id = TrayItem::Recent(recent.capture).id();
+            let label = recent.label.replace('&', "&&");
+            self.recent
+                .append(&MenuItem::with_id(id, label, true, None))?;
+        }
+        self.recent.set_enabled(!menu.recent.is_empty());
+        Ok(())
+    }
+}
+
+fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
     let menu = Menu::new();
     menu.append_items(&[
-        status,
+        &items.status,
         &PredefinedMenuItem::separator(),
-        &MenuItem::with_id(OPEN, "設定を開く", true, None),
-        &MenuItem::with_id(RECORD, "録画の開始 / 停止", true, None),
-        &MenuItem::with_id(LOCK, "対象ウィンドウのロック切替", true, None),
-        &MenuItem::with_id(QUIT, "終了", true, None),
+        &items.recent,
     ])?;
+    for (item, label) in TrayItem::COMMANDS {
+        menu.append(&MenuItem::with_id(item.id(), label, true, None))?;
+    }
     Ok(TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip("Animemoria")
@@ -191,7 +201,10 @@ pub fn run(events: Sender<Event>, commands: Receiver<UiCommand>) -> Result<(), B
             | co::WS_EX::TRANSPARENT,
         ..Default::default()
     });
-    let status = MenuItem::new("待機中", false, None);
+    let items = Items {
+        status: MenuItem::new("待機中", false, None),
+        recent: Submenu::new(TrayItem::RECENT_HEADING, false),
+    };
     let host = Rc::new(RefCell::new(Host {
         events,
         commands,
@@ -199,8 +212,8 @@ pub fn run(events: Sender<Event>, commands: Receiver<UiCommand>) -> Result<(), B
             manager: GlobalHotKeyManager::new()?,
             keys: Vec::new(),
         },
-        tray: tray(&status)?,
-        status,
+        tray: tray(&items)?,
+        items,
         osd: Osd::new(&window),
     }));
     attach(&window, &host);

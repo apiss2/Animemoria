@@ -11,10 +11,10 @@ use animemoria_capture::{
 };
 use animemoria_core::{Action, History, PixelRect, ReplayState, Settings};
 use animemoria_daemon::{
-    Clipboard, Event, Flow, Input, Layout, MediaSession, MediaSessions, Notifier, Osd, Platform,
-    Resident, Setup, Shell, Shortcuts, Tray, Ui, run,
+    Clipboard, Event, Files, Flow, Input, Layout, MediaSession, MediaSessions, Notifier, Osd,
+    Platform, Recent, Resident, Setup, Shell, Shortcuts, Tray, TrayItem, TrayMenu, Ui, run,
 };
-use animemoria_ipc::{Message, PlaybackReport, VideoBox};
+use animemoria_ipc::{Message, PlaybackReport, Screen, VideoBox};
 use animemoria_media::{PixelLayout, VideoEncoder, VideoFormat};
 use chrono::Local;
 
@@ -45,7 +45,10 @@ struct Seen {
     statuses: Vec<String>,
     registrations: Vec<BTreeMap<Action, String>>,
     refuse_shortcuts: bool,
-    opened: Vec<Option<i64>>,
+    opened: Vec<Screen>,
+    menus: Vec<TrayMenu>,
+    revealed: Vec<PathBuf>,
+    chosen: Option<PathBuf>,
 }
 
 #[derive(Clone, Default)]
@@ -143,8 +146,24 @@ impl Osd for Fake {
 }
 
 impl Tray for Fake {
-    fn status(&self, text: &str) {
-        self.seen.lock().unwrap().statuses.push(text.to_owned());
+    fn show(&self, menu: &TrayMenu) {
+        let mut seen = self.seen.lock().unwrap();
+        seen.statuses.push(menu.status.clone());
+        seen.menus.push(menu.clone());
+    }
+}
+
+impl Files for Fake {
+    fn choose(&self, chosen: Box<dyn FnOnce(PathBuf) + Send>) {
+        let path = self.seen.lock().unwrap().chosen.take();
+        if let Some(path) = path {
+            chosen(path);
+        }
+    }
+
+    fn open_folder(&self, folder: &Path) -> io::Result<()> {
+        self.seen.lock().unwrap().revealed.push(folder.to_owned());
+        Ok(())
     }
 }
 
@@ -160,13 +179,13 @@ impl Shortcuts for Fake {
 }
 
 impl Ui for Fake {
-    fn open(&mut self, capture: Option<i64>) -> io::Result<()> {
-        self.seen.lock().unwrap().opened.push(capture);
+    fn open(&mut self, screen: &Screen) -> io::Result<()> {
+        self.seen.lock().unwrap().opened.push(screen.clone());
         Ok(())
     }
 
-    fn process_id(&self) -> Option<u32> {
-        None
+    fn process_ids(&mut self) -> Vec<u32> {
+        Vec::new()
     }
 }
 
@@ -227,6 +246,7 @@ impl Rig {
                 osd: Box::new(fake.clone()),
                 shortcuts: Box::new(fake.clone()),
                 tray: Box::new(fake.clone()),
+                files: Box::new(fake.clone()),
                 ui: Box::new(fake.clone()),
             },
             layout: layout.clone(),
@@ -373,7 +393,7 @@ fn immediate_editing_opens_the_screen_for_the_new_capture() {
     assert!(rig.seen().opened.is_empty());
     rig.at(1000);
     rig.finish();
-    assert_eq!(rig.seen().opened, [Some(1)]);
+    assert_eq!(rig.seen().opened, [Screen::Capture(1)]);
     assert!(rig.seen().images.is_empty());
 }
 
@@ -470,7 +490,7 @@ fn records_from_the_first_press_to_the_second_even_without_sound() {
         panic!("{state:?}");
     };
     assert_eq!(state.recording_seconds, Some(2));
-    assert_eq!(rig.seen().statuses.last().unwrap(), "録画中 2秒");
+    assert_eq!(rig.seen().statuses.last().unwrap(), "録画中 0:02");
     rig.press(Action::ToggleRecording);
     assert_eq!(rig.seen().overlays.last().unwrap(), "録画停止");
     rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
@@ -631,7 +651,8 @@ fn a_locked_window_is_announced_and_followed() {
     assert_eq!(state.locked_window.as_deref(), Some("memo"));
     rig.press(Action::LockWindow);
     assert_eq!(rig.seen().overlays.last().unwrap(), "ロック解除");
-    rig.resident.dispatch(Event::Input(Input::ToggleLock));
+    rig.resident
+        .dispatch(Event::Input(Input::Tray(TrayItem::Lock)));
     assert_eq!(rig.seen().overlays.last().unwrap(), "ロック: anime");
 }
 
@@ -659,7 +680,7 @@ fn registers_only_the_shortcuts_it_can_act_on() {
     let rig = Rig::new(Vec::new());
     let registered = rig.seen().registrations[0].clone();
     assert!(registered.contains_key(&Action::Screenshot));
-    assert!(registered.contains_key(&Action::Bookmark));
+    assert!(registered.contains_key(&Action::OpenEditor));
 }
 
 #[test]
@@ -759,7 +780,6 @@ fn a_report_from_the_browser_starts_recording_a_silent_window() {
         service: None,
         work_title: None,
         episode: None,
-        url: None,
         confidence: None,
     };
     assert_eq!(
@@ -785,14 +805,21 @@ fn opens_the_screen_on_request_and_releases_everything_on_quit() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
     rig.press(Action::OpenEditor);
-    rig.resident.dispatch(Event::Input(Input::OpenSettings));
+    assert_eq!(rig.seen().notices, ["撮影がありません"]);
+    rig.choose(TrayItem::Settings);
+    rig.ask(Message::ShowEditor { capture: None });
     rig.ask(Message::ShowEditor { capture: Some(7) });
-    assert_eq!(rig.seen().opened, [None, None, Some(7)]);
+    assert_eq!(
+        rig.seen().opened,
+        [Screen::Settings, Screen::Settings, Screen::Capture(7)]
+    );
     assert!(matches!(
         rig.ask(Message::Accepted),
         Message::Rejected { .. }
     ));
-    let flow = rig.resident.dispatch(Event::Input(Input::Quit));
+    let flow = rig
+        .resident
+        .dispatch(Event::Input(Input::Tray(TrayItem::Quit)));
     assert_eq!(flow, Flow::Quit);
     assert!(!rig.capturing());
 }
@@ -805,7 +832,9 @@ fn the_resident_loop_serves_events_until_told_to_quit() {
     events
         .send(Event::Request(Message::GetState, reply))
         .unwrap();
-    events.send(Event::Input(Input::Quit)).unwrap();
+    events
+        .send(Event::Input(Input::Tray(TrayItem::Quit)))
+        .unwrap();
     run(rig.resident, &inbox);
     assert!(matches!(answer.recv().unwrap(), Message::State(_)));
 }
@@ -908,7 +937,6 @@ fn watching(playing: bool) -> PlaybackReport {
         service: Some("danime".into()),
         work_title: Some("作品: 第2期".into()),
         episode: Some("#3".into()),
-        url: Some("https://example.invalid/watch".into()),
         confidence: Some(0.95),
     }
 }
@@ -918,11 +946,8 @@ impl Rig {
         assert_eq!(self.ask(Message::Playback(report)), Message::Accepted);
     }
 
-    fn bookmarks(&mut self) -> Vec<animemoria_ipc::BookmarkSummary> {
-        match self.ask(Message::GetBookmarks) {
-            Message::Bookmarks { bookmarks } => bookmarks,
-            other => panic!("{other:?}"),
-        }
+    fn choose(&mut self, item: TrayItem) {
+        self.resident.dispatch(Event::Input(Input::Tray(item)));
     }
 }
 
@@ -974,34 +999,72 @@ fn playback_that_is_no_longer_reported_counts_as_stopped() {
 }
 
 #[test]
-fn a_bookmark_keeps_the_scene_without_saving_a_file() {
-    let mut rig = Rig::new(browser());
-    rig.at(0);
-    rig.hear(watching(true));
-    rig.at(2000);
-    rig.press(Action::Bookmark);
-    let kept = rig.bookmarks().remove(0);
-    assert_eq!(kept.title, "作品: 第2期");
-    assert_eq!(kept.episode.as_deref(), Some("第3話"));
-    assert_eq!(kept.position_seconds, Some(32.0));
-    assert_eq!(kept.url.as_deref(), Some("https://example.invalid/watch"));
-    assert!(rig.saved().is_empty());
-
-    let memo = Message::SetBookmarkMemo {
-        id: kept.id,
-        memo: "名場面".into(),
-    };
-    assert_eq!(rig.ask(memo), Message::Accepted);
-    assert_eq!(rig.bookmarks()[0].memo, "名場面");
-    let delete = Message::DeleteBookmark { id: kept.id };
-    assert_eq!(rig.ask(delete.clone()), Message::Accepted);
-    assert!(matches!(rig.ask(delete), Message::Rejected { .. }));
-    assert!(rig.bookmarks().is_empty());
+fn the_tray_lists_recent_captures_and_opens_their_editor() {
+    let mut rig = Rig::new(Vec::new());
+    for number in 1..=10 {
+        let path = rig
+            .home
+            .path()
+            .join(format!("pictures/Animemoria/作品/第{number}話/a.gif"));
+        rig.ask(Message::AddCapture {
+            kind: "gif".into(),
+            path,
+        });
+    }
+    let recent = rig.seen().menus.last().unwrap().recent.clone();
+    assert_eq!(recent.len(), 8);
+    let Recent { capture, label } = recent[0].clone();
+    assert_eq!(Path::new(&label), Path::new("作品/第10話/a.gif"));
+    rig.choose(TrayItem::Recent(capture));
+    rig.press(Action::OpenEditor);
+    assert_eq!(
+        rig.seen().opened,
+        [Screen::Capture(capture), Screen::Capture(capture)]
+    );
 }
 
 #[test]
-fn a_bookmark_without_the_extension_uses_what_the_system_shows() {
+fn a_capture_outside_the_save_folder_is_listed_by_its_name() {
+    let mut rig = Rig::new(Vec::new());
+    rig.ask(Message::AddCapture {
+        kind: "gif".into(),
+        path: "elsewhere/made.gif".into(),
+    });
+    assert_eq!(rig.seen().menus.last().unwrap().recent[0].label, "made.gif");
+}
+
+#[test]
+fn a_chosen_file_opens_in_the_editor_and_the_save_folder_is_revealed() {
+    let mut rig = Rig::new(Vec::new());
+    rig.choose(TrayItem::ChooseFile);
+    assert!(rig.inbox.try_recv().is_err());
+    rig.seen().chosen = Some("clip.mp4".into());
+    rig.choose(TrayItem::ChooseFile);
+    rig.finish();
+    assert_eq!(rig.seen().opened, [Screen::File("clip.mp4".into())]);
+
+    rig.choose(TrayItem::OpenFolder);
+    let folder = rig.home.path().join("pictures").join("Animemoria");
+    assert_eq!(rig.seen().revealed, std::slice::from_ref(&folder));
+    assert!(folder.is_dir());
+}
+
+#[test]
+fn an_ordinary_screenshot_opens_no_window() {
+    let mut rig = Rig::new(anime(false));
+    rig.fake.world.lock().unwrap().still = Some(126);
+    rig.press(Action::Screenshot);
+    rig.finish();
+    rig.at(1000);
+    rig.finish();
+    assert_eq!(rig.saved().len(), 1);
+    assert!(rig.seen().opened.is_empty());
+}
+
+#[test]
+fn a_capture_without_the_extension_is_filed_by_what_the_system_shows() {
     let mut rig = Rig::new(vec![window(1, "作品M 第4話 - Player", false, true)]);
+    rig.fake.world.lock().unwrap().still = Some(126);
     rig.fake.world.lock().unwrap().media = vec![MediaSession {
         title: "作品M 第4話".into(),
         artist: String::new(),
@@ -1009,23 +1072,8 @@ fn a_bookmark_without_the_extension_uses_what_the_system_shows() {
         playing: true,
     }];
     rig.at(0);
-    rig.press(Action::Bookmark);
-    let kept = rig.bookmarks().remove(0);
-    assert_eq!((kept.title.as_str(), kept.url), ("作品M", None));
-    assert_eq!(kept.position_seconds, Some(9.0));
-
-    rig.set_windows(vec![window(1, "名前のない窓", false, true)]);
-    rig.at(2000);
-    rig.press(Action::Bookmark);
-    let titles: Vec<String> = rig.bookmarks().into_iter().map(|b| b.title).collect();
-    assert!(titles.contains(&"名前のない窓".to_owned()));
-}
-
-#[test]
-fn a_bookmark_needs_a_window() {
-    let mut rig = Rig::new(Vec::new());
-    rig.at(0);
-    rig.press(Action::Bookmark);
-    assert!(rig.bookmarks().is_empty());
-    assert_eq!(rig.seen().notices.last().unwrap(), "ブックマークできません");
+    rig.press(Action::Screenshot);
+    rig.finish();
+    let folder = rig.home.path().join("pictures/Animemoria/作品M/第4話");
+    assert_eq!(rig.saved()[0].parent(), Some(folder.as_path()));
 }

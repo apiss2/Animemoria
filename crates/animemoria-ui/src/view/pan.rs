@@ -10,13 +10,47 @@ use animemoria_ui::{
 use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
-use super::editor::{
-    Preview, copy, drag, picture_area, seek, shapes, show_picture, trim_slider, video_of,
-};
-use super::{Workspace, line, page, section};
+use super::editor::{Preview, Workspace, copy, drag, seek, show_picture, video_of};
+use super::{column, line};
 
 const VIEW: (usize, usize) = (820, 430);
 const COPIED_PIXELS_MAX: usize = 40_000_000;
+
+#[derive(Clone, Copy)]
+pub(super) struct PanState {
+    found: Signal<Vec<Range<Duration>>>,
+    composite: Signal<Option<Composite>>,
+    masks: Signal<Vec<Area>>,
+    selected: Signal<usize>,
+    view: Signal<PanView>,
+    outlined: Signal<bool>,
+    busy: Signal<bool>,
+}
+
+impl PanState {
+    pub fn new() -> Self {
+        Self {
+            found: signal(Vec::new()),
+            composite: signal(None),
+            masks: signal(Vec::new()),
+            selected: signal(0),
+            view: signal(PanView {
+                x: 0,
+                y: 0,
+                step: 1,
+            }),
+            outlined: signal(false),
+            busy: signal(false),
+        }
+    }
+
+    pub fn clear(self) {
+        self.found.set(Vec::new());
+        self.composite.set(None);
+        self.masks.set(Vec::new());
+        self.selected.set(0);
+    }
+}
 
 fn reason(reason: Reason) -> &'static str {
     match reason {
@@ -24,7 +58,7 @@ fn reason(reason: Reason) -> &'static str {
         Reason::Cut => "カットの切り替わり",
         Reason::Zoom => "ズーム",
         Reason::Rotation => "回転",
-        Reason::Layers => "背景が複数の速さで動いています",
+        Reason::Layers => "背景の速さが複数",
         Reason::Fade => "フェード",
     }
 }
@@ -74,7 +108,7 @@ fn find_cuts(workspace: &Workspace) {
         move || candidates(&tools, &video),
         move |segments: Vec<Range<Duration>>| {
             if segments.is_empty() {
-                message.set("動きのある区間が見つかりません".to_owned());
+                message.set("動く区間がありません".to_owned());
             }
             found.set(segments);
         },
@@ -90,7 +124,7 @@ fn compose(workspace: &Workspace) {
     let shown = workspace.clone();
     in_background(
         workspace,
-        "フレームを取り出して合成中",
+        "合成中",
         move || compose_pan(extract(&tools, &source)?, &masks),
         move |composite: Composite| {
             shown.pan.selected.set(0);
@@ -121,25 +155,15 @@ fn select(workspace: &Workspace, index: usize) {
     workspace.pan.outlined.set(true);
 }
 
-fn source_section(workspace: &Workspace) -> Div {
-    let Some((video, _)) = video_of(workspace) else {
-        return section("区間");
-    };
-    let preview = Preview::new();
-    let length = video.duration().as_secs_f32();
-    seek(workspace, preview, video.range().0);
+fn detection(workspace: &Workspace, preview: Preview) -> Div {
     let (finding, composing) = (workspace.clone(), workspace.clone());
     let choosing = workspace.clone();
     let found = workspace.pan.found;
-    section("区間（枠で取り出す範囲を指定）")
-        .child(picture_area(workspace.clone(), preview))
-        .child(trim_slider(workspace, preview, "開始", false, length))
-        .child(trim_slider(workspace, preview, "終了", true, length))
-        .child(shapes(workspace))
+    column()
         .child(
             line()
                 .child(button("カット点を検出").on_click(move |_| find_cuts(&finding)))
-                .child(primary_button("この区間を合成").on_click(move |_| compose(&composing))),
+                .child(primary_button("合成").on_click(move |_| compose(&composing))),
         )
         .child(for_each(
             move || found.get(),
@@ -150,7 +174,7 @@ fn source_section(workspace: &Workspace) -> Div {
 
 fn candidate(workspace: Workspace, preview: Preview, range: Range<Duration>) -> Div {
     let label = format!(
-        "候補 {:.2} 〜 {:.2} 秒",
+        "{:.2} 〜 {:.2} 秒",
         range.start.as_secs_f32(),
         range.end.as_secs_f32()
     );
@@ -235,12 +259,12 @@ fn zoom_controls(workspace: &Workspace) -> Div {
             pan.view.update(|view| view.step = (view.step / 2).max(1));
         }))
         .child(button("縮小").on_click(move |_| pan.view.update(|view| view.step *= 2)))
-        .child(text("選んだコマの枠"))
+        .child(text("コマの枠"))
         .child(switch(pan.outlined))
         .child(text(move || {
             pan.composite.get().map_or_else(String::new, |composite| {
                 let (width, height) = composite.size();
-                format!("{width}×{height}（ドラッグで移動）")
+                format!("{width}×{height}")
             })
         }))
 }
@@ -309,7 +333,7 @@ fn frame_controls(workspace: &Workspace) -> Div {
                     let index = excluding.pan.selected.get_untracked();
                     revise(&excluding, move |c| c.toggle_excluded(index));
                 }))
-                .child(button("基準コマにする / やめる").on_click(move |_| {
+                .child(button("基準コマ").on_click(move |_| {
                     let index = referring.pan.selected.get_untracked();
                     revise(&referring, move |c| c.toggle_reference(index));
                 })),
@@ -365,7 +389,7 @@ fn doubts(workspace: &Workspace) -> Div {
             move || pan.composite.get().is_some_and(|c| !c.approved()),
             move || {
                 let workspace = approving.clone();
-                button("ずれを確認したので確定").on_click(move |_| {
+                button("確定").on_click(move |_| {
                     revise(&workspace, |c| {
                         c.approve();
                         Ok(())
@@ -407,12 +431,12 @@ fn save(workspace: &Workspace) {
             .and_then(|()| {
                 let (width, height) = composite.size();
                 if width * height > COPIED_PIXELS_MAX {
-                    return Ok("大きいためコピーしていません");
+                    return Ok("保存しました");
                 }
-                copy(&composite.pixels()).map(|()| "コピーしました")
+                copy(&composite.pixels()).map(|()| "保存とコピー完了")
             });
         let text = match saved {
-            Ok(copied) => format!("保存しました（{copied}）: {}", path.display()),
+            Ok(done) => format!("{done}: {}", path.display()),
             Err(error) => error,
         };
         report.send((text, true));
@@ -460,13 +484,14 @@ fn mask_section(workspace: &Workspace) -> Div {
             move |composite| present(&shown, composite),
         );
     };
-    section("固定マスク（動かないロゴや字幕を囲んで指定）")
+    column()
+        .child(text("固定マスク"))
         .child(canvas(props).w_full().h(240.0).on_grab(move |event| {
             drag(marked.get_untracked(), held, event, |next| marked.set(next));
         }))
         .child(
             line()
-                .child(button("枠をマスクに追加して再合成").on_click(move |_| {
+                .child(button("マスク追加").on_click(move |_| {
                     let rect = marked.get_untracked().rect();
                     adding.pan.masks.update(|masks| {
                         masks.push(Area {
@@ -478,7 +503,7 @@ fn mask_section(workspace: &Workspace) -> Div {
                     });
                     rematch(&adding);
                 }))
-                .child(button("マスクを消去して再合成").on_click(move |_| {
+                .child(button("マスク消去").on_click(move |_| {
                     clearing.pan.masks.set(Vec::new());
                     rematch(&clearing);
                 }))
@@ -488,67 +513,26 @@ fn mask_section(workspace: &Workspace) -> Div {
 
 fn result_section(workspace: Workspace) -> Div {
     let saving = workspace.clone();
-    section("合成結果")
+    column()
         .child(result_area(&workspace))
         .child(zoom_controls(&workspace))
         .child(doubts(&workspace))
         .child(modes(&workspace))
         .child(frame_controls(&workspace))
-        .child(primary_button("PNGで保存してコピー").on_click(move |_| save(&saving)))
+        .child(line().child(primary_button("PNG保存").on_click(move |_| save(&saving))))
 }
 
-fn path_section(workspace: &Workspace) -> Div {
-    let path = signal(String::new());
-    let opening = workspace.clone();
-    section("動画ファイル（「最近の撮影」から開くか、ドロップ、またはパスを入力）").child(
-        line()
-            .child(
-                text_input()
-                    .value(path)
-                    .w(640.0_f32)
-                    .px(8.0_f32)
-                    .py(4.0_f32)
-                    .rounded(6.0_f32)
-                    .border(1.0_f32),
-            )
-            .child(button("開く").on_click(move |_| {
-                let typed = path.get_untracked();
-                let file = typed.trim().trim_matches('"');
-                if !file.is_empty() {
-                    opening.open_for_pan(file.into());
-                }
-            })),
-    )
-}
-
-pub(super) fn pan(workspace: Workspace) -> Div {
-    let opened = workspace.opened;
-    page().child(for_each(
-        move || vec![opened.get()],
-        |serial| *serial,
-        move |_| contents(workspace.clone()),
-    ))
-}
-
-fn column() -> Div {
-    div().w_full().flex().flex_col().gap(12.0_f32)
-}
-
-fn contents(workspace: Workspace) -> Div {
-    if video_of(&workspace).is_none() {
-        return column().child(path_section(&workspace));
-    }
+pub(super) fn pan(workspace: Workspace, preview: Preview) -> Div {
     let composite = workspace.pan.composite;
     let built = workspace.clone();
     let masked = workspace.clone();
-    let present = signal(composite.get_untracked().is_some());
-    effect(move || present.set(composite.get().is_some()));
+    let ready = signal(composite.get_untracked().is_some());
+    effect(move || ready.set(composite.get().is_some()));
     column()
-        .child(path_section(&workspace))
-        .child(source_section(&workspace))
+        .child(detection(&workspace, preview))
         .child(show(
-            move || present.get(),
+            move || ready.get(),
             move || result_section(built.clone()),
         ))
-        .child(show(move || present.get(), move || mask_section(&masked)))
+        .child(show(move || ready.get(), move || mask_section(&masked)))
 }

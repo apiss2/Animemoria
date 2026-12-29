@@ -16,12 +16,12 @@ use animemoria_core::{
     Action, CaptureKind, DEFAULT_HOLD, EditMode, History, HistoryError, Replay, ReplayState,
     Settings, SettingsError, Viewing,
 };
-use animemoria_ipc::Message;
+use animemoria_ipc::{Message, Screen};
 use animemoria_media::{MediaError, RawFrameRing, VideoEncoder};
 use chrono::{DateTime, Local};
 use thiserror::Error;
 
-use crate::{Layout, MediaSessions, Shell, capture_path};
+use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu, capture_path};
 
 use recording::Recording;
 use screenshot::Pending;
@@ -47,10 +47,8 @@ pub enum ResidentError {
 
 pub enum Input {
     Shortcut(Action, Instant),
-    ToggleLock,
-    OpenSettings,
-    ToggleRecording,
-    Quit,
+    Tray(TrayItem),
+    Edit(PathBuf),
 }
 
 pub enum Event {
@@ -121,7 +119,8 @@ pub struct Resident {
     blocked_until: Duration,
     pending: Vec<Pending>,
     shots: u64,
-    status: String,
+    menu: TrayMenu,
+    menu_changed: bool,
     problem: Option<String>,
     reserved: BTreeMap<PathBuf, Viewing>,
 }
@@ -154,20 +153,22 @@ impl Resident {
             blocked_until: Duration::ZERO,
             pending: Vec::new(),
             shots: 0,
-            status: String::new(),
+            menu: TrayMenu::default(),
+            menu_changed: true,
             problem: None,
             reserved: BTreeMap::new(),
         };
         if let Err(error) = resident.shell.shortcuts.register(&resident.supported()) {
             resident.report("ショートカットを登録できません", &error);
         }
+        resident.list_recent();
         resident.show_status();
         Ok(resident)
     }
 
     pub fn dispatch(&mut self, event: Event) -> Flow {
         match event {
-            Event::Input(Input::Quit) => {
+            Event::Input(Input::Tray(TrayItem::Quit)) => {
                 self.release();
                 return Flow::Quit;
             }
@@ -198,10 +199,43 @@ impl Resident {
     fn input(&mut self, input: Input) {
         match input {
             Input::Shortcut(action, pressed) => self.shortcut(action, pressed),
-            Input::ToggleLock => self.toggle_lock(self.replay.window()),
-            Input::OpenSettings => self.open_ui(None),
-            Input::ToggleRecording => self.toggle_recording(),
-            Input::Quit => {}
+            Input::Tray(item) => self.choose(item),
+            Input::Edit(path) => self.open_ui(&Screen::File(path)),
+        }
+    }
+
+    fn choose(&mut self, item: TrayItem) {
+        match item {
+            TrayItem::Recent(capture) => self.open_ui(&Screen::Capture(capture)),
+            TrayItem::ChooseFile => self.choose_file(),
+            TrayItem::OpenFolder => self.open_folder(),
+            TrayItem::Record => self.toggle_recording(),
+            TrayItem::Lock => self.toggle_lock(self.replay.window()),
+            TrayItem::Settings => self.open_ui(&Screen::Settings),
+            TrayItem::Quit => {}
+        }
+    }
+
+    fn choose_file(&self) {
+        let events = self.events.clone();
+        self.shell.files.choose(Box::new(move |path| {
+            events.send(Event::Input(Input::Edit(path))).ok();
+        }));
+    }
+
+    fn open_folder(&mut self) {
+        let folder = self.save_root();
+        let opened =
+            std::fs::create_dir_all(&folder).and_then(|()| self.shell.files.open_folder(&folder));
+        if let Err(error) = opened {
+            self.report("フォルダを開けません", &error.to_string());
+        }
+    }
+
+    fn edit_latest(&mut self) {
+        match self.menu.recent.first() {
+            Some(recent) => self.open_ui(&Screen::Capture(recent.capture)),
+            None => self.notify("撮影がありません", ""),
         }
     }
 
@@ -211,10 +245,9 @@ impl Resident {
             Action::SaveReplay => self.save_replay(),
             Action::CycleAspect => self.cycle_aspect(),
             Action::LockWindow => self.toggle_lock(self.focused()),
-            Action::OpenEditor => self.open_ui(None),
+            Action::OpenEditor => self.edit_latest(),
             Action::ToggleRecording => self.toggle_recording(),
             Action::SaveReplayAsGif => self.save_replay_gif(),
-            Action::Bookmark => self.bookmark(),
         }
     }
 
@@ -258,8 +291,10 @@ impl Resident {
     }
 
     fn edit_now(&mut self, capture: Option<i64>) {
-        if self.settings.edit_mode == EditMode::Immediately {
-            self.open_ui(capture);
+        if self.settings.edit_mode == EditMode::Immediately
+            && let Some(capture) = capture
+        {
+            self.open_ui(&Screen::Capture(capture));
         }
     }
 
@@ -267,7 +302,10 @@ impl Resident {
         let created = (self.clock)().timestamp_millis();
         let viewing = self.reserved.get(path).cloned().unwrap_or_default();
         match self.history.record(kind, path, created, &viewing) {
-            Ok(id) => Some(id),
+            Ok(id) => {
+                self.list_recent();
+                Some(id)
+            }
             Err(error) => {
                 self.report("履歴を記録できません", &error.to_string());
                 None
@@ -285,8 +323,8 @@ impl Resident {
         self.notify(title, error);
     }
 
-    fn open_ui(&mut self, capture: Option<i64>) {
-        if let Err(error) = self.shell.ui.open(capture) {
+    fn open_ui(&mut self, screen: &Screen) {
+        if let Err(error) = self.shell.ui.open(screen) {
             self.report("画面を開けません", &error.to_string());
         }
     }
@@ -306,14 +344,15 @@ impl Resident {
         }
         .to_owned();
         if let Some(seconds) = self.recording_seconds() {
-            status = format!("録画中 {seconds}秒");
+            status = format!("録画中 {}:{:02}", seconds / 60, seconds % 60);
         }
         if let Some(title) = self.locked.and_then(|id| self.title(id)) {
             status += &format!(" / ロック中: {title}");
         }
-        if status != self.status {
-            self.shell.tray.status(&status);
-            self.status = status;
+        if self.menu_changed || status != self.menu.status {
+            self.menu.status = status;
+            self.menu_changed = false;
+            self.shell.tray.show(&self.menu);
         }
     }
 }

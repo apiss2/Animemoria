@@ -16,8 +16,9 @@ animemoria-media = { version = "0.0.0", path = "../animemoria-media" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 anti-webui = { git = "https://github.com/bea4dev/AntiWebUI", rev = "6289c7501cb13982efa2d55f3791657b3e3eecc2" }
-open = "5"
 thiserror = "2"
 
 [dev-dependencies]
+proc-macro2 = "1"
+syn = "2"
 tempfile = "3"

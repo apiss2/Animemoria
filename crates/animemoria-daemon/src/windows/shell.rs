@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{Sender, channel};
 
 use animemoria_core::Action;
-use animemoria_daemon::{Clipboard, Notifier, Osd, Shortcuts, Tray};
+use animemoria_daemon::{Clipboard, Notifier, Osd, Shortcuts, Tray, TrayMenu};
 use arboard::ImageData;
 use tauri_winrt_notification::Toast;
 use winsafe as w;
@@ -23,8 +23,8 @@ impl Osd for HostProxy {
 }
 
 impl Tray for HostProxy {
-    fn status(&self, text: &str) {
-        self.0.send(UiCommand::Status(text.to_owned())).ok();
+    fn show(&self, menu: &TrayMenu) {
+        self.0.send(UiCommand::Menu(menu.clone())).ok();
     }
 }
 

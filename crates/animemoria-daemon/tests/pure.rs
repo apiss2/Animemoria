@@ -4,7 +4,7 @@ use std::time::Duration;
 use animemoria_capture::WindowGeometry;
 use animemoria_core::{AspectSetting, Episode, PixelRect, Playback, WindowState, Work};
 use animemoria_daemon::{
-    Browser, Layout, capture_path, choose_target, crop_ratio, region, resolve_ffmpeg,
+    Browser, Layout, TrayItem, capture_path, choose_target, crop_ratio, region, resolve_ffmpeg,
 };
 use animemoria_ipc::VideoBox;
 use animemoria_media::{PixelLayout, RawFrame};
@@ -225,4 +225,15 @@ fn reported_playback_takes_over_from_a_window_that_is_only_audible() {
         choose_target(&[music, player], Some(1), Some(1), now),
         Some(1)
     );
+}
+
+#[test]
+fn tray_items_survive_their_menu_ids() {
+    let commands = TrayItem::COMMANDS.map(|(item, _)| item);
+    for item in commands.into_iter().chain([TrayItem::Recent(42)]) {
+        assert_eq!(TrayItem::parse(&item.id()), Some(item));
+    }
+    for unknown in ["", "recent:", "recent:x", "open"] {
+        assert_eq!(TrayItem::parse(unknown), None);
+    }
 }

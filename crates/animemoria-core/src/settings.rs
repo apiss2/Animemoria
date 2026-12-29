@@ -50,7 +50,6 @@ pub enum Action {
     ToggleRecording,
     SaveReplayAsGif,
     CycleAspect,
-    Bookmark,
     LockWindow,
     OpenEditor,
 }
@@ -66,7 +65,6 @@ pub struct Settings {
     pub aspect: AspectSetting,
     pub copy_to_clipboard: bool,
     pub edit_mode: EditMode,
-    pub introduced: bool,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -78,7 +76,6 @@ impl Default for Settings {
             (Action::ToggleRecording, "Ctrl+Shift+V"),
             (Action::SaveReplayAsGif, "Ctrl+Shift+G"),
             (Action::CycleAspect, "Ctrl+Shift+A"),
-            (Action::Bookmark, "Ctrl+Shift+B"),
             (Action::LockWindow, "Ctrl+Shift+L"),
             (Action::OpenEditor, "Ctrl+Shift+E"),
         ]
@@ -94,7 +91,6 @@ impl Default for Settings {
             aspect: AspectSetting::Auto,
             copy_to_clipboard: true,
             edit_mode: EditMode::Later,
-            introduced: false,
             shortcuts,
         }
     }

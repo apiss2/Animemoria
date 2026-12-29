@@ -9,6 +9,7 @@ use animemoria_daemon::{
 use animemoria_media::{VideoEncoder, detect_encoder};
 use chrono::Local;
 
+use super::files::WindowsFiles;
 use super::host::UiCommand;
 use super::media::SystemMedia;
 use super::shell::{HostProxy, ToastNotifier, WindowsClipboard};
@@ -66,6 +67,7 @@ fn shell(notifier: Arc<ToastNotifier>, commands: &Sender<UiCommand>) -> std::io:
         osd: Box::new(proxy.clone()),
         shortcuts: Box::new(proxy.clone()),
         tray: Box::new(proxy),
+        files: Box::new(WindowsFiles),
         ui: Box::new(UiProcess::new(ui)),
     })
 }

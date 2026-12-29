@@ -6,9 +6,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum FormError {
-    #[error("保存先を入力してください")]
+    #[error("保存先が空です")]
     EmptyFolder,
-    #[error("{0}のショートカットを入力してください")]
+    #[error("{0}のキーが空です")]
     EmptyShortcut(&'static str),
     #[error("ショートカット {0} が重複しています")]
     DuplicateShortcut(String),
@@ -30,15 +30,14 @@ pub struct Form {
 }
 
 impl Form {
-    pub const SHORTCUTS: [(Action, &'static str); 8] = [
+    pub const SHORTCUTS: [(Action, &'static str); 7] = [
         (Action::Screenshot, "スクリーンショット"),
         (Action::SaveReplay, "リプレイ保存"),
         (Action::ToggleRecording, "録画の開始・停止"),
         (Action::SaveReplayAsGif, "リプレイをGIF保存"),
         (Action::CycleAspect, "比率の切替"),
-        (Action::Bookmark, "シーンブックマーク"),
         (Action::LockWindow, "対象ウィンドウのロック"),
-        (Action::OpenEditor, "編集画面を開く"),
+        (Action::OpenEditor, "直前の撮影を編集"),
     ];
 
     pub const ASPECTS: [(AspectSetting, &'static str); 4] = [
@@ -89,7 +88,6 @@ impl Form {
             aspect: self.aspect,
             copy_to_clipboard: self.copy_to_clipboard,
             edit_mode,
-            introduced: current.introduced,
             shortcuts,
         };
         match settings.to_toml() {

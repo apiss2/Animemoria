@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use animemoria_core::{Bookmark, Episode, NewBookmark, Playback, Viewing, WindowState, Work};
-use animemoria_ipc::{BookmarkSummary, Message, PlaybackReport, VideoBox};
+use animemoria_core::{Playback, Viewing, WindowState, Work};
+use animemoria_ipc::{PlaybackReport, VideoBox};
 
 use super::Resident;
 
@@ -99,7 +99,6 @@ impl Resident {
             }),
             position_seconds: heard.and_then(|heard| heard.position(now)),
             service: heard.and_then(|heard| heard.report.service.clone()),
-            url: heard.and_then(|heard| heard.report.url.clone()),
         };
         if viewing.work.is_none() {
             self.fill_from_system(window, &mut viewing);
@@ -126,79 +125,5 @@ impl Resident {
         if viewing.work.is_none() {
             viewing.work = Work::from_window(&title);
         }
-    }
-
-    pub(super) fn bookmark(&mut self) {
-        match self.add_bookmark() {
-            Ok(label) => {
-                self.shell.osd.show("ブックマークしました");
-                self.notify("ブックマークしました", &label);
-            }
-            Err(error) => self.report("ブックマークできません", &error),
-        }
-    }
-
-    fn add_bookmark(&mut self) -> Result<String, String> {
-        let now = self.platform.desktop.now().map_err(|e| e.to_string())?;
-        self.refresh_windows().map_err(|e| e.to_string())?;
-        let window = self.target(now).ok_or("対象のウィンドウがありません")?;
-        let viewing = self.viewing(window);
-        let (title, episode) = match viewing.work {
-            Some(work) => (work.title, work.episode.as_ref().map(Episode::label)),
-            None => (self.title(window).unwrap_or_default(), None),
-        };
-        let label = episode
-            .as_ref()
-            .map_or_else(|| title.clone(), |episode| format!("{title} {episode}"));
-        let bookmark = NewBookmark {
-            title,
-            episode,
-            position_seconds: viewing.position_seconds,
-            url: viewing.url,
-        };
-        let created = (self.clock)().timestamp_millis();
-        self.history
-            .add_bookmark(&bookmark, created)
-            .map_err(|e| e.to_string())?;
-        Ok(label)
-    }
-
-    pub(super) fn bookmarks(&self) -> Result<Message, String> {
-        let bookmarks = self.history.bookmarks().map_err(|e| e.to_string())?;
-        Ok(Message::Bookmarks {
-            bookmarks: bookmarks.into_iter().map(summary).collect(),
-        })
-    }
-
-    pub(super) fn set_memo(&self, id: i64, memo: &str) -> Result<Message, String> {
-        found(self.history.set_memo(id, memo).map_err(|e| e.to_string())?)
-    }
-
-    pub(super) fn delete_bookmark(&self, id: i64) -> Result<Message, String> {
-        found(
-            self.history
-                .delete_bookmark(id)
-                .map_err(|e| e.to_string())?,
-        )
-    }
-}
-
-fn found(changed: bool) -> Result<Message, String> {
-    if changed {
-        Ok(Message::Accepted)
-    } else {
-        Err("bookmark does not exist".to_owned())
-    }
-}
-
-fn summary(bookmark: Bookmark) -> BookmarkSummary {
-    BookmarkSummary {
-        id: bookmark.id,
-        title: bookmark.content.title,
-        episode: bookmark.content.episode,
-        position_seconds: bookmark.content.position_seconds,
-        url: bookmark.content.url,
-        memo: bookmark.memo,
-        created_unix_ms: bookmark.created_unix_ms,
     }
 }

@@ -26,15 +26,6 @@ ALTER TABLE captures ADD COLUMN episode TEXT;
 ALTER TABLE captures ADD COLUMN position_seconds REAL;
 ALTER TABLE captures ADD COLUMN service TEXT;
 ALTER TABLE captures ADD COLUMN confidence REAL;
-CREATE TABLE bookmarks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    work_title TEXT NOT NULL,
-    episode TEXT,
-    position_seconds REAL,
-    url TEXT,
-    memo TEXT NOT NULL DEFAULT '',
-    created_unix_ms INTEGER NOT NULL
-);
 PRAGMA user_version = 2;
 ";
 const MIGRATIONS: [&str; 2] = [SCHEMA, WORKS];
@@ -82,7 +73,6 @@ pub struct Viewing {
     pub work: Option<Work>,
     pub position_seconds: Option<f64>,
     pub service: Option<String>,
-    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,7 +101,7 @@ impl Default for CacheLimit {
 }
 
 pub struct History {
-    pub(crate) database: Connection,
+    database: Connection,
 }
 
 impl History {
@@ -266,6 +256,5 @@ fn viewing(row: &Row) -> rusqlite::Result<Viewing> {
         }),
         position_seconds: row.get(7)?,
         service: row.get(8)?,
-        url: None,
     })
 }

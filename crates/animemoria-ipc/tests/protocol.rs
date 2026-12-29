@@ -4,8 +4,9 @@ use std::time::{Duration, Instant};
 
 use animemoria_ipc::{
     Connection, Endpoint, IpcError, MAX_MESSAGE_BYTES, Message, PlaybackReport, ResidentState,
-    Server, VideoBox, read_message, write_message,
+    Screen, Server, VideoBox, read_message, write_message,
 };
+use std::ffi::OsString;
 
 fn messages() -> Vec<Message> {
     vec![
@@ -36,7 +37,6 @@ fn messages() -> Vec<Message> {
             service: Some("danime".into()),
             work_title: Some("作品".into()),
             episode: Some("第1話".into()),
-            url: Some("https://example.invalid".into()),
             confidence: Some(0.95),
         }),
         Message::Accepted,
@@ -73,10 +73,10 @@ fn rejects_damaged_or_foreign_frames() {
     let huge = Cursor::new(u32::MAX.to_le_bytes().to_vec());
     assert!(matches!(read(huge), Err(IpcError::TooLarge(_))));
     assert!(matches!(read(framed(b"nope")), Err(IpcError::Invalid(_))));
-    let unknown = framed(br#"{"version":2,"body":{"type":"reboot"}}"#);
+    let unknown = framed(br#"{"version":3,"body":{"type":"reboot"}}"#);
     assert!(matches!(read(unknown), Err(IpcError::Invalid(_))));
-    let newer = framed(br#"{"version":3,"body":{"type":"reboot"}}"#);
-    assert!(matches!(read(newer), Err(IpcError::Version(3))));
+    let newer = framed(br#"{"version":4,"body":{"type":"reboot"}}"#);
+    assert!(matches!(read(newer), Err(IpcError::Version(4))));
 }
 
 #[test]
@@ -144,4 +144,19 @@ fn replaces_a_socket_left_behind_by_a_dead_listener() {
     drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
     assert!(path.exists());
     assert!(Server::bind(&Endpoint::new(&name)).is_ok());
+}
+
+#[test]
+fn screens_survive_the_command_line() {
+    for screen in [
+        Screen::Settings,
+        Screen::Capture(7),
+        Screen::File("clips/a.mp4".into()),
+    ] {
+        assert_eq!(Screen::parse(screen.arguments()), Some(screen));
+    }
+    assert_eq!(Screen::parse(Vec::new()), Some(Screen::Settings));
+    for wrong in [vec!["--edit"], vec!["--other"], vec!["--settings", "x"]] {
+        assert_eq!(Screen::parse(wrong.into_iter().map(OsString::from)), None);
+    }
 }

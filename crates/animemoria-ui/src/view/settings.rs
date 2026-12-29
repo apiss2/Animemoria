@@ -1,9 +1,8 @@
 use animemoria_core::{Action, Settings};
-use animemoria_ipc::ResidentState;
 use animemoria_ui::{Client, Form};
 use anti_webui::prelude::*;
 
-use super::{line, page, section};
+use super::{column, line, page};
 
 #[derive(Clone, Copy)]
 struct Fields {
@@ -15,7 +14,7 @@ struct Fields {
     aspect: Signal<usize>,
     clipboard: Signal<bool>,
     immediately: Signal<bool>,
-    shortcuts: [Signal<String>; 8],
+    shortcuts: [Signal<String>; 7],
 }
 
 impl Fields {
@@ -58,30 +57,9 @@ impl Fields {
     }
 }
 
-fn describe(state: &ResidentState) -> String {
-    let mut lines = vec![if state.replaying {
-        "状態: リプレイ稼働中".to_owned()
-    } else {
-        "状態: 待機中".to_owned()
-    }];
-    if let Some(title) = &state.locked_window {
-        lines.push(format!("ロック中: {title}"));
-    }
-    if let Some(problem) = &state.problem {
-        lines.push(problem.clone());
-    }
-    lines.join("\n")
-}
-
-fn status(client: &Client) -> String {
-    client
-        .state()
-        .map_or_else(|error| error.to_string(), |state| describe(&state))
-}
-
 fn labelled(label: &str, control: impl IntoView) -> Div {
     line()
-        .child(div().w(220.0).child(text(label.to_owned())))
+        .child(div().w(150.0).child(text(label.to_owned())))
         .child(control)
 }
 
@@ -98,8 +76,10 @@ fn field(value: Signal<String>, width: f32) -> TextInput {
 
 fn amount(label: &str, value: Signal<f32>, range: (f32, f32), unit: &'static str) -> Div {
     let digits = usize::from(range.1 < 1.0) * 2;
-    labelled(label, slider(value, range.0, range.1).w(260.0))
-        .child(text(move || format!("{:.digits$}{unit}", value.get())))
+    labelled(label, slider(value, range.0, range.1).w(240.0)).child(text(move || {
+        let step = 10_f32.powi(digits as i32);
+        format!("{:.digits$}{unit}", (value.get() * step).round() / step)
+    }))
 }
 
 fn saving(fields: Fields) -> Div {
@@ -109,26 +89,18 @@ fn saving(fields: Fields) -> Div {
         .fold(line(), |row, (index, (_, label))| {
             row.child(radio(fields.aspect, index, *label))
         });
-    section("保存")
-        .child(labelled(
-            "保存先（相対はピクチャ内）",
-            field(fields.save_root, 360.0_f32),
-        ))
+    column()
+        .child(labelled("保存先", field(fields.save_root, 300.0_f32)))
         .child(labelled("比率", aspects))
-        .child(labelled("クリップボードへコピー", switch(fields.clipboard)))
-        .child(labelled("撮影直後に画面を開く", switch(fields.immediately)))
+        .child(labelled("クリップボード", switch(fields.clipboard)))
+        .child(labelled("撮影後に編集", switch(fields.immediately)))
 }
 
 fn recording(fields: Fields) -> Div {
-    section("撮影と録画")
+    column()
         .child(amount("遅延補正", fields.delay, (0.0, 0.5), " 秒"))
-        .child(amount("リプレイの長さ", fields.replay, (5.0, 60.0), " 秒"))
-        .child(amount(
-            "録画開始のさかのぼり",
-            fields.lead,
-            (0.0, 10.0),
-            " 秒",
-        ))
+        .child(amount("リプレイ長", fields.replay, (5.0, 60.0), " 秒"))
+        .child(amount("録画の遡り", fields.lead, (0.0, 10.0), " 秒"))
         .child(amount(
             "ビットレート",
             fields.bitrate,
@@ -138,10 +110,12 @@ fn recording(fields: Fields) -> Div {
 }
 
 fn keys(fields: Fields) -> Div {
-    Form::SHORTCUTS.iter().zip(fields.shortcuts).fold(
-        section("ショートカット"),
-        |section, ((_, label), value)| section.child(labelled(label, field(value, 220.0_f32))),
-    )
+    Form::SHORTCUTS
+        .iter()
+        .zip(fields.shortcuts)
+        .fold(column(), |rows, ((_, label), value)| {
+            rows.child(labelled(label, field(value, 220.0_f32)))
+        })
 }
 
 fn apply(client: &Client, fields: Fields) -> Result<(), String> {
@@ -153,33 +127,23 @@ fn apply(client: &Client, fields: Fields) -> Result<(), String> {
     client.update(&next).map_err(|error| error.to_string())
 }
 
-fn editor(client: Client, settings: Settings) -> Div {
+fn form(client: Client, settings: Settings) -> Div {
     let fields = Fields::new(&Form::new(&settings));
-    let state = signal(status(&client));
     let message = signal(String::new());
-    let (applying, refreshing) = (client.clone(), client);
     let save = primary_button("適用").on_click(move |_| {
-        let outcome = apply(&applying, fields);
+        let outcome = apply(&client, fields);
         message.set(outcome.err().unwrap_or_else(|| "適用しました".to_owned()));
-        state.set(status(&applying));
     });
-    let refresh = button("状態を更新").on_click(move |_| state.set(status(&refreshing)));
     page()
-        .child(text(move || state.get()))
         .child(saving(fields))
         .child(recording(fields))
         .child(keys(fields))
-        .child(
-            line()
-                .child(save)
-                .child(refresh)
-                .child(text(move || message.get())),
-        )
+        .child(line().child(save).child(text(move || message.get())))
 }
 
 pub(super) fn settings(client: Client) -> Div {
     match client.settings() {
-        Ok(settings) => editor(client, settings),
+        Ok(settings) => form(client, settings),
         Err(error) => page().child(text(error.to_string())),
     }
 }

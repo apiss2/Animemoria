@@ -1,17 +1,16 @@
 use std::collections::BTreeMap;
 
 use animemoria_core::{Action, AspectSetting, ReplayState, Settings};
-use animemoria_ipc::{Message, ResidentState};
+use animemoria_ipc::{Message, ResidentState, Screen};
 
 use super::Resident;
 
-const SUPPORTED: [Action; 8] = [
+const SUPPORTED: [Action; 7] = [
     Action::Screenshot,
     Action::SaveReplay,
     Action::ToggleRecording,
     Action::SaveReplayAsGif,
     Action::CycleAspect,
-    Action::Bookmark,
     Action::LockWindow,
     Action::OpenEditor,
 ];
@@ -67,16 +66,13 @@ impl Resident {
             Message::UpdateSettings { toml } => self.update(&toml).map(|()| Message::Accepted),
             Message::SettingsChanged => self.reload().map(|()| Message::Accepted),
             Message::ShowEditor { capture } => {
-                self.open_ui(capture);
+                self.open_ui(&capture.map_or(Screen::Settings, Screen::Capture));
                 Ok(Message::Accepted)
             }
             Message::Playback(report) => {
                 self.played(report);
                 Ok(Message::Accepted)
             }
-            Message::GetBookmarks => self.bookmarks(),
-            Message::SetBookmarkMemo { id, memo } => self.set_memo(id, &memo),
-            Message::DeleteBookmark { id } => self.delete_bookmark(id),
             _ => Err("unexpected message".to_owned()),
         };
         outcome.unwrap_or_else(|reason| Message::Rejected { reason })
@@ -124,6 +120,7 @@ impl Resident {
             self.stop_recording();
         }
         self.settings = next;
+        self.list_recent();
         if changed && self.active.is_some() {
             let recorder = self.recorder();
             if let Some(active) = self.active.as_mut() {

@@ -30,7 +30,6 @@
       type: "playback",
       service: adapter.service,
       tabTitle: document.title,
-      url: location.href,
       playing: !video.paused && !video.ended,
       position: Number.isFinite(video.currentTime) ? video.currentTime : undefined,
       workTitle,

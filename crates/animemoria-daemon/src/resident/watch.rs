@@ -39,9 +39,10 @@ impl Resident {
     }
 
     pub(super) fn refresh_windows(&mut self) -> Result<(), CaptureError> {
-        let own = [Some(std::process::id()), self.shell.ui.process_id()];
+        let mut own = self.shell.ui.process_ids();
+        own.push(std::process::id());
         let mut windows = self.platform.desktop.windows()?;
-        windows.retain(|w| !own.contains(&Some(w.process_id)));
+        windows.retain(|w| !own.contains(&w.process_id));
         self.heard
             .retain(|id, _| windows.iter().any(|w| w.id == *id));
         self.locked = self.locked.filter(|id| windows.iter().any(|w| w.id == *id));

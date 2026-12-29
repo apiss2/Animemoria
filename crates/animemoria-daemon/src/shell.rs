@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
 
 use animemoria_core::Action;
+use animemoria_ipc::Screen;
+
+use crate::TrayMenu;
 
 pub trait Notifier: Send + Sync {
     fn notify(&self, title: &str, body: &str);
@@ -23,12 +26,17 @@ pub trait Shortcuts {
 }
 
 pub trait Tray {
-    fn status(&self, text: &str);
+    fn show(&self, menu: &TrayMenu);
+}
+
+pub trait Files {
+    fn choose(&self, chosen: Box<dyn FnOnce(PathBuf) + Send>);
+    fn open_folder(&self, folder: &Path) -> io::Result<()>;
 }
 
 pub trait Ui {
-    fn open(&mut self, capture: Option<i64>) -> io::Result<()>;
-    fn process_id(&self) -> Option<u32>;
+    fn open(&mut self, screen: &Screen) -> io::Result<()>;
+    fn process_ids(&mut self) -> Vec<u32>;
 }
 
 pub struct Shell {
@@ -37,43 +45,61 @@ pub struct Shell {
     pub osd: Box<dyn Osd + Send>,
     pub shortcuts: Box<dyn Shortcuts + Send>,
     pub tray: Box<dyn Tray + Send>,
+    pub files: Box<dyn Files + Send>,
     pub ui: Box<dyn Ui + Send>,
 }
 
 pub struct UiProcess {
     program: PathBuf,
-    child: Option<Child>,
+    settings: Option<Child>,
+    editors: Vec<Child>,
 }
 
 impl UiProcess {
     pub fn new(program: PathBuf) -> Self {
         Self {
             program,
-            child: None,
+            settings: None,
+            editors: Vec::new(),
         }
     }
 
-    fn running(&mut self) -> bool {
-        self.child
-            .as_mut()
-            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    fn reap(&mut self) {
+        self.settings = self
+            .settings
+            .take()
+            .and_then(|mut child| running(&mut child).then_some(child));
+        self.editors.retain_mut(running);
     }
 }
 
+fn running(child: &mut Child) -> bool {
+    matches!(child.try_wait(), Ok(None))
+}
+
 impl Ui for UiProcess {
-    fn open(&mut self, capture: Option<i64>) -> io::Result<()> {
-        if capture.is_none() && self.running() {
+    fn open(&mut self, screen: &Screen) -> io::Result<()> {
+        self.reap();
+        if *screen == Screen::Settings && self.settings.is_some() {
             return Ok(());
         }
-        let mut command = Command::new(&self.program);
-        if let Some(capture) = capture {
-            command.args(["--capture", &capture.to_string()]);
+        let child = Command::new(&self.program)
+            .args(screen.arguments())
+            .spawn()?;
+        if *screen == Screen::Settings {
+            self.settings = Some(child);
+        } else {
+            self.editors.push(child);
         }
-        self.child = Some(command.spawn()?);
         Ok(())
     }
 
-    fn process_id(&self) -> Option<u32> {
-        self.child.as_ref().map(Child::id)
+    fn process_ids(&mut self) -> Vec<u32> {
+        self.reap();
+        self.settings
+            .iter()
+            .chain(&self.editors)
+            .map(Child::id)
+            .collect()
     }
 }

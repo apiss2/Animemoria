@@ -23,7 +23,6 @@ fn playback(playing: bool) -> Value {
         "service": "danime",
         "workTitle": "作品",
         "episode": "第1話",
-        "url": "https://example.invalid/watch",
         "confidence": 0.95,
         "video": {
             "left": 0, "top": 10, "width": 640, "height": 360,

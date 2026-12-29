@@ -1,11 +1,30 @@
+use std::path::Path;
+
 use animemoria_core::{Capture, CaptureKind};
 use animemoria_ipc::{CaptureSummary, Message, Tools};
+
+use crate::Recent;
 
 use super::Resident;
 
 const LISTED: usize = 200;
+const IN_TRAY: usize = 8;
 
 impl Resident {
+    pub(super) fn list_recent(&mut self) {
+        let root = self.save_root();
+        match self.history.recent(IN_TRAY) {
+            Ok(captures) => {
+                self.menu.recent = captures
+                    .into_iter()
+                    .map(|capture| recent(&capture, &root))
+                    .collect();
+                self.menu_changed = true;
+            }
+            Err(error) => self.report("履歴を読めません", &error.to_string()),
+        }
+    }
+
     pub(super) fn captures(&self) -> Result<Message, String> {
         let captures = self.history.recent(LISTED).map_err(|e| e.to_string())?;
         Ok(Message::Captures {
@@ -43,6 +62,19 @@ impl Resident {
             save_root: self.save_root(),
             bitrate_mbps: self.settings.bitrate_mbps,
         })
+    }
+}
+
+fn recent(capture: &Capture, root: &Path) -> Recent {
+    let shown = capture
+        .saved_path
+        .strip_prefix(root)
+        .ok()
+        .or_else(|| capture.saved_path.file_name().map(Path::new))
+        .unwrap_or(&capture.saved_path);
+    Recent {
+        capture: capture.id,
+        label: shown.display().to_string(),
     }
 }
 

@@ -1,4 +1,3 @@
-mod bookmarks;
 mod framing;
 mod history;
 mod replay;
@@ -6,7 +5,6 @@ mod settings;
 mod target;
 mod work;
 
-pub use bookmarks::{Bookmark, NewBookmark};
 pub use framing::{
     AspectMode, FramingError, NormRect, PixelRect, Size, VideoElement, crop, detect_content,
     video_content_rect, viewport_origin,

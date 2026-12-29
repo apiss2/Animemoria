@@ -1,15 +1,66 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use animemoria_gif::Looping;
-use animemoria_ipc::Tools;
+use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::Picture;
-use animemoria_ui::{Crop, Document, Fit, GifChoice, Grip, Shape, Still, Video, output_path};
+use animemoria_ui::{
+    Client, Crop, Document, Fit, GifChoice, Grip, Shape, Still, Video, open, output_path,
+};
 use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
-use super::{Workspace, line, page, section};
+use super::pan::{self, PanState};
+use super::{column, line, page};
+
+const MP4: usize = 0;
+const GIF: usize = 1;
+const PAN: usize = 2;
+
+#[derive(Clone)]
+pub(super) struct Workspace {
+    pub client: Client,
+    pub document: Signal<Option<Document>>,
+    pub tools: Signal<Option<Tools>>,
+    pub source: Signal<PathBuf>,
+    pub opened: Signal<u64>,
+    pub message: Signal<String>,
+    pub pan: PanState,
+}
+
+impl Workspace {
+    fn new(client: Client) -> Self {
+        Self {
+            client,
+            document: signal(None),
+            tools: signal(None),
+            source: signal(PathBuf::new()),
+            opened: signal(0),
+            message: signal(String::new()),
+            pan: PanState::new(),
+        }
+    }
+
+    fn open(&self, path: PathBuf, capture: Option<CaptureSummary>) {
+        match self.load(&path, capture.as_ref()) {
+            Ok(()) => self.message.set(path.display().to_string()),
+            Err(error) => self.message.set(error),
+        }
+    }
+
+    fn load(&self, path: &std::path::Path, capture: Option<&CaptureSummary>) -> Result<(), String> {
+        let tools = self.client.tools().map_err(|e| e.to_string())?;
+        let document = open(&tools, path, capture).map_err(|e| e.to_string())?;
+        self.tools.set(Some(tools));
+        self.source.set(path.to_owned());
+        self.document.set(Some(document));
+        self.pan.clear();
+        self.opened.update(|serial| *serial += 1);
+        Ok(())
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Preview {
@@ -177,10 +228,7 @@ pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
                 .map(crop_of)
                 .map_or_else(String::new, |crop| {
                     let rect = crop.rect();
-                    format!(
-                        "切り出し {}×{}（枠はドラッグで調整）",
-                        rect.width, rect.height
-                    )
+                    format!("{}×{}", rect.width, rect.height)
                 })
         }))
 }
@@ -244,12 +292,12 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
         .map_err(|e| e.to_string())?;
         copy(&picture)?;
         if copy_only {
-            return Ok("クリップボードへコピーしました".to_owned());
+            return Ok("コピーしました".to_owned());
         }
         client
             .add_capture("screenshot", &name)
             .map_err(|e| e.to_string())?;
-        Ok(format!("保存してコピーしました: {}", name.display()))
+        Ok(format!("保存しました: {}", name.display()))
     });
 }
 
@@ -281,14 +329,14 @@ fn still_controls(workspace: Workspace, preview: Preview) -> Div {
         workspace.clone(),
         workspace.clone(),
     );
-    section("静止画")
+    column()
         .child(
             line()
                 .child(button("◀ 前のコマ").on_click(move |_| step(&back, preview, -1)))
                 .child(button("次のコマ ▶").on_click(move |_| step(&forward, preview, 1)))
                 .child(text(move || match document.get() {
                     Some(Document::Still(still)) => format!(
-                        "{} / {}（{:+.2} 秒）",
+                        "{} / {}  {:+.2} 秒",
                         still.index() + 1,
                         still.count(),
                         still.offset_seconds()
@@ -299,7 +347,7 @@ fn still_controls(workspace: Workspace, preview: Preview) -> Div {
         .child(shapes(&workspace))
         .child(
             line()
-                .child(primary_button("別名で保存").on_click(move |_| save_still(&saving, false)))
+                .child(primary_button("保存").on_click(move |_| save_still(&saving, false)))
                 .child(button("コピー").on_click(move |_| save_still(&copying, true))),
         )
 }
@@ -396,64 +444,101 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
                     .save_gif(&tools, choice, &name)
                     .map_err(|e| e.to_string())?;
                 let size = report.bytes as f64 / 1e6;
-                let detail = format!("{}×{}、{size:.2}MB", report.width, report.height);
+                let detail = format!("{}×{} {size:.2}MB", report.width, report.height);
                 ("gif", detail)
             }
             None => {
                 video.save_video(&tools, &name).map_err(|e| e.to_string())?;
-                ("replay", "MP4".to_owned())
+                ("replay", String::new())
             }
         };
         client.add_capture(kind, &name).map_err(|e| e.to_string())?;
-        Ok(format!("保存しました（{detail}）: {}", name.display()))
+        Ok(format!("保存しました: {} {detail}", name.display()))
     });
 }
 
-fn video_controls(workspace: Workspace, preview: Preview, video: &Video) -> Div {
-    let length = video.duration().as_secs_f32();
-    seek(&workspace, preview, video.range().0);
+fn mp4_output(workspace: Workspace) -> Div {
+    line().child(primary_button("保存").on_click(move |_| save_video(&workspace, None)))
+}
+
+fn gif_output(workspace: Workspace) -> Div {
     let fields = GifFields {
         looping: signal(0),
         width: signal(640),
         megabytes: signal(0),
     };
-    let (mp4, gif) = (workspace.clone(), workspace.clone());
-    section("動画")
+    column().child(gif_options(fields)).child(line().child(
+        primary_button("保存").on_click(move |_| save_video(&workspace, Some(fields.choice()))),
+    ))
+}
+
+fn video_controls(workspace: Workspace, preview: Preview, video: &Video) -> Div {
+    let length = video.duration().as_secs_f32();
+    seek(&workspace, preview, video.range().0);
+    let output = signal(MP4);
+    let outputs = [(MP4, "MP4"), (GIF, "GIF"), (PAN, "パン合成")]
+        .into_iter()
+        .fold(line(), |row, (value, label)| {
+            row.child(radio(output, value, label))
+        });
+    column()
         .child(trim_slider(&workspace, preview, "開始", false, length))
         .child(trim_slider(&workspace, preview, "終了", true, length))
         .child(shapes(&workspace))
-        .child(primary_button("MP4で保存").on_click(move |_| save_video(&mp4, None)))
-        .child(gif_options(fields))
-        .child(
-            button("GIFで保存（最長15秒）")
-                .on_click(move |_| save_video(&gif, Some(fields.choice()))),
-        )
+        .child(outputs)
+        .child(for_each(
+            move || vec![output.get()],
+            |value| *value,
+            move |value| match value {
+                GIF => gif_output(workspace.clone()),
+                PAN => pan::pan(workspace.clone(), preview),
+                _ => mp4_output(workspace.clone()),
+            },
+        ))
 }
 
 fn panel(workspace: Workspace) -> Div {
     let Some(document) = workspace.document.get_untracked() else {
-        return div().child(text(
-            "「最近の撮影」から開くか、ファイルをここへドロップしてください",
-        ));
+        return div();
     };
     let preview = Preview::new();
     let controls = match &document {
         Document::Still(_) => still_controls(workspace.clone(), preview),
         Document::Video(video) => video_controls(workspace.clone(), preview, video),
     };
-    div()
-        .flex()
-        .flex_col()
-        .gap(14.0_f32)
+    column()
         .child(picture_area(workspace, preview))
         .child(controls)
 }
 
-pub(super) fn editor(workspace: Workspace) -> Div {
-    let opened = workspace.opened;
-    page().child(for_each(
-        move || vec![opened.get()],
-        |serial| *serial,
-        move |_| panel(workspace.clone()),
-    ))
+fn editor(workspace: Workspace) -> Div {
+    let (opened, message) = (workspace.opened, workspace.message);
+    let dropped = workspace.clone();
+    page()
+        .on_drop_files(move |paths, _| {
+            if let Some(path) = paths.first() {
+                dropped.open(path.clone(), None);
+            }
+        })
+        .child(for_each(
+            move || vec![opened.get()],
+            |serial| *serial,
+            move |_| panel(workspace.clone()),
+        ))
+        .child(text(move || message.get()))
+}
+
+pub(super) fn file(client: Client, path: PathBuf) -> Div {
+    let workspace = Workspace::new(client);
+    workspace.open(path, None);
+    editor(workspace)
+}
+
+pub(super) fn capture(client: Client, id: i64) -> Div {
+    let workspace = Workspace::new(client);
+    match workspace.client.capture(id) {
+        Ok(capture) => workspace.open(capture.path.clone(), Some(capture)),
+        Err(error) => workspace.message.set(error.to_string()),
+    }
+    editor(workspace)
 }

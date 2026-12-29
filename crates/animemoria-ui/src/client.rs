@@ -1,9 +1,7 @@
 use std::path::Path;
 
 use animemoria_core::{Settings, SettingsError};
-use animemoria_ipc::{
-    BookmarkSummary, CaptureSummary, Connection, Endpoint, IpcError, Message, ResidentState, Tools,
-};
+use animemoria_ipc::{CaptureSummary, Connection, Endpoint, IpcError, Message, Tools};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -33,24 +31,10 @@ impl Client {
         }
     }
 
-    pub fn state(&self) -> Result<ResidentState, ClientError> {
-        match self.ask(&Message::GetState)? {
-            Message::State(state) => Ok(state),
-            _ => Err(ClientError::Unexpected),
-        }
-    }
-
     pub fn update(&self, settings: &Settings) -> Result<(), ClientError> {
         let toml = settings.to_toml()?;
         match self.ask(&Message::UpdateSettings { toml })? {
             Message::Accepted => Ok(()),
-            _ => Err(ClientError::Unexpected),
-        }
-    }
-
-    pub fn captures(&self) -> Result<Vec<CaptureSummary>, ClientError> {
-        match self.ask(&Message::GetCaptures)? {
-            Message::Captures { captures } => Ok(captures),
             _ => Err(ClientError::Unexpected),
         }
     }
@@ -76,29 +60,6 @@ impl Client {
     pub fn tools(&self) -> Result<Tools, ClientError> {
         match self.ask(&Message::GetTools)? {
             Message::Tools(tools) => Ok(tools),
-            _ => Err(ClientError::Unexpected),
-        }
-    }
-
-    pub fn bookmarks(&self) -> Result<Vec<BookmarkSummary>, ClientError> {
-        match self.ask(&Message::GetBookmarks)? {
-            Message::Bookmarks { bookmarks } => Ok(bookmarks),
-            _ => Err(ClientError::Unexpected),
-        }
-    }
-
-    pub fn set_memo(&self, id: i64, memo: &str) -> Result<(), ClientError> {
-        let memo = memo.to_owned();
-        self.accepted(&Message::SetBookmarkMemo { id, memo })
-    }
-
-    pub fn delete_bookmark(&self, id: i64) -> Result<(), ClientError> {
-        self.accepted(&Message::DeleteBookmark { id })
-    }
-
-    fn accepted(&self, request: &Message) -> Result<(), ClientError> {
-        match self.ask(request)? {
-            Message::Accepted => Ok(()),
             _ => Err(ClientError::Unexpected),
         }
     }

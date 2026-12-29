@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use animemoria_daemon::{Ui, UiProcess};
-use animemoria_ipc::{Connection, Endpoint, Server};
+use animemoria_ipc::{Connection, Endpoint, Screen, Server};
 
 const STAND_IN: &str = "standin";
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -30,8 +30,8 @@ fn stand_in(program: &Path) {
 
 fn starts_the_settings_program_once_while_it_runs(program: &Path) {
     let mut missing = UiProcess::new("animemoria-no-such-program".into());
-    assert!(missing.open(None).is_err());
-    assert_eq!(missing.process_id(), None);
+    assert!(missing.open(&Screen::Settings).is_err());
+    assert!(missing.process_ids().is_empty());
 
     let home = tempfile::Builder::new()
         .prefix("animemoria-ui-")
@@ -40,27 +40,29 @@ fn starts_the_settings_program_once_while_it_runs(program: &Path) {
     let copy = home.path().join(format!("{STAND_IN}{EXE_SUFFIX}"));
     std::fs::copy(program, &copy).unwrap();
     let server = Server::bind(&endpoint(&copy)).unwrap();
-    let mut ui = UiProcess::new(copy);
+    let mut ui = UiProcess::new(copy.clone());
 
-    ui.open(Some(3)).unwrap();
-    let first = ui.process_id();
-    assert!(first.is_some());
+    ui.open(&Screen::Settings).unwrap();
+    let first = ui.process_ids();
+    assert_eq!(first.len(), 1);
     let running = server.accept().unwrap();
-    ui.open(None).unwrap();
-    assert_eq!(ui.process_id(), first);
+    ui.open(&Screen::Settings).unwrap();
+    assert_eq!(ui.process_ids(), first);
+
+    ui.open(&Screen::Capture(3)).unwrap();
+    assert_eq!(ui.process_ids().len(), 2);
+    let editing = server.accept().unwrap();
 
     drop(running);
     let deadline = Instant::now() + PATIENCE;
-    while ui.process_id() == first {
-        assert!(
-            Instant::now() < deadline,
-            "the finished program was not replaced"
-        );
+    while ui.process_ids().contains(&first[0]) {
+        assert!(Instant::now() < deadline, "the program did not finish");
         thread::sleep(Duration::from_millis(10));
-        ui.open(None).unwrap();
     }
+    ui.open(&Screen::Settings).unwrap();
+    assert_eq!(ui.process_ids().len(), 2);
+    drop(editing);
     drop(server.accept().unwrap());
-    let copy = home.path().join(format!("{STAND_IN}{EXE_SUFFIX}"));
     while std::fs::remove_file(&copy).is_err() {
         assert!(Instant::now() < deadline, "the program did not exit");
         thread::sleep(Duration::from_millis(10));

@@ -14,7 +14,7 @@ fn defaults_match_the_specification() {
     assert_eq!(settings.aspect, AspectSetting::Auto);
     assert_eq!(settings.edit_mode, EditMode::Later);
     assert!(settings.copy_to_clipboard);
-    assert_eq!(settings.shortcuts.len(), 8);
+    assert_eq!(settings.shortcuts.len(), 7);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn rejects_unknown_keys_and_broken_text() {
 
 #[test]
 fn rejects_a_shortcut_used_twice() {
-    let text = "[shortcuts]\nscreenshot = \"Ctrl+1\"\nbookmark = \"ctrl+1\"";
+    let text = "[shortcuts]\nscreenshot = \"Ctrl+1\"\nsave_replay = \"ctrl+1\"";
     assert!(matches!(
         parse(text),
         Err(SettingsError::DuplicateShortcut(_))

@@ -1,4 +1,3 @@
-mod bookmarks;
 mod client;
 mod crop;
 mod document;
@@ -7,7 +6,6 @@ mod pan;
 mod still;
 mod video;
 
-pub use bookmarks::{bookmark_label, web_page};
 pub use client::{Client, ClientError};
 pub use crop::{Crop, Fit, Grip, Shape};
 pub use document::{Document, EditError, Kind, open, output_path};
