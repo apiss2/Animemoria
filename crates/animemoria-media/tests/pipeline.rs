@@ -352,3 +352,46 @@ fn reports_a_memory_limit_that_cannot_hold_the_stream() {
         Err(MediaError::Ring(RingError::BoxTooLarge))
     ));
 }
+
+#[test]
+fn keeps_nv12_samples_unchanged() {
+    let folder = Folder::new("nv12");
+    let (width, height) = (640_u32, 360_u32);
+    let pixels = (width * height) as usize;
+    let mut picture = vec![63; pixels];
+    picture.extend([102, 240].repeat(pixels / 4));
+    let format = VideoFormat {
+        width,
+        height,
+        layout: PixelLayout::Nv12,
+    };
+    let silence = vec![0; (RATE / 10) as usize * 8];
+    let mut recorder = recorder();
+    for tick in 0..10 {
+        let at = STEP * tick;
+        recorder.push_video(at, format, picture.clone()).unwrap();
+        recorder.push_audio(at, &silence).unwrap();
+    }
+    recorder.seal().unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    let output = folder.0.join("nv12.mp4");
+    export(&settings(), &clips, None, &output).unwrap();
+
+    let decoded = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&output)
+        .args(["-frames:v", "1", "-pix_fmt", "yuv420p"])
+        .args(["-f", "rawvideo", "-"])
+        .output()
+        .unwrap()
+        .stdout;
+    let quarter = pixels / 4;
+    let middle = [
+        decoded[pixels / 2 + 320],
+        decoded[pixels + quarter / 2 + 160],
+        decoded[pixels + quarter + quarter / 2 + 160],
+    ];
+    for (saved, source) in middle.into_iter().zip([63, 102, 240]) {
+        assert!(saved.abs_diff(source) <= 1, "{middle:?}");
+    }
+}

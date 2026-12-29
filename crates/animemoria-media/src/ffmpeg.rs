@@ -98,7 +98,9 @@ pub(crate) fn bt709_filter(layout: PixelLayout) -> &'static str {
         PixelLayout::Bgra => {
             "crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_color_matrix=bt709:out_range=tv,format=nv12"
         }
-        PixelLayout::Nv12 => "crop=trunc(iw/2)*2:trunc(ih/2)*2",
+        PixelLayout::Nv12 => {
+            "crop=trunc(iw/2)*2:trunc(ih/2)*2,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+        }
     }
 }
 

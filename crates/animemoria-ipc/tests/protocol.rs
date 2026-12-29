@@ -117,3 +117,25 @@ fn names_the_endpoint_after_the_user() {
     assert_eq!(Endpoint::for_current_user(), Endpoint::for_current_user());
     assert_ne!(Endpoint::for_current_user(), Endpoint::new("animemoria-"));
 }
+
+#[cfg(unix)]
+#[test]
+fn keeps_the_socket_private_to_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let name = format!("animemoria-mode-{}", std::process::id());
+    let _server = Server::bind(&Endpoint::new(&name)).unwrap();
+    let path = std::env::temp_dir().join(format!("{name}.sock"));
+    let mode = std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[cfg(unix)]
+#[test]
+fn replaces_a_socket_left_behind_by_a_dead_listener() {
+    let name = format!("animemoria-stale-{}", std::process::id());
+    let path = std::env::temp_dir().join(format!("{name}.sock"));
+    drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+    assert!(path.exists());
+    assert!(Server::bind(&Endpoint::new(&name)).is_ok());
+}

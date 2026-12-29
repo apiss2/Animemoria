@@ -21,15 +21,19 @@ impl Endpoint {
     }
 }
 
-pub struct Server(Listener);
+pub struct Server {
+    listener: Listener,
+    #[cfg(unix)]
+    _claim: std::fs::File,
+}
 
 impl Server {
     pub fn bind(endpoint: &Endpoint) -> Result<Self, IpcError> {
-        platform::listen(endpoint).map(Self)
+        platform::listen(endpoint)
     }
 
     pub fn accept(&self) -> Result<Connection, IpcError> {
-        Ok(Connection(self.0.accept()?))
+        Ok(Connection(self.listener.accept()?))
     }
 }
 
@@ -69,22 +73,24 @@ mod platform {
         endpoint.0.as_str().to_ns_name::<GenericNamespaced>()
     }
 
-    pub fn listen(endpoint: &Endpoint) -> Result<Listener, IpcError> {
+    pub fn listen(endpoint: &Endpoint) -> Result<Server, IpcError> {
         let owner_only = SecurityDescriptor::deserialize(u16cstr!("D:P(A;;GA;;;OW)"))?;
-        create(
+        let listener = create(
             ListenerOptions::new()
                 .name(name(endpoint)?)
                 .security_descriptor(owner_only),
-        )
+        )?;
+        Ok(Server { listener })
     }
 }
 
 #[cfg(unix)]
 mod platform {
+    use std::fs::{File, Permissions, TryLockError};
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::path::PathBuf;
 
     use interprocess::local_socket::GenericFilePath;
-    use interprocess::os::unix::local_socket::ListenerOptionsExt;
 
     use super::*;
 
@@ -96,16 +102,31 @@ mod platform {
         path(endpoint).to_fs_name::<GenericFilePath>()
     }
 
-    fn remove_stale(endpoint: &Endpoint) -> Result<(), IpcError> {
-        let path = path(endpoint);
-        if path.exists() && Stream::connect(name(endpoint)?).is_err() {
-            std::fs::remove_file(&path)?;
+    fn claim(endpoint: &Endpoint) -> Result<File, IpcError> {
+        let claim = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(path(endpoint).with_extension("lock"))?;
+        match claim.try_lock() {
+            Ok(()) => Ok(claim),
+            Err(TryLockError::WouldBlock) => Err(IpcError::AlreadyRunning),
+            Err(TryLockError::Error(error)) => Err(error.into()),
         }
-        Ok(())
     }
 
-    pub fn listen(endpoint: &Endpoint) -> Result<Listener, IpcError> {
-        remove_stale(endpoint)?;
-        create(ListenerOptions::new().name(name(endpoint)?).mode(0o600))
+    pub fn listen(endpoint: &Endpoint) -> Result<Server, IpcError> {
+        let claim = claim(endpoint)?;
+        let path = path(endpoint);
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+        let listener = create(ListenerOptions::new().name(name(endpoint)?))?;
+        std::fs::set_permissions(&path, Permissions::from_mode(0o600))?;
+        Ok(Server {
+            listener,
+            _claim: claim,
+        })
     }
 }
