@@ -13,3 +13,8 @@ anyhow = "1.0.105"
 wasapi = "0.29.0"
 windows-capture = "2.0.1"
 windows-core = "0.101"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anyhow = "1.0.105"
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGDirectDisplay"] }
+screencapturekit = { version = "10.0.3", features = ["macos_15_0"] }
