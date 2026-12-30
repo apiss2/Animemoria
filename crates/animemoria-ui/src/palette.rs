@@ -1,6 +1,8 @@
 use animemoria_core::Appearance;
 use anti_webui::prelude::*;
 
+use crate::sync_title_bar;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
     pub theme: Theme,
@@ -105,4 +107,5 @@ impl Palette {
 
 pub fn apply_appearance(appearance: Appearance) {
     set_theme(Palette::of(appearance).theme);
+    sync_title_bar(appearance);
 }

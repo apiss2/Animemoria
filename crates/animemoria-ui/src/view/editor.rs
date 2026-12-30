@@ -379,13 +379,9 @@ fn frames(workspace: Workspace, preview: Preview) -> Div {
 fn still_screen(workspace: Workspace, preview: Preview, count: usize) -> Div {
     show_still(&workspace, preview);
     let (saving, copying) = (workspace.clone(), workspace.clone());
-    let actions = group()
-        .child(main_tool(icons::save(), "保存", move || {
-            save_still(&saving, false);
-        }))
-        .child(tool(icons::copy(), "コピー", move || {
-            save_still(&copying, true);
-        }));
+    let actions = group().child(main_tool(icons::save(), "保存", move || {
+        save_still(&saving, false);
+    }));
     let crop = crop_button(&workspace, || {});
     let middle = if count > 1 {
         group()
@@ -393,7 +389,11 @@ fn still_screen(workspace: Workspace, preview: Preview, count: usize) -> Div {
             .child(crop)
     } else {
         group().child(crop)
-    };
+    }
+    .child(separator())
+    .child(tool(icons::copy(), "コピー", move || {
+        save_still(&copying, true);
+    }));
     div()
         .flex()
         .flex_col()

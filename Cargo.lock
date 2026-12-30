@@ -225,10 +225,14 @@ dependencies = [
  "animemoria-stitch",
  "anti-webui",
  "arboard",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "proc-macro2",
  "syn 2.0.119",
  "tempfile",
  "thiserror",
+ "winsafe",
 ]
 
 [[package]]

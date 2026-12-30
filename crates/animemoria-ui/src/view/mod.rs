@@ -7,7 +7,7 @@ mod settings;
 mod video;
 
 use animemoria_ipc::Screen;
-use animemoria_ui::{Client, apply_appearance};
+use animemoria_ui::{Client, apply_appearance, sync_title_bar};
 use anti_webui::prelude::*;
 
 fn line() -> Div {
@@ -30,12 +30,12 @@ pub fn size(screen: &Screen) -> (i32, i32) {
 }
 
 pub fn root(client: Client, screen: Screen) -> Div {
-    apply_appearance(
-        client
-            .settings()
-            .map(|settings| settings.theme)
-            .unwrap_or_default(),
-    );
+    let appearance = client
+        .settings()
+        .map(|settings| settings.theme)
+        .unwrap_or_default();
+    apply_appearance(appearance);
+    ui_channel(move |()| sync_title_bar(appearance)).send(());
     page().child(match screen {
         Screen::Settings => settings::settings(client),
         Screen::Capture(id) => editor::capture(client, id),

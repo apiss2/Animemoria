@@ -252,12 +252,8 @@ fn save(workspace: &Workspace) {
 }
 
 fn actions(workspace: &Workspace) -> Div {
-    let (saving, copying) = (workspace.clone(), workspace.clone());
-    group()
-        .child(main_tool(icons::save(), "保存", move || save(&saving)))
-        .child(tool(icons::copy(), "コピー", move || {
-            copy_composite(&copying);
-        }))
+    let saving = workspace.clone();
+    group().child(main_tool(icons::save(), "保存", move || save(&saving)))
 }
 
 pub(super) fn pan(workspace: Workspace) -> Div {
@@ -269,14 +265,19 @@ pub(super) fn pan(workspace: Workspace) -> Div {
         state.clear();
         message.set(String::new());
     });
-    let composing = workspace.clone();
+    let (composing, copying) = (workspace.clone(), workspace.clone());
     let middle = div().flex().child(show(
         move || ready.get(),
         move || {
+            let copying = copying.clone();
             group()
                 .child(zoom_group(state))
                 .child(separator())
                 .child(recompose(&composing))
+                .child(separator())
+                .child(tool(icons::copy(), "コピー", move || {
+                    copy_composite(&copying);
+                }))
         },
     ));
     let end = div()
