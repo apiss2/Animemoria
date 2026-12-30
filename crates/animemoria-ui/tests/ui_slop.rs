@@ -1,7 +1,9 @@
 use std::path::Path;
 use std::str::FromStr;
 
-use animemoria_ui::Form;
+use animemoria_core::Appearance;
+use animemoria_ui::{Form, Palette, apply_appearance};
+use anti_webui::prelude::{Theme, rgb, theme};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 const LONGEST_LABEL: usize = 14;
@@ -17,6 +19,10 @@ const BANNED: [&str; 9] = [
     "状態を更新",
     "一覧を更新",
 ];
+const GLYPH_ICONS: [char; 14] = [
+    '「', '」', '◀', '▶', '←', '→', '↻', '⟳', '✕', '✖', '⛶', '⎘', '💾', '✂',
+];
+const SIGN_LABELS: [&str; 4] = ["-", "+", "−", "＋"];
 const PAIRS: [(char, char); 2] = [('（', '）'), ('(', ')')];
 const HUB_CALLS: [&str; 3] = ["tabs", "tab", "card"];
 const NOT_SETTINGS: [&str; 8] = [
@@ -102,7 +108,19 @@ fn supplements(text: &str) -> bool {
     })
 }
 
+fn draws_a_path(text: &str) -> bool {
+    text.strip_prefix('M').is_some_and(|rest| {
+        rest.starts_with(|first: char| first.is_ascii_digit())
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_digit() || "MLHVQAZ .-".contains(c))
+    })
+}
+
 fn wording(text: &str) -> Vec<&'static str> {
+    if draws_a_path(text) {
+        return Vec::new();
+    }
     let shown = without_placeholders(text);
     let mut found: Vec<&'static str> = BANNED
         .into_iter()
@@ -113,6 +131,9 @@ fn wording(text: &str) -> Vec<&'static str> {
     }
     if supplements(&shown) {
         found.push("括弧補足");
+    }
+    if shown.contains(GLYPH_ICONS) || SIGN_LABELS.contains(&shown.as_str()) {
+        found.push("記号アイコン");
     }
     if shown.chars().count() > LONGEST_LABEL {
         found.push("長すぎる文言");
@@ -163,7 +184,8 @@ fn the_labels_given_to_the_screens_carry_no_slop() {
     let labels = Form::SHORTCUTS
         .iter()
         .map(|(_, label)| *label)
-        .chain(Form::ASPECTS.iter().map(|(_, label)| *label));
+        .chain(Form::ASPECTS.iter().map(|(_, label)| *label))
+        .chain(Form::APPEARANCES.iter().map(|(_, label)| *label));
     for label in labels {
         assert_eq!(wording(label), Vec::<&str>::new(), "{label}");
     }
@@ -186,6 +208,11 @@ fn slop_wording_is_caught() {
         ("状態を更新", "状態を更新"),
         ("一覧を更新", "一覧を更新"),
         ("あいうえおかきくけこさしすせそ", "長すぎる文言"),
+        ("「」", "記号アイコン"),
+        ("◀", "記号アイコン"),
+        ("-", "記号アイコン"),
+        ("+", "記号アイコン"),
+        ("Make a long English label", "長すぎる文言"),
     ] {
         assert!(wording(text).contains(&expected), "{text}");
     }
@@ -201,6 +228,7 @@ fn short_labels_pass() {
         "保存しました: {}",
         "{:.2} 〜 {:.2} 秒",
         "あいうえおかきくけこさしすせ",
+        "M2.5 4Q2.5 2.5 4 2.5H12.5L15.5 5.5V14Z",
     ] {
         assert_eq!(wording(text), Vec::<&str>::new(), "{text}");
     }
@@ -229,4 +257,29 @@ fn slop_in_code_is_caught() {
 fn ordinary_code_passes() {
     let code = r#"fn f() { page().child(button("適用")).child(text(format!("{}秒", n))); }"#;
     assert_eq!(violations("settings.rs", code), Vec::<String>::new());
+}
+
+#[test]
+fn each_appearance_applies_its_own_theme() {
+    for (appearance, page, accent) in [
+        (Appearance::Light, 0x00f3_f4f6, 0x003d_68cc),
+        (Appearance::Dark, 0x0020_242b, 0x006b_9df8),
+    ] {
+        apply_appearance(appearance);
+        assert_eq!(theme().page, rgb(page), "{appearance:?}");
+        assert_eq!(theme().accent, rgb(accent), "{appearance:?}");
+        assert_eq!(Palette::current(), Palette::of(appearance));
+        assert_ne!(theme(), Theme::light());
+        assert_ne!(theme(), Theme::dark());
+    }
+}
+
+#[test]
+fn the_screens_apply_the_chosen_appearance() {
+    let views = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/view");
+    for file in ["mod.rs", "settings.rs"] {
+        let code = std::fs::read_to_string(views.join(file)).unwrap();
+        let calls = Source::read(&code).calls;
+        assert!(calls.contains(&"apply_appearance".to_owned()), "{file}");
+    }
 }

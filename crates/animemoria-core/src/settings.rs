@@ -42,6 +42,14 @@ pub enum EditMode {
     Immediately,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
@@ -59,6 +67,7 @@ pub struct Settings {
     pub bitrate_mbps: u32,
     pub aspect: AspectSetting,
     pub edit_mode: EditMode,
+    pub theme: Appearance,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -79,6 +88,7 @@ impl Default for Settings {
             bitrate_mbps: 16,
             aspect: AspectSetting::Auto,
             edit_mode: EditMode::Later,
+            theme: Appearance::Light,
             shortcuts,
         }
     }

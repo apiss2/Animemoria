@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use animemoria_core::{Action, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -25,6 +25,7 @@ pub struct Form {
     pub bitrate_mbps: String,
     pub aspect: AspectSetting,
     pub edit_immediately: bool,
+    pub theme: Appearance,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -43,6 +44,9 @@ impl Form {
         (AspectSetting::Uncropped, "切り出しなし"),
     ];
 
+    pub const APPEARANCES: [(Appearance, &'static str); 2] =
+        [(Appearance::Light, "ライト"), (Appearance::Dark, "ダーク")];
+
     pub fn new(settings: &Settings) -> Self {
         Self {
             save_root: settings.save_root.to_string_lossy().into_owned(),
@@ -50,6 +54,7 @@ impl Form {
             bitrate_mbps: settings.bitrate_mbps.to_string(),
             aspect: settings.aspect,
             edit_immediately: settings.edit_mode == EditMode::Immediately,
+            theme: settings.theme,
             shortcuts: settings.shortcuts.clone(),
         }
     }
@@ -83,6 +88,7 @@ impl Form {
             bitrate_mbps,
             aspect: self.aspect,
             edit_mode,
+            theme: self.theme,
             shortcuts,
             ..current.clone()
         };

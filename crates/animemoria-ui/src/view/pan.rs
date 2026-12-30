@@ -5,10 +5,11 @@ use animemoria_ui::{Composite, EditError, PanSource, PanView, compose_pan, extra
 use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
-use super::editor::{Preview, Workspace, copy, show_picture, video_of};
-use super::{anchored, layer, toolbar};
+use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
+use super::editor::{Preview, Workspace, copy, in_background as report, show_picture, video_of};
+use super::icons;
 
-const VIEW: (usize, usize) = (960, 600);
+const VIEW: (usize, usize) = (960, 556);
 const COPIED_PIXELS_MAX: usize = 40_000_000;
 
 #[derive(Clone, Copy)]
@@ -150,15 +151,17 @@ fn result_area(pan: PanState) -> Div {
     )
 }
 
-fn zoom_bar(pan: PanState) -> Div {
-    toolbar()
-        .child(button("-").on_click(move |_| pan.view.update(|view| view.step *= 2)))
-        .child(button("全体").on_click(move |_| {
+fn zoom_group(pan: PanState) -> Div {
+    group()
+        .child(tool(icons::zoom_out(), "縮小", move || {
+            pan.view.update(|view| view.step *= 2);
+        }))
+        .child(tool(icons::fit(), "全体表示", move || {
             if let Some(composite) = pan.composite.get_untracked() {
                 pan.view.set(composite.whole(VIEW));
             }
         }))
-        .child(button("+").on_click(move |_| {
+        .child(tool(icons::zoom_in(), "拡大", move || {
             pan.view.update(|view| view.step = (view.step / 2).max(1));
         }))
         .child(text(move || {
@@ -167,6 +170,41 @@ fn zoom_bar(pan: PanState) -> Div {
                 format!("{width}×{height}")
             })
         }))
+}
+
+fn recompose(workspace: &Workspace) -> Div {
+    let composite = workspace.pan.composite;
+    let workspace = workspace.clone();
+    let steady = move || composite.get().is_some_and(|c| c.mode() == Mode::Seam);
+    div().flex().child(for_each(
+        move || vec![steady()],
+        |steady| *steady,
+        move |steady| {
+            let workspace = workspace.clone();
+            let (next, name) = if steady {
+                (Mode::Background, "標準で再合成")
+            } else {
+                (Mode::Seam, "動きを無視して再合成")
+            };
+            tool(icons::recompose(), name, move || use_mode(&workspace, next))
+        },
+    ))
+}
+
+fn copy_composite(workspace: &Workspace) {
+    let Some(composite) = workspace.pan.composite.get_untracked() else {
+        return;
+    };
+    let (width, height) = composite.size();
+    if width * height > COPIED_PIXELS_MAX {
+        workspace
+            .message
+            .set("大きすぎてコピーできません".to_owned());
+        return;
+    }
+    report(workspace, "コピー中", move || {
+        copy(&composite.pixels()).map(|()| "コピーしました".to_owned())
+    });
 }
 
 fn save(workspace: &Workspace) {
@@ -213,19 +251,13 @@ fn save(workspace: &Workspace) {
     });
 }
 
-fn top_bar(workspace: &Workspace) -> Div {
-    let composite = workspace.pan.composite;
-    let (switching, saving) = (workspace.clone(), workspace.clone());
-    let steady = Binding::new(
-        move || composite.get().is_some_and(|c| c.mode() == Mode::Seam),
-        move |on| {
-            use_mode(&switching, if on { Mode::Seam } else { Mode::Background });
-        },
-    );
-    toolbar()
-        .child(text("ブレを抑える"))
-        .child(switch(steady))
-        .child(primary_button("保存").on_click(move |_| save(&saving)))
+fn actions(workspace: &Workspace) -> Div {
+    let (saving, copying) = (workspace.clone(), workspace.clone());
+    group()
+        .child(main_tool(icons::save(), "保存", move || save(&saving)))
+        .child(tool(icons::copy(), "コピー", move || {
+            copy_composite(&copying);
+        }))
 }
 
 pub(super) fn pan(workspace: Workspace) -> Div {
@@ -233,41 +265,38 @@ pub(super) fn pan(workspace: Workspace) -> Div {
     let message = workspace.message;
     let ready = signal(state.composite.get_untracked().is_some());
     effect(move || ready.set(state.composite.get().is_some()));
-    let back = button("戻る").on_click(move |_| {
+    let back = tool(icons::back(), "戻る", move || {
         state.clear();
         message.set(String::new());
     });
-    let zoom = anchored()
-        .left(0.0_f32)
-        .right(0.0_f32)
-        .bottom(12.0_f32)
-        .justify_center()
-        .child(show(move || ready.get(), move || zoom_bar(state)));
-    let actions = anchored()
-        .top(12.0_f32)
-        .right(12.0_f32)
-        .child(show(move || ready.get(), move || top_bar(&workspace)));
+    let composing = workspace.clone();
+    let middle = div().flex().child(show(
+        move || ready.get(),
+        move || {
+            group()
+                .child(zoom_group(state))
+                .child(separator())
+                .child(recompose(&composing))
+        },
+    ));
+    let end = div()
+        .flex()
+        .child(show(move || ready.get(), move || actions(&workspace)));
     div()
         .absolute()
         .inset(0.0_f32)
+        .flex()
+        .flex_col()
         .pointer_events_auto()
-        .bg(rgb(0x0010_1014))
-        .child(
+        .child(top_bar(
+            group().child(back).child(status(message)),
+            middle,
+            end,
+        ))
+        .child(stage(
             div()
                 .absolute()
                 .inset(0.0_f32)
-                .overflow_hidden()
                 .child(show(move || ready.get(), move || result_area(state))),
-        )
-        .child(
-            layer()
-                .child(
-                    anchored()
-                        .top(12.0_f32)
-                        .left(12.0_f32)
-                        .child(toolbar().child(back)),
-                )
-                .child(actions)
-                .child(zoom),
-        )
+        ))
 }

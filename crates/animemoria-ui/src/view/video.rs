@@ -1,11 +1,16 @@
 use std::time::Duration;
 
 use animemoria_gif::Looping;
-use animemoria_ui::{Document, GifChoice, Hold, Timeline, Video, output_path};
+use animemoria_ui::{Document, GifChoice, Hold, Palette, Timeline, Video, output_path};
 use anti_webui::prelude::*;
 
-use super::editor::{Preview, Workspace, crop_bar, crop_button, in_background, seek, video_of};
-use super::{anchored, floating, layer, line, pan, toolbar};
+use super::chrome::{
+    group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
+};
+use super::editor::{
+    Preview, Workspace, crop_bar, crop_button, in_background, picture_area, seek, video_of,
+};
+use super::{anchored, icons, line, pan};
 
 #[derive(Clone, Copy)]
 struct GifFields {
@@ -41,8 +46,16 @@ fn gif_options(fields: GifFields) -> Div {
         .fold(line(), |row, (megabytes, label)| {
             row.child(radio(fields.megabytes, megabytes, label))
         });
-    floating()
+    div()
+        .flex()
         .flex_col()
+        .gap(8.0_f32)
+        .p(12.0_f32)
+        .rounded(6.0_f32)
+        .border(1.0_f32)
+        .shadow_md()
+        .pointer_events_auto()
+        .dyn_style(|s| s.bg(theme().overlay).border_color(theme().border))
         .child(looping)
         .child(width)
         .child(size)
@@ -85,16 +98,22 @@ fn gif_popover(workspace: &Workspace, open: Signal<bool>) -> Div {
         megabytes: signal(0),
     };
     let workspace = workspace.clone();
-    anchored().top(64.0_f32).right(12.0_f32).child(show(
-        move || open.get(),
-        move || {
-            let workspace = workspace.clone();
-            gif_options(fields).child(primary_button("保存").on_click(move |_| {
-                open.set(false);
-                save_video(&workspace, Some(fields.choice()));
-            }))
-        },
-    ))
+    anchored()
+        .top(52.0_f32)
+        .left(0.0_f32)
+        .right(0.0_f32)
+        .justify_center()
+        .child(show(
+            move || open.get(),
+            move || {
+                let workspace = workspace.clone();
+                let save = main_tool(icons::save(), "GIF を保存", move || {
+                    open.set(false);
+                    save_video(&workspace, Some(fields.choice()));
+                });
+                gif_options(fields).child(line().justify_end().child(save))
+            },
+        ))
 }
 
 fn state(document: Signal<Option<Document>>) -> Option<(Timeline, Duration)> {
@@ -128,7 +147,7 @@ fn mark(
 
 fn knob(
     document: Signal<Option<Document>>,
-    color: u32,
+    color: fn() -> Color,
     at: impl Fn(Timeline, Duration) -> Duration + 'static,
 ) -> Div {
     mark(document, move |line, position| {
@@ -144,9 +163,17 @@ fn knob(
             .w(8.0_f32)
             .h(20.0_f32)
             .rounded(3.0_f32)
-            .bg(rgb(color))
+            .dyn_style(move |s| s.bg(color()))
             .pointer_events_auto(),
     )
+}
+
+fn accent() -> Color {
+    theme().accent
+}
+
+fn playhead() -> Color {
+    Palette::current().icon
 }
 
 fn scrubber(workspace: Workspace, preview: Preview) -> Div {
@@ -159,23 +186,24 @@ fn scrubber(workspace: Workspace, preview: Preview) -> Div {
         .right(0.0_f32)
         .h(6.0_f32)
         .rounded(3.0_f32)
-        .bg(rgb(0x00b9_bec8))
+        .dyn_style(|s| s.bg(Palette::current().track))
         .pointer_events_none();
     let selection = mark(document, |line, _| {
         (line.fraction(line.range.0), line.fraction(line.range.1))
     })
     .top(11.0_f32)
     .h(6.0_f32)
-    .bg(rgb(0x00eb_5a8c));
+    .child(div().size_full().dyn_style(|s| s.bg(accent())));
     div()
         .relative()
-        .w_full()
+        .flex_1()
+        .min_w(0.0_f32)
         .h(28.0_f32)
         .child(track)
         .child(selection)
-        .child(knob(document, 0x00eb_5a8c, |line, _| line.range.0))
-        .child(knob(document, 0x00eb_5a8c, |line, _| line.range.1))
-        .child(knob(document, 0x001f_2328, |_, position| position))
+        .child(knob(document, accent, |line, _| line.range.0))
+        .child(knob(document, accent, |line, _| line.range.1))
+        .child(knob(document, playhead, |_, position| position))
         .grab_threshold(0.0)
         .on_grab(move |event| {
             let Some((video, _)) = video_of(&workspace) else {
@@ -199,68 +227,79 @@ fn scrubber(workspace: Workspace, preview: Preview) -> Div {
 }
 
 fn seek_bar(workspace: Workspace, preview: Preview) -> Div {
-    let (document, cropping) = (workspace.document, workspace.cropping);
-    anchored()
-        .left(12.0_f32)
-        .right(12.0_f32)
-        .bottom(12.0_f32)
+    let document = workspace.document;
+    let position = move || {
+        state(document).map_or_else(String::new, |(line, at)| {
+            format!(
+                "{:.2} / {:.2} 秒",
+                at.as_secs_f32(),
+                line.duration.as_secs_f32()
+            )
+        })
+    };
+    let range = move || {
+        state(document).map_or_else(String::new, |(line, _)| {
+            format!(
+                "{:.2} 〜 {:.2} 秒",
+                line.range.0.as_secs_f32(),
+                line.range.1.as_secs_f32()
+            )
+        })
+    };
+    div()
+        .flex()
         .flex_col()
-        .child(show(
-            move || !cropping.get(),
-            move || {
-                let position = move || {
-                    state(document).map_or_else(String::new, |(line, at)| {
-                        format!(
-                            "{:.2} / {:.2} 秒",
-                            at.as_secs_f32(),
-                            line.duration.as_secs_f32()
-                        )
-                    })
-                };
-                let range = move || {
-                    state(document).map_or_else(String::new, |(line, _)| {
-                        format!(
-                            "{:.2} 〜 {:.2} 秒",
-                            line.range.0.as_secs_f32(),
-                            line.range.1.as_secs_f32()
-                        )
-                    })
-                };
-                floating()
-                    .flex_col()
-                    .child(scrubber(workspace.clone(), preview))
-                    .child(
-                        line()
-                            .justify_between()
-                            .child(text(position))
-                            .child(text(range)),
-                    )
-            },
-        ))
+        .flex_none()
+        .w_full()
+        .child(rule())
+        .child(
+            strip(51.0)
+                .px(16.0_f32)
+                .gap(16.0_f32)
+                .child(text(position))
+                .child(scrubber(workspace, preview))
+                .child(text(range)),
+        )
 }
 
-pub(super) fn overlays(workspace: Workspace, preview: Preview, video: &Video) -> Div {
+pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> Div {
     seek(&workspace, preview, video.position());
     let gif = signal(false);
     let cropping = workspace.cropping;
     let (saving, composing, shown) = (workspace.clone(), workspace.clone(), workspace.clone());
-    let bar = toolbar()
+    let middle = group()
         .child(crop_button(&workspace, move || gif.set(false)))
-        .child(button("GIF").on_click(move |_| {
-            cropping.set(false);
-            gif.update(|open| *open = !*open);
-        }))
-        .child(button("パン合成").on_click(move |_| {
+        .child(separator())
+        .child(tooltip(
+            selectable(
+                div().px(8.0_f32).child(text("GIF")),
+                move || gif.get(),
+                move || {
+                    cropping.set(false);
+                    gif.update(|open| *open = !*open);
+                },
+            ),
+            "GIF を作成",
+        ))
+        .child(separator())
+        .child(tool(icons::panorama(), "パン合成", move || {
             cropping.set(false);
             gif.set(false);
             pan::open(&composing);
-        }))
-        .child(primary_button("保存").on_click(move |_| save_video(&saving, None)));
+        }));
+    let actions = group().child(main_tool(icons::save(), "保存", move || {
+        save_video(&saving, None);
+    }));
     let active = workspace.pan.active;
-    layer()
-        .child(anchored().top(12.0_f32).right(12.0_f32).child(bar))
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .size_full()
+        .child(top_bar(status(workspace.message), middle, actions))
         .child(crop_bar(&workspace))
+        .child(stage(picture_area(workspace.clone(), preview)))
+        .child(seek_bar(workspace.clone(), preview))
         .child(gif_popover(&workspace, gif))
-        .child(seek_bar(workspace, preview))
         .child(show(move || active.get(), move || pan::pan(shown.clone())))
 }

@@ -9,8 +9,11 @@ use animemoria_ui::{Client, Crop, CropDrag, Document, Shape, Still, Video, open,
 use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
+use super::chrome::{
+    choice, group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
+};
+use super::icons;
 use super::pan::PanState;
-use super::{anchored, floating, layer, line, toggle, toolbar};
 
 #[derive(Clone)]
 pub(super) struct Workspace {
@@ -183,7 +186,7 @@ fn drag(crop: Crop, held: Signal<Option<CropDrag>>, event: &GrabEvent, change: i
     }
 }
 
-fn picture_area(workspace: Workspace, preview: Preview) -> Div {
+pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     let held = signal(None);
     let (document, cropping) = (workspace.document, workspace.cropping);
     let props = move || {
@@ -207,12 +210,8 @@ fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     div()
         .absolute()
         .dyn_style(move |style| {
-            let (top, rest) = if cropping.get() {
-                (112.0_f32, 16.0_f32)
-            } else {
-                (0.0, 0.0)
-            };
-            style.top(top).bottom(rest).left(rest).right(rest)
+            let inset = if cropping.get() { 16.0_f32 } else { 0.0 };
+            style.top(inset).bottom(inset).left(inset).right(inset)
         })
         .child(
             canvas(props)
@@ -234,14 +233,15 @@ fn picture_area(workspace: Workspace, preview: Preview) -> Div {
 
 pub(super) fn crop_button(workspace: &Workspace, opening: impl Fn() + Clone + 'static) -> Div {
     let cropping = workspace.cropping;
-    toggle(
-        "「」",
+    let button = selectable(
+        icons::crop(),
         move || cropping.get(),
         move || {
             cropping.update(|on| *on = !*on);
             opening();
         },
-    )
+    );
+    tooltip(button, "切り抜き")
 }
 
 fn shapes(workspace: &Workspace) -> Div {
@@ -251,22 +251,15 @@ fn shapes(workspace: &Workspace) -> Div {
         (Shape::Wide, "16:9"),
         (Shape::Standard, "4:3"),
     ];
-    let row = choices.into_iter().fold(toolbar(), |row, (shape, label)| {
+    let row = choices.into_iter().fold(group(), |row, (shape, label)| {
         let workspace = workspace.clone();
-        row.child(
-            button(label).on_click(move |_| change_crop(&workspace, |crop| crop.shape(shape))),
-        )
+        row.child(choice(label, move || {
+            change_crop(&workspace, |crop| crop.shape(shape));
+        }))
     });
     let document = workspace.document;
     let workspace = workspace.clone();
     let locked = move || document.get().as_ref().is_some_and(|d| crop_of(d).locked());
-    let label = move || {
-        if locked() {
-            "比率固定中"
-        } else {
-            "比率を固定"
-        }
-    };
     let size = move || {
         document
             .get()
@@ -277,20 +270,34 @@ fn shapes(workspace: &Workspace) -> Div {
                 format!("{}×{}", rect.width, rect.height)
             })
     };
-    row.child(button(label).on_click(move |_| {
-        let next = !locked();
-        change_crop(&workspace, |crop| crop.lock(next));
-    }))
+    row.child(selectable(
+        div().px(10.0_f32).child(text("比率を固定")),
+        locked,
+        move || {
+            let next = !document
+                .get_untracked()
+                .is_some_and(|d| crop_of(&d).locked());
+            change_crop(&workspace, |crop| crop.lock(next));
+        },
+    ))
+    .child(separator())
     .child(text(size))
 }
 
 pub(super) fn crop_bar(workspace: &Workspace) -> Div {
     let cropping = workspace.cropping;
     let workspace = workspace.clone();
-    anchored()
-        .top(64.0_f32)
-        .right(12.0_f32)
-        .child(show(move || cropping.get(), move || shapes(&workspace)))
+    div().flex_none().w_full().child(show(
+        move || cropping.get(),
+        move || {
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .child(strip(39.0).justify_center().child(shapes(&workspace)))
+                .child(rule())
+        },
+    ))
 }
 
 fn step(workspace: &Workspace, preview: Preview, by: isize) {
@@ -352,72 +359,61 @@ pub(super) fn copy(picture: &Picture) -> Result<(), String> {
 
 fn frames(workspace: Workspace, preview: Preview) -> Div {
     let document = workspace.document;
-    let cropping = workspace.cropping;
-    anchored()
-        .left(0.0_f32)
-        .right(0.0_f32)
-        .bottom(12.0_f32)
-        .justify_center()
-        .child(show(
-            move || !cropping.get(),
-            move || {
-                let (back, forward) = (workspace.clone(), workspace.clone());
-                toolbar()
-                    .child(button("◀").on_click(move |_| step(&back, preview, -1)))
-                    .child(text(move || match document.get() {
-                        Some(Document::Still(still)) => format!(
-                            "{} / {}  {:+.2} 秒",
-                            still.index() + 1,
-                            still.count(),
-                            still.offset_seconds()
-                        ),
-                        _ => String::new(),
-                    }))
-                    .child(button("▶").on_click(move |_| step(&forward, preview, 1)))
-            },
-        ))
+    let (back, forward) = (workspace.clone(), workspace);
+    group()
+        .child(tool(icons::previous(), "前のコマ", move || {
+            step(&back, preview, -1);
+        }))
+        .child(text(move || match document.get() {
+            Some(Document::Still(still)) => {
+                format!("{} / {}", still.index() + 1, still.count())
+            }
+            _ => String::new(),
+        }))
+        .child(tool(icons::next(), "次のコマ", move || {
+            step(&forward, preview, 1);
+        }))
+        .child(separator())
 }
 
-fn still_overlays(workspace: Workspace, preview: Preview, count: usize) -> Div {
+fn still_screen(workspace: Workspace, preview: Preview, count: usize) -> Div {
     show_still(&workspace, preview);
     let (saving, copying) = (workspace.clone(), workspace.clone());
-    let bar = toolbar()
-        .child(crop_button(&workspace, || {}))
-        .child(button("コピー").on_click(move |_| save_still(&copying, true)))
-        .child(primary_button("保存").on_click(move |_| save_still(&saving, false)));
-    let shown = layer()
-        .child(anchored().top(12.0_f32).right(12.0_f32).child(bar))
-        .child(crop_bar(&workspace));
-    if count > 1 {
-        shown.child(frames(workspace, preview))
+    let actions = group()
+        .child(main_tool(icons::save(), "保存", move || {
+            save_still(&saving, false);
+        }))
+        .child(tool(icons::copy(), "コピー", move || {
+            save_still(&copying, true);
+        }));
+    let crop = crop_button(&workspace, || {});
+    let middle = if count > 1 {
+        group()
+            .child(frames(workspace.clone(), preview))
+            .child(crop)
     } else {
-        shown
-    }
+        group().child(crop)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .size_full()
+        .child(top_bar(status(workspace.message), middle, actions))
+        .child(crop_bar(&workspace))
+        .child(stage(picture_area(workspace, preview)))
 }
 
 fn panel(workspace: Workspace, preview: Preview) -> Div {
-    let Some(document) = workspace.document.get_untracked() else {
-        return div();
-    };
-    let shown = div()
-        .size_full()
-        .relative()
-        .child(picture_area(workspace.clone(), preview));
-    match &document {
-        Document::Still(still) => shown.child(still_overlays(workspace, preview, still.count())),
-        Document::Video(video) => shown.child(super::video::overlays(workspace, preview, video)),
+    match workspace.document.get_untracked() {
+        Some(Document::Still(still)) => still_screen(workspace, preview, still.count()),
+        Some(Document::Video(video)) => super::video::screen(workspace, preview, &video),
+        None => div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(top_bar(status(workspace.message), group(), group()))
+            .child(stage(div())),
     }
-}
-
-fn status(workspace: &Workspace) -> Div {
-    let (message, panning) = (workspace.message, workspace.pan.active);
-    anchored()
-        .left(12.0_f32)
-        .dyn_style(move |style| style.top(if panning.get() { 64.0_f32 } else { 12.0 }))
-        .child(show(
-            move || !message.get().is_empty(),
-            move || floating().child(line().child(text(move || message.get()))),
-        ))
 }
 
 fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {
@@ -441,13 +437,13 @@ fn editor(workspace: Workspace) -> Div {
             keyboard.focus();
         }
     });
-    let notice = status(&workspace);
     div()
         .focusable()
         .node_ref(keyboard)
         .relative()
-        .size_full()
-        .bg(rgb(0x0010_1014))
+        .flex_1()
+        .min_h(0.0_f32)
+        .w_full()
         .on_drop_files(move |paths, _| {
             if let Some(path) = paths.first() {
                 dropped.open(path.clone(), None);
@@ -459,7 +455,6 @@ fn editor(workspace: Workspace) -> Div {
             |serial| *serial,
             move |_| panel(workspace.clone(), preview),
         )))
-        .child(notice)
 }
 
 pub(super) fn file(client: Client, path: PathBuf) -> Div {

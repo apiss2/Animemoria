@@ -1,4 +1,4 @@
-use animemoria_core::{Action, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
 
 fn parse(text: &str) -> Result<Settings, SettingsError> {
     Settings::from_toml(text)
@@ -58,6 +58,7 @@ fn rejects_unknown_keys_and_broken_text() {
         "aspect = \"cinema\"",
         "replay_seconds =",
         "copy_to_clipboard = false",
+        "theme = \"sepia\"",
         "[shortcuts]\ntoggle_recording = \"Ctrl+1\"",
     ] {
         assert!(
@@ -85,6 +86,7 @@ fn saves_and_loads_the_same_settings() {
         save_root: "captures".into(),
         aspect: AspectSetting::Standard,
         edit_mode: EditMode::Immediately,
+        theme: Appearance::Dark,
         ..Settings::default()
     };
     settings.shortcuts.insert(Action::Screenshot, "F9".into());

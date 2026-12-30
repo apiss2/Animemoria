@@ -1,10 +1,11 @@
 use animemoria_core::{Action, Settings};
-use animemoria_ui::{Client, Form};
+use animemoria_ui::{Client, Form, apply_appearance};
 use anti_webui::prelude::*;
 
+use super::chrome::rule;
 use super::{column, line};
 
-fn page() -> Div {
+fn body() -> Div {
     div()
         .flex()
         .flex_col()
@@ -20,6 +21,7 @@ struct Fields {
     bitrate: Signal<String>,
     aspect: Signal<usize>,
     immediately: Signal<bool>,
+    theme: Signal<usize>,
     shortcuts: [Signal<String>; 2],
 }
 
@@ -27,6 +29,13 @@ fn aspect_of(form: &Form) -> usize {
     Form::ASPECTS
         .iter()
         .position(|(aspect, _)| *aspect == form.aspect)
+        .unwrap_or(0)
+}
+
+fn theme_of(form: &Form) -> usize {
+    Form::APPEARANCES
+        .iter()
+        .position(|(appearance, _)| *appearance == form.theme)
         .unwrap_or(0)
 }
 
@@ -42,6 +51,7 @@ impl Fields {
             bitrate: signal(form.bitrate_mbps.clone()),
             aspect: signal(aspect_of(form)),
             immediately: signal(form.edit_immediately),
+            theme: signal(theme_of(form)),
             shortcuts: Form::SHORTCUTS.map(|(action, _)| signal(keys_of(form, action))),
         }
     }
@@ -52,6 +62,7 @@ impl Fields {
         self.bitrate.set(form.bitrate_mbps.clone());
         self.aspect.set(aspect_of(form));
         self.immediately.set(form.edit_immediately);
+        self.theme.set(theme_of(form));
         for ((action, _), keys) in Form::SHORTCUTS.iter().zip(self.shortcuts) {
             keys.set(keys_of(form, *action));
         }
@@ -64,6 +75,7 @@ impl Fields {
             bitrate_mbps: self.bitrate.get_untracked(),
             aspect: Form::ASPECTS[self.aspect.get_untracked()].0,
             edit_immediately: self.immediately.get_untracked(),
+            theme: Form::APPEARANCES[self.theme.get_untracked()].0,
             shortcuts: Form::SHORTCUTS
                 .iter()
                 .zip(self.shortcuts)
@@ -80,15 +92,16 @@ fn labelled(label: &str, control: impl IntoView) -> Div {
 }
 
 fn field(value: Signal<String>) -> TextInput {
-    text_input()
-        .value(value)
-        .flex_1()
-        .min_w(0.0_f32)
-        .px(8.0_f32)
-        .py(4.0_f32)
-        .rounded(6.0_f32)
-        .border(1.0_f32)
-        .border_color(rgb(0xc4c9d1))
+    text_field(value).flex_1().min_w(0.0_f32)
+}
+
+fn options(chosen: Signal<usize>, labels: impl IntoIterator<Item = &'static str>) -> Div {
+    labels
+        .into_iter()
+        .enumerate()
+        .fold(line().flex_1(), |row, (index, label)| {
+            row.child(radio(chosen, index, label))
+        })
 }
 
 fn replay(value: Signal<f32>) -> Div {
@@ -107,14 +120,15 @@ fn bitrate(value: Signal<String>) -> Div {
 }
 
 fn saving(fields: Fields) -> Div {
-    let aspects = Form::ASPECTS.iter().enumerate().fold(
-        line().flex_1().justify_between().gap(4.0_f32),
-        |row, (index, (_, label))| row.child(radio(fields.aspect, index, *label)),
-    );
+    let aspects = options(fields.aspect, Form::ASPECTS.map(|(_, label)| label))
+        .justify_between()
+        .gap(4.0_f32);
+    let themes = options(fields.theme, Form::APPEARANCES.map(|(_, label)| label));
     column()
         .gap(8.0_f32)
         .child(labelled("保存先", field(fields.save_root)))
         .child(labelled("比率", aspects))
+        .child(labelled("外観", themes))
         .child(labelled("撮影後に編集", switch(fields.immediately)))
 }
 
@@ -133,7 +147,9 @@ fn apply(client: &Client, fields: Fields) -> Result<(), String> {
         .form()
         .apply(&current)
         .map_err(|error| error.to_string())?;
-    client.update(&next).map_err(|error| error.to_string())
+    client.update(&next).map_err(|error| error.to_string())?;
+    apply_appearance(next.theme);
+    Ok(())
 }
 
 fn form(client: Client, settings: Settings) -> Div {
@@ -147,7 +163,7 @@ fn form(client: Client, settings: Settings) -> Div {
         let outcome = apply(&client, fields);
         message.set(outcome.err().unwrap_or_else(|| "適用しました".to_owned()));
     });
-    let content = page()
+    let content = body()
         .flex_1()
         .child(saving(fields))
         .child(replay(fields.replay))
@@ -162,14 +178,15 @@ fn form(client: Client, settings: Settings) -> Div {
     div()
         .flex()
         .flex_col()
-        .h_full()
+        .size_full()
         .child(content)
+        .child(rule())
         .child(footer)
 }
 
 pub(super) fn settings(client: Client) -> Div {
     match client.settings() {
         Ok(settings) => form(client, settings),
-        Err(error) => page().child(text(error.to_string())),
+        Err(error) => body().child(text(error.to_string())),
     }
 }

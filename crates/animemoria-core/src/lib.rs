@@ -11,6 +11,6 @@ pub use framing::{
 };
 pub use history::{CacheLimit, Capture, CaptureKind, History, HistoryError, Viewing};
 pub use replay::{DEFAULT_HOLD, Replay, ReplayCommand, ReplayEvent, ReplayState};
-pub use settings::{Action, AspectSetting, EditMode, Settings, SettingsError};
+pub use settings::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
 pub use target::{Playback, Reason, WindowState, resolve_target};
 pub use work::{Episode, Work, folder_name};

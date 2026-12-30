@@ -1,4 +1,4 @@
-use animemoria_core::{Action, AspectSetting, EditMode, Settings};
+use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings};
 use animemoria_ui::{Form, FormError};
 
 fn form() -> Form {
@@ -13,6 +13,7 @@ fn an_untouched_form_keeps_the_settings() {
         replay_seconds: 60,
         edit_mode: EditMode::Immediately,
         aspect: AspectSetting::Standard,
+        theme: Appearance::Dark,
         ..Settings::default()
     };
     assert_eq!(Form::new(&settings).apply(&settings), Ok(settings));
@@ -24,12 +25,14 @@ fn slider_positions_are_rounded_to_stored_values() {
         save_root: "  Captures  ".into(),
         replay_seconds: 29.6,
         bitrate_mbps: " 24 ".into(),
+        theme: Appearance::Dark,
         ..form()
     };
     let applied = edited.apply(&Settings::default()).unwrap();
     assert_eq!(applied.save_root.to_str(), Some("Captures"));
     assert_eq!(applied.replay_seconds, 30);
     assert_eq!(applied.bitrate_mbps, 24);
+    assert_eq!(applied.theme, Appearance::Dark);
 }
 
 #[test]
