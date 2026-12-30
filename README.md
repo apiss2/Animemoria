@@ -37,7 +37,7 @@ cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native
 音を出していないウィンドウでは、リプレイ保存か録画のショートカットで保持を始めます。映像が5分間変わらないと保持を終えます。設定の「録画の遡り」で、録画の始点を最大10秒前にできます。
 
 ### ブラウザ拡張機能
-dアニメストアと DMM TV の作品名・話数・再生位置・映像の位置を常駐プログラムへ伝えます。Chrome / Edge / Firefox に対応します。
+dアニメストアの作品名・話数・再生位置・映像の位置を常駐プログラムへ伝えます。Chrome / Edge / Firefox に対応します。
 
 1. `animemoria-native-host.exe` を `animemoria-daemon.exe` と同じ場所に置いて、常駐プログラムを起動します (ブラウザとの接続は起動時に登録されます)。
 2. Chrome / Edge は拡張機能の管理画面で「デベロッパーモード」を有効にし、「パッケージ化されていない拡張機能を読み込む」で `extension` フォルダを指定します。Firefox は `about:debugging` の「一時的なアドオンを読み込む」で `extension\manifest.json` を指定します。

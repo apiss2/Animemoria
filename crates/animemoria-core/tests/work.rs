@@ -82,7 +82,7 @@ fn a_window_title_identifies_a_work_only_with_an_episode() {
     let cases = [
         ("作品E 第5話 | dアニメストア - Google Chrome", Some("作品E")),
         (
-            "『作品F』#06 - DMM TV - Microsoft\u{200b} Edge",
+            "『作品F』#06 - dアニメストア - Microsoft\u{200b} Edge",
             Some("作品F"),
         ),
         ("[1080p] 作品G - 第07話.mkv - MPC-HC", Some("[1080p] 作品G")),

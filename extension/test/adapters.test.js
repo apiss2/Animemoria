@@ -8,7 +8,6 @@ const { parseHTML } = require("linkedom");
 
 require("../adapters/common.js");
 require("../adapters/danime.js");
-require("../adapters/dmmtv.js");
 require("../report.js");
 
 const animemoria = globalThis.animemoria;
@@ -35,7 +34,6 @@ const view = (document, hostname, video = {}) => {
 };
 
 const danime = "animestore.docomo.ne.jp";
-const dmm = "tv.dmm.com";
 
 const works = [
   ["葬送のフリーレン", "第1話"],
@@ -66,39 +64,12 @@ test("dアニメストア reads the work, episode and playback", () => {
   }
 });
 
-test("DMM TV reads structured data", () => {
-  const data = { "@type": "TVEpisode", episodeNumber: 4, partOfSeries: { name: "ダンジョン飯" } };
-  const document = page("dmmtv-structured", { DATA: JSON.stringify(data) });
-  const report = animemoria.report(view(document, dmm));
-  assert.deepEqual([report.workTitle, report.episode], ["ダンジョン飯", "4"]);
-});
-
-test("DMM TV reads the page title", () => {
-  const cases = [
-    ["葬送のフリーレン 第1話 冒険の終わり | DMM TV", "葬送のフリーレン", "第1話"],
-    ["ダンジョン飯 #12 - DMM TV", "ダンジョン飯", "#12"],
-    ["薬屋のひとりごと 3話｜DMMプレミアム", "薬屋のひとりごと", "3話"],
-    ["作品 特別編 | DMM TV", "作品", "特別編"],
-    ["【推しの子】 第２話 | DMM TV", "【推しの子】", "第２話"],
-  ];
-  for (const [title, work, episode] of cases) {
-    const report = animemoria.report(view(page("dmmtv-titled", { TITLE: title }), dmm));
-    assert.deepEqual([report.workTitle, report.episode], [work, episode], title);
-  }
-});
-
 test("a changed page still reports the video with what is left", () => {
-  const broken = [
-    [page("dmmtv-structured", { DATA: "{broken" }), dmm],
-    [page("dmmtv-titled", { TITLE: "DMM TV" }), dmm],
-    [parseHTML("<html><body><video></video></body></html>").document, danime],
-  ];
-  for (const [document, host] of broken) {
-    const report = animemoria.report(view(document, host));
-    assert.equal(report.workTitle, undefined);
-    assert.equal(report.confidence, 0);
-    assert.equal(report.video.width, 640);
-  }
+  const broken = parseHTML("<html><body><video></video></body></html>").document;
+  const report = animemoria.report(view(broken, danime));
+  assert.equal(report.workTitle, undefined);
+  assert.equal(report.confidence, 0);
+  assert.equal(report.video.width, 640);
   const partial = page("danime", { TITLE: "作品", EPISODE: "", SUBTITLE: "" });
   assert.equal(animemoria.report(view(partial, danime)).confidence, 0.8);
 });

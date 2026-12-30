@@ -11,8 +11,8 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://animestore.docomo.ne.jp/*", "https://tv.dmm.com/*"],
-      "js": ["adapters/common.js", "adapters/danime.js", "adapters/dmmtv.js", "report.js", "content.js"],
+      "matches": ["https://animestore.docomo.ne.jp/*"],
+      "js": ["adapters/common.js", "adapters/danime.js", "report.js", "content.js"],
       "run_at": "document_idle"
     }
   ],
