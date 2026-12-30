@@ -38,9 +38,29 @@ fn anchored() -> Div {
     div().absolute().flex().pointer_events_none()
 }
 
+fn toggle(
+    label: &'static str,
+    marked: impl Fn() -> bool + 'static,
+    pressed: impl Fn() + Clone + 'static,
+) -> Div {
+    div().child(for_each(
+        move || vec![marked()],
+        |marked| *marked,
+        move |marked| {
+            let pressed = pressed.clone();
+            let press = move |_: &PointerEvent| pressed();
+            if marked {
+                primary_button(label).on_click(press)
+            } else {
+                button(label).on_click(press)
+            }
+        },
+    ))
+}
+
 pub fn size(screen: &Screen) -> (i32, i32) {
     match screen {
-        Screen::Settings => (520, 480),
+        Screen::Settings => (440, 320),
         Screen::Capture(_) | Screen::File(_) => (960, 600),
     }
 }

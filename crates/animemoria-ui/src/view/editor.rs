@@ -10,7 +10,7 @@ use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
 use super::pan::PanState;
-use super::{anchored, floating, layer, line, toolbar};
+use super::{anchored, floating, layer, line, toggle, toolbar};
 
 #[derive(Clone)]
 pub(super) struct Workspace {
@@ -22,6 +22,7 @@ pub(super) struct Workspace {
     pub message: Signal<String>,
     pub cropping: Signal<bool>,
     pub pan: PanState,
+    pub keyboard: NodeRef,
 }
 
 impl Workspace {
@@ -35,6 +36,7 @@ impl Workspace {
             message: signal(String::new()),
             cropping: signal(false),
             pan: PanState::new(),
+            keyboard: node_ref(),
         }
     }
 
@@ -239,22 +241,14 @@ fn picture_area(workspace: Workspace, preview: Preview) -> Div {
 
 pub(super) fn crop_button(workspace: &Workspace, opening: impl Fn() + Clone + 'static) -> Div {
     let cropping = workspace.cropping;
-    div().child(for_each(
-        move || vec![cropping.get()],
-        |marked| *marked,
-        move |marked| {
-            let opening = opening.clone();
-            let pressed = move |_: &PointerEvent| {
-                cropping.update(|on| *on = !*on);
-                opening();
-            };
-            if marked {
-                primary_button("「」").on_click(pressed)
-            } else {
-                button("「」").on_click(pressed)
-            }
+    toggle(
+        "「」",
+        move || cropping.get(),
+        move || {
+            cropping.update(|on| *on = !*on);
+            opening();
         },
-    ))
+    )
 }
 
 fn shapes(workspace: &Workspace) -> Div {
@@ -422,23 +416,43 @@ fn panel(workspace: Workspace, preview: Preview) -> Div {
     }
 }
 
-fn status(message: Signal<String>) -> Div {
-    anchored().top(12.0_f32).left(12.0_f32).child(show(
-        move || !message.get().is_empty(),
-        move || floating().child(line().child(text(move || message.get()))),
-    ))
+fn status(workspace: &Workspace) -> Div {
+    let (message, panning) = (workspace.message, workspace.pan.active);
+    anchored()
+        .left(12.0_f32)
+        .dyn_style(move |style| style.top(if panning.get() { 64.0_f32 } else { 12.0 }))
+        .child(show(
+            move || !message.get().is_empty(),
+            move || floating().child(line().child(text(move || message.get()))),
+        ))
+}
+
+fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {
+    if workspace.pan.active.get_untracked() {
+        super::pan::arrow(workspace, event);
+        return;
+    }
+    let by = match event.key {
+        Key::Named(NamedKey::ArrowLeft) => -1,
+        Key::Named(NamedKey::ArrowRight) => 1,
+        _ => return,
+    };
+    if still_of(workspace).is_some() {
+        step(workspace, preview, by);
+    }
 }
 
 fn editor(workspace: Workspace) -> Div {
-    let (opened, message) = (workspace.opened, workspace.message);
-    let (dropped, pressed) = (workspace.clone(), workspace.clone());
+    let opened = workspace.opened;
+    let (dropped, typed) = (workspace.clone(), workspace.clone());
     let preview = Preview::new();
-    let keyboard = node_ref();
+    let keyboard = workspace.keyboard;
     effect(move || {
         if keyboard.get().is_some() {
             keyboard.focus();
         }
     });
+    let notice = status(&workspace);
     div()
         .focusable()
         .node_ref(keyboard)
@@ -450,22 +464,13 @@ fn editor(workspace: Workspace) -> Div {
                 dropped.open(path.clone(), None);
             }
         })
-        .on_key_down(move |event| {
-            let by = match event.key {
-                Key::Named(NamedKey::ArrowLeft) => -1,
-                Key::Named(NamedKey::ArrowRight) => 1,
-                _ => return,
-            };
-            if still_of(&pressed).is_some() {
-                step(&pressed, preview, by);
-            }
-        })
+        .on_key_down(move |event| pressed(&typed, preview, event))
         .child(div().absolute().inset(0.0_f32).child(for_each(
             move || vec![opened.get()],
             |serial| *serial,
             move |_| panel(workspace.clone(), preview),
         )))
-        .child(status(message))
+        .child(notice)
 }
 
 pub(super) fn file(client: Client, path: PathBuf) -> Div {

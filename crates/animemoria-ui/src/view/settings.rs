@@ -9,7 +9,7 @@ fn page() -> Div {
         .flex()
         .flex_col()
         .gap(8.0_f32)
-        .p(16.0_f32)
+        .p(12.0_f32)
         .overflow_y_scroll()
 }
 
@@ -75,14 +75,15 @@ impl Fields {
 
 fn labelled(label: &str, control: impl IntoView) -> Div {
     line()
-        .child(div().w(162.0).child(text(label.to_owned())))
+        .child(div().w(110.0).flex_none().child(text(label.to_owned())))
         .child(control)
 }
 
-fn field(value: Signal<String>, width: f32) -> TextInput {
+fn field(value: Signal<String>) -> TextInput {
     text_input()
         .value(value)
-        .w(width)
+        .flex_1()
+        .min_w(0.0_f32)
         .px(8.0_f32)
         .py(4.0_f32)
         .rounded(6.0_f32)
@@ -91,29 +92,28 @@ fn field(value: Signal<String>, width: f32) -> TextInput {
 }
 
 fn replay(value: Signal<f32>) -> Div {
-    labelled("リプレイ長", slider(value, 5.0_f32, 60.0_f32).w(240.0))
+    labelled("リプレイ長", slider(value, 5.0_f32, 60.0_f32).flex_1())
         .child(text(move || format!("{:.0} 秒", value.get())))
 }
 
 fn bitrate(value: Signal<String>) -> Div {
-    let presets = Form::BITRATES.iter().fold(line(), |row, preset| {
-        row.child(radio(value, preset.to_string(), preset.to_string()))
-    });
-    column()
-        .gap(6.0_f32)
-        .child(labelled("ビットレート", presets))
-        .child(labelled("", field(value, 72.0_f32)).child(text("Mbps")))
+    let presets = Form::BITRATES
+        .iter()
+        .map(|preset| (preset.to_string(), preset.to_string()))
+        .collect();
+    labelled("ビットレート", select(value, presets))
+        .child(field(value))
+        .child(text("Mbps"))
 }
 
 fn saving(fields: Fields) -> Div {
-    let aspects = Form::ASPECTS
-        .iter()
-        .enumerate()
-        .fold(line(), |row, (index, (_, label))| {
-            row.child(radio(fields.aspect, index, *label))
-        });
+    let aspects = Form::ASPECTS.iter().enumerate().fold(
+        line().flex_1().justify_between().gap(4.0_f32),
+        |row, (index, (_, label))| row.child(radio(fields.aspect, index, *label)),
+    );
     column()
-        .child(labelled("保存先", field(fields.save_root, 300.0_f32)))
+        .gap(8.0_f32)
+        .child(labelled("保存先", field(fields.save_root)))
         .child(labelled("比率", aspects))
         .child(labelled("撮影後に編集", switch(fields.immediately)))
 }
@@ -122,8 +122,8 @@ fn keys(fields: Fields) -> Div {
     Form::SHORTCUTS
         .iter()
         .zip(fields.shortcuts)
-        .fold(column(), |rows, ((_, label), value)| {
-            rows.child(labelled(label, field(value, 220.0_f32)))
+        .fold(column().gap(8.0_f32), |rows, ((_, label), value)| {
+            rows.child(labelled(label, field(value)))
         })
 }
 
@@ -155,7 +155,7 @@ fn form(client: Client, settings: Settings) -> Div {
         .child(keys(fields));
     let footer = line()
         .justify_between()
-        .p(16.0_f32)
+        .p(12.0_f32)
         .child(reset)
         .child(text(move || message.get()))
         .child(save);
