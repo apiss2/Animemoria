@@ -193,6 +193,7 @@ fn window_information_feeds_target_resolution() {
         id: 7,
         title: "player".into(),
         process_id: 1,
+        browser: false,
         active: false,
         audible: true,
     };

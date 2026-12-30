@@ -8,6 +8,7 @@ use super::sessions::audible_processes;
 use crate::{CaptureError, Desktop, WindowGeometry, WindowInfo, counter_to_time};
 
 const VIEWPORT_CLASS: &str = "Chrome_RenderWidgetHostHWND";
+const BROWSER_CLASSES: [&str; 2] = ["Chrome_WidgetWin_1", "MozillaWindowClass"];
 
 pub struct WindowsDesktop;
 
@@ -67,9 +68,16 @@ fn describe(window: &w::HWND, foreground: Option<u64>) -> Option<WindowInfo> {
         id: id(window),
         title,
         process_id,
+        browser: browser(window),
         active: foreground == Some(id(window)),
         audible: false,
     })
+}
+
+fn browser(window: &w::HWND) -> bool {
+    window
+        .GetClassName()
+        .is_ok_and(|name| BROWSER_CLASSES.contains(&name.as_str()))
 }
 
 fn cloaked(window: &w::HWND) -> bool {

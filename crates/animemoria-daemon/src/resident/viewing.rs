@@ -44,7 +44,7 @@ impl Resident {
         let found = self
             .windows
             .iter()
-            .filter(|w| !tab.is_empty() && w.title.contains(tab))
+            .filter(|w| w.browser && !tab.is_empty() && w.title.contains(tab))
             .max_by_key(|w| (w.title.starts_with(tab), w.active))
             .map(|w| w.id);
         let Some(window) = found else {

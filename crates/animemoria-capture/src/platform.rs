@@ -18,6 +18,7 @@ pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub process_id: u32,
+    pub browser: bool,
     pub active: bool,
     pub audible: bool,
 }

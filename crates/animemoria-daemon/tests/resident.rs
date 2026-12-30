@@ -208,6 +208,7 @@ fn window(id: u64, title: &str, audible: bool, active: bool) -> WindowInfo {
         id,
         title: title.into(),
         process_id: 1000 + id as u32,
+        browser: true,
         active,
         audible,
     }
@@ -796,6 +797,33 @@ fn recording_from_the_tray_takes_the_held_window_when_no_window_has_focus() {
     ));
     rig.choose(TrayItem::Record);
     assert_eq!(rig.seen().overlays, ["録画開始"]);
+}
+
+#[test]
+fn a_report_is_never_taken_for_a_window_that_only_shares_the_tab_title() {
+    let folder = WindowInfo {
+        browser: false,
+        ..window(2, "動画再生 - エクスプローラー", false, true)
+    };
+    let player = window(1, "動画再生 - Google Chrome", false, false);
+    let mut rig = Rig::new(vec![folder, player]);
+    rig.at(0);
+    let report = PlaybackReport {
+        window_title: "動画再生".into(),
+        playing: true,
+        position_seconds: None,
+        video: None,
+        service: None,
+        work_title: None,
+        episode: None,
+        confidence: None,
+    };
+    rig.ask(Message::Playback(report));
+    rig.at(1100);
+    assert_eq!(
+        rig.resident.replay_state(),
+        ReplayState::Running { window: 1 }
+    );
 }
 
 #[test]

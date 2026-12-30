@@ -18,6 +18,11 @@ use crate::{
     audio_output_pids, frontmost, full_rect, owners_of,
 };
 
+const BROWSERS: [&str; 3] = [
+    "com.google.Chrome",
+    "com.microsoft.edgemac",
+    "org.mozilla.firefox",
+];
 const AUDIBLE_LIFETIME: Duration = Duration::from_millis(2500);
 
 pub struct MacDesktop {
@@ -108,9 +113,16 @@ fn describe(window: &SCWindow) -> Option<WindowInfo> {
         id: u64::from(window.window_id()),
         title,
         process_id: process_of(window)?,
+        browser: browser(window),
         active: false,
         audible: false,
     })
+}
+
+fn browser(window: &SCWindow) -> bool {
+    window
+        .owning_application()
+        .is_some_and(|app| BROWSERS.contains(&app.bundle_identifier().as_str()))
 }
 
 fn process_of(window: &SCWindow) -> Option<u32> {
