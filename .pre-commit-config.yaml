@@ -1,3 +1,4 @@
+default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: local
     hooks:
@@ -7,27 +8,39 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
+        stages: [pre-commit]
       - id: clippy
         name: cargo clippy
         entry: cargo clippy --workspace --all-targets --locked -- -D warnings
         language: system
         files: (\.rs|Cargo\.(toml|lock))$
         pass_filenames: false
-      - id: coverage
-        name: tests with coverage
-        entry: cargo llvm-cov --workspace --locked --exclude animemoria-poc-capture --exclude animemoria-poc-probe --exclude animemoria-poc-ui --lcov --output-path target/lcov.info
+        stages: [pre-commit]
+      - id: ui-slop
+        name: ui slop
+        entry: cargo test -p animemoria-ui --test ui_slop --locked
         language: system
-        files: (\.rs|Cargo\.(toml|lock))$
+        files: ^(crates/animemoria-ui/|crates/animemoria-core/src/settings\.rs$)
         pass_filenames: false
-      - id: crap
-        name: crap below 60
-        entry: cargo crap -p animemoria-core -p animemoria-ipc -p animemoria-capture -p animemoria-media -p animemoria-stitch -p animemoria-native-host -p animemoria-daemon -p animemoria-ui -p animemoria-gif --lcov target/lcov.info --threshold 60 --fail-above
-        language: system
-        files: (\.rs|Cargo\.(toml|lock))$
-        pass_filenames: false
+        stages: [pre-commit]
       - id: extension
         name: extension tests
         entry: node --test extension/test/adapters.test.js
         language: system
         files: ^extension/
         pass_filenames: false
+        stages: [pre-commit]
+      - id: coverage
+        name: tests with coverage
+        entry: cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
+        language: system
+        files: (\.rs|Cargo\.(toml|lock))$
+        pass_filenames: false
+        stages: [pre-push]
+      - id: crap
+        name: crap below 60
+        entry: cargo crap --workspace --lcov target/lcov.info --threshold 60 --fail-above
+        language: system
+        files: (\.rs|Cargo\.(toml|lock))$
+        pass_filenames: false
+        stages: [pre-push]

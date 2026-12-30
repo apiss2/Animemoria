@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use animemoria_ipc::Tools;
@@ -14,38 +15,52 @@ fn tools() -> Tools {
     }
 }
 
-fn video(directory: &Path, extension: &str, codec: &[&str]) -> PathBuf {
-    let path = directory.join(format!("pan.{extension}"));
-    let pan = "mandelbrot=size=1200x360:rate=24:maxiter=64,trim=end_frame=1,loop=-1:1,\
-               crop=480:360:x='min(n*12,720)':y=0,trim=end_frame=48,setpts=N/24/TB";
-    let flat = "color=c=orange:size=480x360:rate=24:duration=1";
+fn ffmpeg(arguments: &[&str], output: &Path) {
     let status = Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-f", "lavfi", "-i", pan])
-        .args(["-f", "lavfi", "-i", flat])
-        .args([
-            "-filter_complex",
-            "[0:v][1:v]concat=n=2:v=1[v]",
-            "-map",
-            "[v]",
-        ])
-        .args(codec)
-        .arg(&path)
+        .args(["-v", "error", "-y"])
+        .args(arguments)
+        .arg(output)
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+fn generate() -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pan");
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("pan.mp4");
+    let pan = "mandelbrot=size=1200x360:rate=24:maxiter=64,trim=end_frame=1,loop=-1:1,\
+               crop=480:360:x='min(n*12,720)':y=0,trim=end_frame=48,setpts=N/24/TB";
+    let flat = "color=c=orange:size=480x360:rate=24:duration=1";
+    let inputs = ["-f", "lavfi", "-i", pan, "-f", "lavfi", "-i", flat];
+    let joined = [
+        "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1[v]",
+        "-map",
+        "[v]",
+    ];
+    let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
+    ffmpeg(&[&inputs[..], &joined, &codec].concat(), &path);
+    let source = path.to_str().unwrap();
+    for extension in ["mkv", "mov"] {
+        ffmpeg(
+            &["-i", source, "-c", "copy"],
+            &path.with_extension(extension),
+        );
+    }
     path
 }
 
-fn open(directory: &Path, extension: &str) -> Video {
-    let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
-    Video::open(&tools(), &video(directory, extension, &codec)).unwrap()
+fn open(extension: &str) -> Video {
+    static SOURCE: OnceLock<PathBuf> = OnceLock::new();
+    let path = SOURCE.get_or_init(generate).with_extension(extension);
+    Video::open(&tools(), &path).unwrap()
 }
 
 #[test]
 fn a_pan_is_extracted_and_composed_from_a_local_video() {
-    let directory = tempfile::tempdir().unwrap();
     for extension in ["mkv", "mov"] {
-        let mut edit = open(directory.path(), extension);
+        let mut edit = open(extension);
         edit.end_at(Duration::from_secs(2));
         let frames = extract(&tools(), &PanSource::new(&edit)).unwrap();
         assert!(frames.len() >= 40, "{}", frames.len());
@@ -59,7 +74,7 @@ fn a_pan_is_extracted_and_composed_from_a_local_video() {
 #[test]
 fn a_composite_is_viewed_switched_between_two_modes_and_saved() {
     let directory = tempfile::tempdir().unwrap();
-    let mut edit = open(directory.path(), "mp4");
+    let mut edit = open("mp4");
     edit.end_at(Duration::from_secs(1));
     let mut composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let (width, height) = composite.size();
@@ -96,7 +111,7 @@ fn a_composite_is_viewed_switched_between_two_modes_and_saved() {
 #[test]
 fn a_range_with_a_cut_is_saved_without_confirmation() {
     let directory = tempfile::tempdir().unwrap();
-    let edit = open(directory.path(), "mp4");
+    let edit = open("mp4");
     let composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let path = directory.path().join("cut.png");
     composite.save(&path, |_| {}).unwrap();
@@ -105,8 +120,7 @@ fn a_range_with_a_cut_is_saved_without_confirmation() {
 
 #[test]
 fn a_range_without_motion_is_refused_in_one_short_line() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut edit = open(directory.path(), "mp4");
+    let mut edit = open("mp4");
     edit.start_at(Duration::from_millis(2200));
     let frames = extract(&tools(), &PanSource::new(&edit)).unwrap();
     let error = compose_pan(frames).map(|_| ()).unwrap_err();

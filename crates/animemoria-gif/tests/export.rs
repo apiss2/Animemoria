@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use animemoria_gif::{Attempt, Frame, GifError, GifRequest, Looping, dedupe, export, ping_pong};
@@ -8,7 +9,7 @@ use animemoria_media::CropRatio;
 
 fn video(directory: &Path, rate: &str, seconds: u32) -> PathBuf {
     let path = directory.join("source.mp4");
-    let source = format!("testsrc2=size=1280x720:rate={rate}:duration={seconds}");
+    let source = format!("testsrc2=size=320x180:rate={rate}:duration={seconds}");
     let status = Command::new("ffmpeg")
         .args(["-v", "error", "-y", "-f", "lavfi", "-i", &source])
         .args([
@@ -24,6 +25,17 @@ fn video(directory: &Path, rate: &str, seconds: u32) -> PathBuf {
         .unwrap();
     assert!(status.success());
     path
+}
+
+fn source() -> PathBuf {
+    static SOURCE: OnceLock<PathBuf> = OnceLock::new();
+    SOURCE
+        .get_or_init(|| {
+            let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gif");
+            std::fs::create_dir_all(&directory).unwrap();
+            video(&directory, "24", 2)
+        })
+        .clone()
 }
 
 struct Shown {
@@ -62,7 +74,7 @@ fn length(shown: &Shown) -> f64 {
 fn keeps_the_playing_speed_of_common_frame_rates() {
     for rate in ["24", "24000/1001", "30"] {
         let directory = tempfile::tempdir().unwrap();
-        let input = video(directory.path(), rate, 3);
+        let input = video(directory.path(), rate, 2);
         let output = directory.path().join("out.gif");
         let request = GifRequest {
             width: 320,
@@ -73,7 +85,7 @@ fn keeps_the_playing_speed_of_common_frame_rates() {
         assert_eq!((shown.width, shown.height), (320, 180));
         assert_eq!((report.width, report.height), (320, 180));
         assert_eq!(report.bytes, std::fs::metadata(&output).unwrap().len());
-        let seconds = if rate == "24000/1001" { 3.003 } else { 3.0 };
+        let seconds = if rate == "24000/1001" { 2.002 } else { 2.0 };
         assert!(
             (length(&shown) - seconds).abs() / seconds <= 0.005,
             "{rate} {}",
@@ -86,7 +98,7 @@ fn keeps_the_playing_speed_of_common_frame_rates() {
 #[test]
 fn trims_crops_loops_and_fits_the_size_limit() {
     let directory = tempfile::tempdir().unwrap();
-    let input = video(directory.path(), "24", 4);
+    let input = source();
     let output = directory.path().join("out.gif");
     let base = GifRequest {
         start: Duration::from_secs(1),
@@ -104,7 +116,7 @@ fn trims_crops_loops_and_fits_the_size_limit() {
         ..base.clone()
     };
     let full = export(&once, &output).unwrap();
-    assert_eq!((full.width, full.height), (640, 720));
+    assert_eq!((full.width, full.height), (160, 180));
     let shown = read(&output);
     assert_eq!(shown.repeat, None);
     assert!((length(&shown) - 1.0).abs() <= 0.02);
@@ -118,13 +130,19 @@ fn trims_crops_loops_and_fits_the_size_limit() {
     assert!(back_and_forth.delays.len() > shown.delays.len());
     assert!(length(&back_and_forth) > 1.8);
 
+    let wide = GifRequest {
+        crop: None,
+        ..base.clone()
+    };
+    let full = export(&wide, &output).unwrap();
+    assert_eq!((full.width, full.height), (320, 180));
     let limited = GifRequest {
         max_bytes: Some(full.bytes / 3),
-        ..base.clone()
+        ..wide
     };
     let small = export(&limited, &output).unwrap();
     assert!(small.bytes <= full.bytes / 3);
-    assert!(small.width < 640);
+    assert!(small.width < 320);
     assert!((length(&read(&output)) - 1.0).abs() <= 0.02);
 
     let impossible = GifRequest {
@@ -146,7 +164,7 @@ fn reports_input_that_has_no_picture() {
         export(&missing, &output),
         Err(GifError::Decode(_))
     ));
-    let input = video(directory.path(), "24", 1);
+    let input = source();
     let beyond = GifRequest {
         start: Duration::from_secs(30),
         ..GifRequest::new("ffmpeg".into(), input)

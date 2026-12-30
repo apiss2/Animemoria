@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use animemoria_core::{PixelRect, Size};
@@ -183,7 +184,14 @@ fn a_screenshot_can_be_swapped_for_a_neighbouring_frame_and_saved_again() {
     assert_eq!(reopened.picture().unwrap().rgb, picture.rgb);
 }
 
-fn video(directory: &Path) -> PathBuf {
+fn video() -> &'static Path {
+    static SOURCE: OnceLock<PathBuf> = OnceLock::new();
+    SOURCE.get_or_init(generate)
+}
+
+fn generate() -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("editor");
+    std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("source.mp4");
     let status = Command::new("ffmpeg")
         .args(["-v", "error", "-y"])
@@ -215,7 +223,9 @@ fn video(directory: &Path) -> PathBuf {
 fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
     let directory = tempfile::tempdir().unwrap();
     let tools = tools();
-    let mut edit = Video::open(&tools, &video(directory.path())).unwrap();
+    let source = directory.path().join("source.mp4");
+    std::fs::copy(video(), &source).unwrap();
+    let mut edit = Video::open(&tools, &source).unwrap();
     assert_eq!(edit.duration(), Duration::from_secs(4));
     edit.end_at(Duration::from_secs(3));
     edit.start_at(Duration::from_secs(1));
@@ -282,7 +292,7 @@ fn a_document_is_chosen_by_the_kind_of_file() {
     };
     let opened = open(&tools, &capture.path, Some(&capture)).unwrap();
     assert!(matches!(opened, Document::Still(still) if still.count() == 3));
-    let moving = open(&tools, &video(directory.path()), None).unwrap();
+    let moving = open(&tools, video(), None).unwrap();
     assert!(matches!(moving, Document::Video(_)));
     assert!(matches!(
         Kind::of(Path::new("notes.txt")),

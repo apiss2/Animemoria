@@ -169,41 +169,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "animemoria-poc-capture"
-version = "0.0.0"
-dependencies = [
- "animemoria-media",
- "anyhow",
- "objc2-core-graphics",
- "screencapturekit",
- "wasapi",
- "windows-capture",
- "windows-core 0.101.0",
-]
-
-[[package]]
-name = "animemoria-poc-probe"
-version = "0.0.0"
-dependencies = [
- "animemoria-core",
- "animemoria-native-host",
- "anyhow",
- "objc2-core-graphics",
- "screencapturekit",
- "serde_json",
- "windows-capture",
- "winsafe",
-]
-
-[[package]]
-name = "animemoria-poc-ui"
-version = "0.0.0"
-dependencies = [
- "animemoria-core",
- "anti-webui",
-]
-
-[[package]]
 name = "animemoria-stitch"
 version = "0.0.0"
 dependencies = [
@@ -416,12 +381,6 @@ dependencies = [
  "xim",
  "xkbcommon",
 ]
-
-[[package]]
-name = "anyhow"
-version = "1.0.105"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "apple-cf"

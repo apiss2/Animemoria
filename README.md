@@ -101,6 +101,9 @@ cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native
 | 履歴、直近の撮影の前後0.5秒 (20件・2GB・7日まで)、ログ | `~/Library/Application Support/Animemoria` |
 
 ## 開発
+`pre-commit install --hook-type pre-commit --hook-type pre-push` で、コミット時に整形・lint・UI 文言・拡張機能を、プッシュ時に全テスト・カバレッジ・CRAP を検査します。  
+プッシュ前の手動検査は `pre-commit run --all-files --hook-stage pre-push` です。
+
 `cargo test --workspace` の実行には、libx264 が有効な `ffmpeg` と `ffprobe` を PATH に置いてください。
 
 ブラウザ拡張機能のテストは Node.js で実行します。
