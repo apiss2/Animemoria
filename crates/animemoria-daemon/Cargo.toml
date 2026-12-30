@@ -10,7 +10,6 @@ workspace = true
 
 [dependencies]
 animemoria-capture = { path = "../animemoria-capture" }
-animemoria-gif = { version = "0.0.0", path = "../animemoria-gif" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 animemoria-media = { path = "../animemoria-media" }
@@ -26,7 +25,6 @@ tracing-subscriber = { version = "0.3.24", features = ["json"] }
 [target."cfg(windows)".dependencies]
 arboard = "3.7.0"
 global-hotkey = "0.11.0"
-rfd = "0.15"
 tauri-winrt-notification = "0.9.0"
 tray-icon = "0.29.0"
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control"] }

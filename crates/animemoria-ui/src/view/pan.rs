@@ -13,11 +13,13 @@ use super::canvas::{Shown, canvas};
 use super::editor::{Preview, Workspace, copy, drag, seek, show_picture, video_of};
 use super::{column, line};
 
-const VIEW: (usize, usize) = (820, 430);
+const VIEW: (usize, usize) = (600, 600);
+const SIDE: f32 = 360.0;
 const COPIED_PIXELS_MAX: usize = 40_000_000;
 
 #[derive(Clone, Copy)]
 pub(super) struct PanState {
+    pub active: Signal<bool>,
     found: Signal<Vec<Range<Duration>>>,
     composite: Signal<Option<Composite>>,
     masks: Signal<Vec<Area>>,
@@ -30,6 +32,7 @@ pub(super) struct PanState {
 impl PanState {
     pub fn new() -> Self {
         Self {
+            active: signal(false),
             found: signal(Vec::new()),
             composite: signal(None),
             masks: signal(Vec::new()),
@@ -45,6 +48,7 @@ impl PanState {
     }
 
     pub fn clear(self) {
+        self.active.set(false);
         self.found.set(Vec::new());
         self.composite.set(None);
         self.masks.set(Vec::new());
@@ -155,16 +159,19 @@ fn select(workspace: &Workspace, index: usize) {
     workspace.pan.outlined.set(true);
 }
 
+pub(super) fn open(workspace: &Workspace) {
+    workspace.pan.composite.set(None);
+    workspace.pan.found.set(Vec::new());
+    workspace.pan.active.set(true);
+    compose(workspace);
+}
+
 fn detection(workspace: &Workspace, preview: Preview) -> Div {
-    let (finding, composing) = (workspace.clone(), workspace.clone());
+    let finding = workspace.clone();
     let choosing = workspace.clone();
     let found = workspace.pan.found;
     column()
-        .child(
-            line()
-                .child(button("カット点を検出").on_click(move |_| find_cuts(&finding)))
-                .child(primary_button("合成").on_click(move |_| compose(&composing))),
-        )
+        .child(div().child(button("カット点を検出").on_click(move |_| find_cuts(&finding))))
         .child(for_each(
             move || found.get(),
             |range| (range.start, range.end),
@@ -186,6 +193,7 @@ fn candidate(workspace: Workspace, preview: Preview, range: Range<Duration>) -> 
             }
         });
         seek(&workspace, preview, range.start);
+        compose(&workspace);
     }))
 }
 
@@ -208,7 +216,7 @@ fn result_area(workspace: &Workspace) -> Div {
         let mut shown = holder.shown.get_untracked();
         serial.update(|s| *s += 1);
         shown.serial = serial.get_untracked();
-        shown.crop = outline.map_or([0.0, 0.0, 1.0, 1.0], |rect| {
+        shown.crop = outline.map_or([0.0; 4], |rect| {
             let across = (picture.width as usize * view.step) as f32;
             let down = (picture.height as usize * view.step) as f32;
             [
@@ -221,10 +229,9 @@ fn result_area(workspace: &Workspace) -> Div {
         rendered.set(shown);
     });
     let held = signal(None::<PanView>);
-    div().w_full().child(
+    div().size_full().child(
         canvas(move || rendered.get())
-            .w_full()
-            .h(430.0)
+            .size_full()
             .on_grab(move |event| {
                 if event.phase == GrabPhase::Start {
                     held.set(Some(pan.view.get_untracked()));
@@ -250,6 +257,7 @@ fn result_area(workspace: &Workspace) -> Div {
 fn zoom_controls(workspace: &Workspace) -> Div {
     let pan = workspace.pan;
     line()
+        .flex_wrap()
         .child(button("全体").on_click(move |_| {
             if let Some(composite) = pan.composite.get_untracked() {
                 pan.view.set(composite.whole(VIEW));
@@ -308,13 +316,15 @@ fn frame_controls(workspace: &Workspace) -> Div {
         ("↓", 0.0, 1.0),
         ("↓10", 0.0, 10.0),
     ];
-    let nudges = moves.into_iter().fold(line(), |row, (label, dx, dy)| {
-        let workspace = workspace.clone();
-        row.child(button(label).on_click(move |_| {
-            let index = workspace.pan.selected.get_untracked();
-            revise(&workspace, move |c| c.nudge(index, dx, dy));
-        }))
-    });
+    let nudges = moves
+        .into_iter()
+        .fold(line().flex_wrap(), |row, (label, dx, dy)| {
+            let workspace = workspace.clone();
+            row.child(button(label).on_click(move |_| {
+                let index = workspace.pan.selected.get_untracked();
+                revise(&workspace, move |c| c.nudge(index, dx, dy));
+            }))
+        });
     let (excluding, referring) = (workspace.clone(), workspace.clone());
     div()
         .flex()
@@ -347,7 +357,7 @@ fn modes(workspace: &Workspace) -> Div {
         (Mode::Keep(Vec::new()), "基準コマのキャラを残す"),
     ];
     let composite = workspace.pan.composite;
-    choices.into_iter().fold(line(), |row, (mode, label)| {
+    choices.into_iter().fold(column(), |row, (mode, label)| {
         let workspace = workspace.clone();
         let chosen = std::mem::discriminant(&mode);
         let marked = move || {
@@ -400,7 +410,7 @@ fn doubts(workspace: &Workspace) -> Div {
 }
 
 fn save(workspace: &Workspace) {
-    let (Some(composite), Some((video, tools))) =
+    let (Some(composite), Some((video, _))) =
         (workspace.pan.composite.get_untracked(), video_of(workspace))
     else {
         return;
@@ -411,7 +421,7 @@ fn save(workspace: &Workspace) {
     }
     busy.set(true);
     let client = workspace.client.clone();
-    let path = output_path(&tools.save_root, video.path(), "png");
+    let path = output_path(video.path(), "png");
     let report = ui_channel(move |(text, done): (String, bool)| {
         message.set(text);
         busy.set(!done);
@@ -436,7 +446,7 @@ fn save(workspace: &Workspace) {
                 copy(&composite.pixels()).map(|()| "保存とコピー完了")
             });
         let text = match saved {
-            Ok(done) => format!("{done}: {}", path.display()),
+            Ok(done) => done.to_owned(),
             Err(error) => error,
         };
         report.send((text, true));
@@ -511,28 +521,51 @@ fn mask_section(workspace: &Workspace) -> Div {
         )
 }
 
-fn result_section(workspace: Workspace) -> Div {
-    let saving = workspace.clone();
+fn adjustments(workspace: &Workspace) -> Div {
     column()
-        .child(result_area(&workspace))
-        .child(zoom_controls(&workspace))
-        .child(doubts(&workspace))
-        .child(modes(&workspace))
-        .child(frame_controls(&workspace))
-        .child(line().child(primary_button("PNG保存").on_click(move |_| save(&saving))))
+        .child(zoom_controls(workspace))
+        .child(doubts(workspace))
+        .child(modes(workspace))
+        .child(frame_controls(workspace))
+        .child(mask_section(workspace))
 }
 
 pub(super) fn pan(workspace: Workspace, preview: Preview) -> Div {
     let composite = workspace.pan.composite;
-    let built = workspace.clone();
-    let masked = workspace.clone();
+    let (built, drawn, saving) = (workspace.clone(), workspace.clone(), workspace.clone());
+    let active = workspace.pan.active;
     let ready = signal(composite.get_untracked().is_some());
     effect(move || ready.set(composite.get().is_some()));
-    column()
+    let result = div()
+        .flex_1()
+        .h_full()
+        .min_w(0.0_f32)
+        .overflow_hidden()
+        .child(show(move || ready.get(), move || result_area(&drawn)));
+    let side = div()
+        .w(SIDE)
+        .h_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(10.0_f32)
+        .p(12.0_f32)
+        .overflow_y_scroll()
+        .bg(rgb(0x00f5_f6f8))
+        .child(
+            line()
+                .child(button("戻る").on_click(move |_| active.set(false)))
+                .child(primary_button("PNG保存").on_click(move |_| save(&saving))),
+        )
         .child(detection(&workspace, preview))
-        .child(show(
-            move || ready.get(),
-            move || result_section(built.clone()),
-        ))
-        .child(show(move || ready.get(), move || mask_section(&masked)))
+        .child(show(move || ready.get(), move || adjustments(&built)));
+    div()
+        .absolute()
+        .inset(0.0_f32)
+        .pointer_events_auto()
+        .flex()
+        .flex_row()
+        .bg(rgb(0x0010_1014))
+        .child(result)
+        .child(side)
 }

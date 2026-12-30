@@ -8,7 +8,7 @@ use animemoria_media::{
     AudioFormat, EncodeSettings, Picture, VideoEncoder, VideoInfo, picture_at, probe, trim,
 };
 
-use crate::{Crop, EditError};
+use crate::{Crop, EditError, Hold};
 
 const SHORTEST: Duration = Duration::from_millis(100);
 const PREVIEW_WIDTH: u32 = 960;
@@ -26,6 +26,7 @@ pub struct Video {
     info: VideoInfo,
     start: Duration,
     end: Duration,
+    position: Duration,
     pub crop: Crop,
 }
 
@@ -41,6 +42,7 @@ impl Video {
             info,
             start: Duration::ZERO,
             end: info.duration,
+            position: Duration::ZERO,
             crop: Crop::full(bounds),
         })
     }
@@ -59,6 +61,24 @@ impl Video {
 
     pub fn range(&self) -> (Duration, Duration) {
         (self.start, self.end)
+    }
+
+    pub fn position(&self) -> Duration {
+        self.position
+    }
+
+    pub fn drag(&mut self, hold: Hold, time: Duration) {
+        self.position = match hold {
+            Hold::Start => {
+                self.start_at(time);
+                self.start
+            }
+            Hold::End => {
+                self.end_at(time);
+                self.end
+            }
+            Hold::Position => time.min(self.info.duration),
+        };
     }
 
     pub fn start_at(&mut self, time: Duration) {

@@ -21,12 +21,12 @@ pub fn run(
     inbox: &Receiver<Event>,
     commands: Sender<UiCommand>,
 ) {
-    let notifier = Arc::new(ToastNotifier::register());
+    let notifier = Arc::new(ToastNotifier::register(events.clone()));
     match resident(layout, ffmpeg, events, notifier.clone(), &commands) {
         Ok(resident) => serve_events(resident, inbox),
         Err(error) => {
             tracing::error!(%error, "resident cannot start");
-            notifier.notify("Animemoria を開始できません", &error.to_string());
+            notifier.notify("Animemoria を開始できません", &error.to_string(), None);
         }
     }
     commands.send(UiCommand::Quit).ok();

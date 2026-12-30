@@ -1,57 +1,9 @@
-use std::collections::BTreeMap;
-
-use animemoria_core::{Action, AspectSetting, ReplayState, Settings};
+use animemoria_core::{ReplayState, Settings};
 use animemoria_ipc::{Message, ResidentState, Screen};
 
 use super::Resident;
 
-const SUPPORTED: [Action; 7] = [
-    Action::Screenshot,
-    Action::SaveReplay,
-    Action::ToggleRecording,
-    Action::SaveReplayAsGif,
-    Action::CycleAspect,
-    Action::LockWindow,
-    Action::OpenEditor,
-];
-
 impl Resident {
-    pub(super) fn supported(&self) -> BTreeMap<Action, String> {
-        supported(&self.settings)
-    }
-
-    pub(super) fn cycle_aspect(&mut self) {
-        let (next, label) = match self.settings.aspect {
-            AspectSetting::Auto => (AspectSetting::Wide, "16:9"),
-            AspectSetting::Wide => (AspectSetting::Standard, "4:3"),
-            AspectSetting::Standard => (AspectSetting::Uncropped, "切り出しなし"),
-            AspectSetting::Free | AspectSetting::Uncropped => (AspectSetting::Auto, "自動"),
-        };
-        self.settings.aspect = next;
-        self.shell.osd.show(&format!("比率: {label}"));
-        if let Err(error) = self.settings.save(&self.layout.settings) {
-            self.report("設定を保存できません", &error.to_string());
-        }
-    }
-
-    pub(super) fn toggle_lock(&mut self, candidate: Option<u64>) {
-        if let Err(error) = self.refresh_windows() {
-            return self.report("ウィンドウを調べられません", &error.to_string());
-        }
-        let now = self.platform.desktop.now().unwrap_or_default();
-        self.locked = match self.locked {
-            Some(_) => None,
-            None => candidate.or_else(|| self.focused()).or(self.target(now)),
-        };
-        let text = self
-            .locked
-            .and_then(|id| self.title(id))
-            .map_or("ロック解除".to_owned(), |title| {
-                format!("ロック: {title}")
-            });
-        self.shell.osd.show(&text);
-    }
-
     pub(super) fn answer(&mut self, request: Message) -> Message {
         let outcome = match request {
             Message::GetState => return Message::State(self.state()),
@@ -82,7 +34,6 @@ impl Resident {
         ResidentState {
             replaying: matches!(self.replay.state(), ReplayState::Running { .. }),
             recording_seconds: self.recording_seconds(),
-            locked_window: self.locked.and_then(|id| self.title(id)),
             problem: self.problem.clone(),
         }
     }
@@ -104,11 +55,10 @@ impl Resident {
     }
 
     fn register(&mut self, next: &Settings) -> Result<(), String> {
-        let wanted = supported(next);
-        if wanted == self.supported() {
+        if next.shortcuts == self.settings.shortcuts {
             return Ok(());
         }
-        self.shell.shortcuts.register(&wanted)?;
+        self.shell.shortcuts.register(&next.shortcuts)?;
         self.problem = None;
         Ok(())
     }
@@ -128,13 +78,4 @@ impl Resident {
             }
         }
     }
-}
-
-fn supported(settings: &Settings) -> BTreeMap<Action, String> {
-    settings
-        .shortcuts
-        .iter()
-        .filter(|(action, _)| SUPPORTED.contains(action))
-        .map(|(action, keys)| (*action, keys.clone()))
-        .collect()
 }

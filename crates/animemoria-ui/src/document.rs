@@ -68,11 +68,11 @@ pub fn open(
     }
 }
 
-pub fn output_path(save_root: &Path, source: &Path, extension: &str) -> PathBuf {
+pub fn output_path(source: &Path, extension: &str) -> PathBuf {
     let stem = source
         .file_stem()
         .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let folder = save_root.join("edited");
+    let folder = source.parent().unwrap_or_else(|| Path::new(""));
     let mut path = folder.join(format!("{stem}-edit.{extension}"));
     let mut number = 2;
     while path.exists() {

@@ -59,7 +59,6 @@ impl Resident {
         Message::Tools(Tools {
             ffmpeg: self.ffmpeg.clone(),
             encoder: self.encoder.name().to_owned(),
-            save_root: self.save_root(),
             bitrate_mbps: self.settings.bitrate_mbps,
         })
     }

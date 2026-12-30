@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use thiserror::Error;
@@ -89,6 +90,7 @@ pub struct Capture {
 pub struct CacheLimit {
     pub entries: usize,
     pub bytes: u64,
+    pub age: Duration,
 }
 
 impl Default for CacheLimit {
@@ -96,6 +98,7 @@ impl Default for CacheLimit {
         Self {
             entries: 20,
             bytes: 2 << 30,
+            age: Duration::from_secs(7 * 24 * 60 * 60),
         }
     }
 }
@@ -195,9 +198,14 @@ impl History {
         Ok(found.map(PathBuf::from))
     }
 
-    pub fn evict_candidates(&self, limit: CacheLimit) -> Result<Vec<PathBuf>, HistoryError> {
+    pub fn evict_candidates(
+        &self,
+        limit: CacheLimit,
+        now_unix_ms: i64,
+    ) -> Result<Vec<PathBuf>, HistoryError> {
         let mut query = self.database.prepare(
-            "SELECT capture_id, directory, bytes FROM candidate_cache ORDER BY used DESC",
+            "SELECT capture_id, directory, bytes, created_unix_ms FROM candidate_cache
+             JOIN captures ON capture_id = id ORDER BY used DESC",
         )?;
         let entries = query
             .query_map([], |row| {
@@ -205,14 +213,21 @@ impl History {
                     row.get::<_, i64>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
+        let age = i64::try_from(limit.age.as_millis()).unwrap_or(i64::MAX);
         let mut total = 0_u64;
+        let mut kept = 0;
         let mut evicted = Vec::new();
-        for (index, (id, directory, bytes)) in entries.into_iter().enumerate() {
-            total = total.saturating_add(bytes.unsigned_abs());
-            if index >= limit.entries || total > limit.bytes {
+        for (id, directory, bytes, created) in entries {
+            let expired = now_unix_ms.saturating_sub(created) >= age;
+            if !expired {
+                total = total.saturating_add(bytes.unsigned_abs());
+                kept += 1;
+            }
+            if expired || kept > limit.entries || total > limit.bytes {
                 self.database
                     .execute("DELETE FROM candidate_cache WHERE capture_id = ?1", [id])?;
                 evicted.push(PathBuf::from(directory));

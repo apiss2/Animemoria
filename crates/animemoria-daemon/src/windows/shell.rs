@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{Sender, channel};
 
 use animemoria_core::Action;
-use animemoria_daemon::{Clipboard, Notifier, Osd, Shortcuts, Tray, TrayMenu};
+use animemoria_daemon::{Clipboard, Event, Input, Notifier, Osd, Shortcuts, Tray, TrayMenu};
 use arboard::ImageData;
 use tauri_winrt_notification::Toast;
 use winsafe as w;
@@ -39,14 +39,14 @@ impl Shortcuts for HostProxy {
     }
 }
 
-pub struct ToastNotifier;
+pub struct ToastNotifier(Sender<Event>);
 
 impl ToastNotifier {
-    pub fn register() -> Self {
+    pub fn register(events: Sender<Event>) -> Self {
         if let Err(error) = register_application() {
             tracing::warn!(%error, "notifications cannot be registered");
         }
-        Self
+        Self(events)
     }
 }
 
@@ -65,13 +65,19 @@ fn register_application() -> w::SysResult<()> {
 }
 
 impl Notifier for ToastNotifier {
-    fn notify(&self, title: &str, body: &str) {
-        let shown = Toast::new(APPLICATION_ID)
+    fn notify(&self, title: &str, body: &str, capture: Option<i64>) {
+        let mut toast = Toast::new(APPLICATION_ID)
             .title(title)
             .text1(body)
-            .sound(None)
-            .show();
-        if let Err(error) = shown {
+            .sound(None);
+        if let Some(capture) = capture {
+            let events = self.0.clone();
+            toast = toast.on_activated(move |_| {
+                events.send(Event::Input(Input::Open(capture))).ok();
+                Ok(())
+            });
+        }
+        if let Err(error) = toast.show() {
             tracing::warn!(%error, "notification was not shown");
         }
     }

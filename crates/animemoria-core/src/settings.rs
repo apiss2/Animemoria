@@ -47,11 +47,6 @@ pub enum EditMode {
 pub enum Action {
     Screenshot,
     SaveReplay,
-    ToggleRecording,
-    SaveReplayAsGif,
-    CycleAspect,
-    LockWindow,
-    OpenEditor,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,7 +58,6 @@ pub struct Settings {
     pub record_lead_seconds: u32,
     pub bitrate_mbps: u32,
     pub aspect: AspectSetting,
-    pub copy_to_clipboard: bool,
     pub edit_mode: EditMode,
     pub shortcuts: BTreeMap<Action, String>,
 }
@@ -73,11 +67,6 @@ impl Default for Settings {
         let shortcuts = [
             (Action::Screenshot, "Ctrl+Shift+S"),
             (Action::SaveReplay, "Ctrl+Shift+R"),
-            (Action::ToggleRecording, "Ctrl+Shift+V"),
-            (Action::SaveReplayAsGif, "Ctrl+Shift+G"),
-            (Action::CycleAspect, "Ctrl+Shift+A"),
-            (Action::LockWindow, "Ctrl+Shift+L"),
-            (Action::OpenEditor, "Ctrl+Shift+E"),
         ]
         .into_iter()
         .map(|(action, keys)| (action, keys.to_owned()))
@@ -89,7 +78,6 @@ impl Default for Settings {
             record_lead_seconds: 0,
             bitrate_mbps: 16,
             aspect: AspectSetting::Auto,
-            copy_to_clipboard: true,
             edit_mode: EditMode::Later,
             shortcuts,
         }

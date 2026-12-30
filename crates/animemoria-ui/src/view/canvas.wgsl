@@ -11,15 +11,28 @@ fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    let scale = min(view.canvas.x / view.image.x, view.canvas.y / view.image.y);
-    let shown = view.image * scale;
-    let uv = (at.xy - (view.canvas - shown) / 2.0) / shown;
+    var low = view.crop.xy;
+    var span = abs(view.crop.zw);
+    let cut = view.crop.z < 0.0;
+    var from_ = vec2<f32>(0.0);
+    var part = vec2<f32>(1.0);
+    if (cut) {
+        from_ = low;
+        part = span;
+    }
+    let size = view.image * part;
+    let scale = min(view.canvas.x / size.x, view.canvas.y / size.y);
+    let shown = size * scale;
+    let place = (at.xy - (view.canvas - shown) / 2.0) / shown;
+    let uv = from_ + place * part;
     let color = textureSampleLevel(picture, smoothing, uv, 0.0);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+    if (any(place < vec2<f32>(0.0)) || any(place > vec2<f32>(1.0))) {
         return vec4<f32>(0.0);
     }
-    let low = view.crop.xy;
-    let high = view.crop.xy + view.crop.zw;
+    if (cut || view.crop.z == 0.0) {
+        return vec4<f32>(color.rgb, 1.0);
+    }
+    let high = low + span;
     let edge = 2.0 / shown;
     let inside = all(uv >= low) && all(uv <= high);
     if (!inside) {

@@ -2,6 +2,7 @@ mod canvas;
 mod editor;
 mod pan;
 mod settings;
+mod video;
 
 use animemoria_ipc::Screen;
 use animemoria_ui::Client;
@@ -15,20 +16,32 @@ fn column() -> Div {
     div().w_full().flex().flex_col().gap(10.0_f32)
 }
 
-fn page() -> Div {
+fn floating() -> Div {
     div()
         .flex()
-        .flex_col()
         .gap(8.0_f32)
-        .p(16.0_f32)
-        .h_full()
-        .overflow_y_scroll()
+        .p(8.0_f32)
+        .rounded(10.0_f32)
+        .bg(rgba(0xf5f6_f8d9))
+        .pointer_events_auto()
+}
+
+fn toolbar() -> Div {
+    floating().flex_row().items_center()
+}
+
+fn layer() -> Div {
+    div().absolute().inset(0.0_f32).pointer_events_none()
+}
+
+fn anchored() -> Div {
+    div().absolute().flex().pointer_events_none()
 }
 
 pub fn size(screen: &Screen) -> (i32, i32) {
     match screen {
-        Screen::Settings => (520, 620),
-        Screen::Capture(_) | Screen::File(_) => (860, 860),
+        Screen::Settings => (520, 480),
+        Screen::Capture(_) | Screen::File(_) => (960, 600),
     }
 }
 

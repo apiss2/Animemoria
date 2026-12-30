@@ -1,10 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
 use animemoria_capture::CaptureError;
-use animemoria_gif::{GifRequest, LONGEST};
-use animemoria_media::{CropRatio, EncodeSettings, Snapshot, export};
+use animemoria_media::{CropRatio, Snapshot, export};
 
 use super::{Event, Outcome, Resident};
 use crate::{crop_ratio, region};
@@ -29,34 +28,12 @@ impl Resident {
         self.write_video(snapshot, crop, path, Outcome::Replay);
     }
 
-    pub(super) fn save_replay_gif(&mut self) {
-        if self.active.is_none() {
-            return self.start_holding();
-        }
-        let Some(window) = self.active.as_ref().map(|active| active.window) else {
-            return;
-        };
-        let path = self.reserve("gif", window);
-        let Some(active) = self.active.as_ref() else {
-            return;
-        };
-        let replay = Duration::from_secs(u64::from(self.settings.replay_seconds));
-        let snapshot = active.recorder.tail(replay.min(LONGEST));
-        let crop = self.replay_crop(active.window);
-        let settings = self.encode_settings();
-        let events = self.events.clone();
-        self.shell.osd.show("GIF を作成中");
-        thread::spawn(move || {
-            let saved = write_gif(&settings, snapshot, crop, &path).map(|()| path);
-            events.send(Event::Done(Outcome::Gif(saved))).ok();
-        });
-    }
-
     fn start_holding(&mut self) {
         match self.pin_target() {
             Ok(()) => self.notify(
                 "リプレイの保持を開始しました",
                 "もう一度押すと、ここからの映像を保存します",
+                None,
             ),
             Err(error) => self.report("保存できるリプレイがありません", &error.to_string()),
         }
@@ -105,22 +82,4 @@ impl Resident {
         let shown = region(frame, geometry, video.as_ref(), self.settings.aspect);
         crop_ratio(shown, frame.width, frame.height)
     }
-}
-
-fn write_gif(
-    settings: &EncodeSettings,
-    snapshot: Snapshot,
-    crop: Option<CropRatio>,
-    path: &Path,
-) -> Result<(), String> {
-    let clips = snapshot.wait(COVERAGE_WAIT).map_err(|e| e.to_string())?;
-    if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-    }
-    let video = path.with_extension("gif.mp4");
-    export(settings, &clips, crop, &video).map_err(|e| e.to_string())?;
-    let request = GifRequest::new(settings.ffmpeg.clone(), video.clone());
-    let made = animemoria_gif::export(&request, path).map_err(|e| e.to_string());
-    std::fs::remove_file(&video).map_err(|e| e.to_string())?;
-    made.map(|_| ())
 }

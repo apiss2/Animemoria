@@ -45,19 +45,13 @@ impl Resident {
         windows.retain(|w| !own.contains(&w.process_id));
         self.heard
             .retain(|id, _| windows.iter().any(|w| w.id == *id));
-        self.locked = self.locked.filter(|id| windows.iter().any(|w| w.id == *id));
         self.pinned = self.pinned.filter(|id| windows.iter().any(|w| w.id == *id));
         self.windows = windows;
         Ok(())
     }
 
     pub(super) fn target(&self, now: Duration) -> Option<u64> {
-        let chosen = self.locked.or(self.pinned);
-        choose_target(&self.states(now), chosen, self.replay.window(), now)
-    }
-
-    pub(super) fn focused(&self) -> Option<u64> {
-        self.windows.iter().find(|w| w.active).map(|w| w.id)
+        choose_target(&self.states(now), self.pinned, self.replay.window(), now)
     }
 
     fn observations(&self, now: Duration) -> Vec<ReplayEvent> {

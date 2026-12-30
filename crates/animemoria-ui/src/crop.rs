@@ -202,3 +202,32 @@ impl Fit {
         ((x - self.left) / self.scale, (y - self.top) / self.scale)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CropDrag {
+    grip: Grip,
+    from: Crop,
+    fit: Fit,
+    origin: (f64, f64),
+}
+
+impl CropDrag {
+    const REACH: f64 = 16.0;
+
+    pub fn begin(crop: Crop, area: (f64, f64), at: (f64, f64)) -> Self {
+        let fit = Fit::new(crop.bounds(), area);
+        let origin = fit.source(at);
+        Self {
+            grip: crop.grip(origin, Self::REACH / fit.scale),
+            from: crop,
+            fit,
+            origin,
+        }
+    }
+
+    pub fn to(&self, at: (f64, f64)) -> Crop {
+        let (x, y) = self.fit.source(at);
+        let moved = (x - self.origin.0, y - self.origin.1);
+        self.from.dragged(self.grip, moved)
+    }
+}

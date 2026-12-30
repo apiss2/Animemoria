@@ -6,11 +6,10 @@ use animemoria_ipc::Tools;
 use animemoria_stitch::{Area, Mode};
 use animemoria_ui::{EditError, PanSource, PanView, Video, candidates, compose_pan, extract};
 
-fn tools(save_root: &Path) -> Tools {
+fn tools() -> Tools {
     Tools {
         ffmpeg: "ffmpeg".into(),
         encoder: "libx264".into(),
-        save_root: save_root.to_owned(),
         bitrate_mbps: 12,
     }
 }
@@ -40,7 +39,7 @@ fn video(directory: &Path, extension: &str, codec: &[&str]) -> PathBuf {
 #[test]
 fn a_pan_is_found_extracted_composed_and_saved_from_a_local_video() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools(directory.path());
+    let tools = tools();
     let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
     for extension in ["mkv", "mov"] {
         let mut edit = Video::open(&tools, &video(directory.path(), extension, &codec)).unwrap();
@@ -63,7 +62,7 @@ fn a_pan_is_found_extracted_composed_and_saved_from_a_local_video() {
 #[test]
 fn a_composite_is_adjusted_by_hand_before_it_is_saved() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools(directory.path());
+    let tools = tools();
     let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
     let mut edit = Video::open(&tools, &video(directory.path(), "mp4", &codec)).unwrap();
     edit.end_at(Duration::from_secs(1));
@@ -127,7 +126,7 @@ fn a_composite_is_adjusted_by_hand_before_it_is_saved() {
 #[test]
 fn a_doubtful_result_is_saved_only_after_confirmation() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools(directory.path());
+    let tools = tools();
     let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
     let edit = Video::open(&tools, &video(directory.path(), "mp4", &codec)).unwrap();
     let frames = extract(&tools, &PanSource::new(&edit)).unwrap();

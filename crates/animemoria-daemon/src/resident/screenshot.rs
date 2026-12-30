@@ -12,6 +12,7 @@ use crate::{Clipboard, region};
 
 const HALF_WINDOW: Duration = Duration::from_millis(500);
 const FIRST_FRAME: Duration = Duration::from_secs(2);
+const EXPIRY_CHECK: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Shot {
     pub frame: RawFrame,
@@ -97,13 +98,10 @@ impl Resident {
         region: PixelRect,
         pressed: Instant,
     ) {
-        let clipboard = self
-            .settings
-            .copy_to_clipboard
-            .then(|| self.shell.clipboard.clone());
+        let clipboard = self.shell.clipboard.clone();
         let (frame, events) = (frame.clone(), self.events.clone());
         thread::spawn(move || {
-            let saved = picture(&frame, region, &path, clipboard.as_deref());
+            let saved = picture(&frame, region, &path, clipboard.as_ref());
             tracing::info!(elapsed = ?pressed.elapsed(), ok = saved.is_ok(), "screenshot written");
             let saved = saved.map(|()| path);
             events
@@ -131,6 +129,7 @@ impl Resident {
         self.notify(
             "スクリーンショットを保存しました",
             &path.display().to_string(),
+            capture,
         );
     }
 
@@ -178,17 +177,32 @@ impl Resident {
         directory: &Path,
         written: Result<u64, String>,
     ) {
-        let evicted = written.and_then(|bytes| {
+        let cached = written.and_then(|bytes| {
             self.history
                 .cache_candidates(capture, directory, bytes)
-                .and_then(|()| self.history.evict_candidates(CacheLimit::default()))
                 .map_err(|e| e.to_string())
         });
-        match evicted {
-            Ok(evicted) => self.discard(evicted),
+        match cached {
+            Ok(()) => self.evict_candidates(),
             Err(error) => self.report("候補フレームを保存できません", &error),
         }
         self.edit_now(Some(capture));
+    }
+
+    pub(super) fn expire_candidates(&mut self, now: Duration) {
+        if self.expired.is_some_and(|at| now < at + EXPIRY_CHECK) {
+            return;
+        }
+        self.expired = Some(now);
+        self.evict_candidates();
+    }
+
+    fn evict_candidates(&mut self) {
+        let now = (self.clock)().timestamp_millis();
+        match self.history.evict_candidates(CacheLimit::default(), now) {
+            Ok(evicted) => self.discard(evicted),
+            Err(error) => self.report("候補フレームを削除できません", &error.to_string()),
+        }
     }
 
     fn discard(&self, directories: Vec<PathBuf>) {
@@ -210,15 +224,12 @@ fn picture(
     frame: &RawFrame,
     region: PixelRect,
     path: &Path,
-    clipboard: Option<&dyn Clipboard>,
+    clipboard: &dyn Clipboard,
 ) -> Result<(), String> {
     let pixels = rgb(frame, region).map_err(|e| e.to_string())?;
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
     }
     write_png(&pixels, region.width, region.height, path).map_err(|e| e.to_string())?;
-    if let Some(clipboard) = clipboard {
-        clipboard.copy_image(region.width, region.height, &pixels)?;
-    }
-    Ok(())
+    clipboard.copy_image(region.width, region.height, &pixels)
 }

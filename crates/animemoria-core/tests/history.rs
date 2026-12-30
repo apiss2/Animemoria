@@ -22,7 +22,11 @@ fn cached(history: &History, name: &str, bytes: u64) -> i64 {
 }
 
 fn limit(entries: usize, bytes: u64) -> CacheLimit {
-    CacheLimit { entries, bytes }
+    CacheLimit {
+        entries,
+        bytes,
+        ..CacheLimit::default()
+    }
 }
 
 fn names(paths: &[PathBuf]) -> Vec<&str> {
@@ -95,9 +99,14 @@ fn evicts_the_least_recently_used_beyond_the_count() {
     cached(&history, "third", 1);
     let used = history.use_candidates(first).unwrap();
     assert_eq!(used.as_deref(), Some(Path::new("first")));
-    let evicted = history.evict_candidates(limit(2, 100)).unwrap();
+    let evicted = history.evict_candidates(limit(2, 100), 0).unwrap();
     assert_eq!(names(&evicted), ["second"]);
-    assert!(history.evict_candidates(limit(2, 100)).unwrap().is_empty());
+    assert!(
+        history
+            .evict_candidates(limit(2, 100), 0)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(history.recent(10).unwrap().len(), 3);
 }
 
@@ -106,11 +115,37 @@ fn evicts_beyond_the_byte_size() {
     let history = History::open(Path::new(":memory:")).unwrap();
     cached(&history, "old", 60);
     cached(&history, "new", 40);
-    assert!(history.evict_candidates(limit(9, 100)).unwrap().is_empty());
-    let evicted = history.evict_candidates(limit(9, 99)).unwrap();
+    assert!(
+        history
+            .evict_candidates(limit(9, 100), 0)
+            .unwrap()
+            .is_empty()
+    );
+    let evicted = history.evict_candidates(limit(9, 99), 0).unwrap();
     assert_eq!(names(&evicted), ["old"]);
     let default = CacheLimit::default();
     assert_eq!((default.entries, default.bytes), (20, 2 << 30));
+}
+
+#[test]
+fn evicts_what_was_captured_seven_days_ago_or_earlier() {
+    let week = 7 * 24 * 60 * 60 * 1000;
+    let history = History::open(Path::new(":memory:")).unwrap();
+    for (name, created) in [("expired", 0), ("fresh", 1), ("ahead", week * 2)] {
+        let id = shot(&history, created);
+        history.cache_candidates(id, Path::new(name), 60).unwrap();
+    }
+    assert!(
+        history
+            .evict_candidates(limit(9, 1000), week - 1)
+            .unwrap()
+            .is_empty()
+    );
+    let evicted = history.evict_candidates(limit(2, 120), week).unwrap();
+    assert_eq!(names(&evicted), ["expired"]);
+    let evicted = history.evict_candidates(limit(9, 1000), week + 1).unwrap();
+    assert_eq!(names(&evicted), ["fresh"]);
+    assert_eq!(history.recent(10).unwrap().len(), 3);
 }
 
 const VERSION_ONE: &str = "

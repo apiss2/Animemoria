@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -39,7 +39,6 @@ pub struct CaptureSummary {
 pub struct Tools {
     pub ffmpeg: PathBuf,
     pub encoder: String,
-    pub save_root: PathBuf,
     pub bitrate_mbps: u32,
 }
 
@@ -47,7 +46,6 @@ pub struct Tools {
 pub struct ResidentState {
     pub replaying: bool,
     pub recording_seconds: Option<u32>,
-    pub locked_window: Option<String>,
     pub problem: Option<String>,
 }
 

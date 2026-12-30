@@ -16,7 +16,7 @@ use animemoria_daemon::{
 };
 use animemoria_ipc::{Message, PlaybackReport, Screen, VideoBox};
 use animemoria_media::{PixelLayout, VideoEncoder, VideoFormat};
-use chrono::Local;
+use chrono::{Local, TimeDelta};
 
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 180;
@@ -35,11 +35,13 @@ struct World {
     still: Option<u8>,
     refuse_audio: bool,
     media: Vec<MediaSession>,
+    days: i64,
 }
 
 #[derive(Default)]
 struct Seen {
     notices: Vec<String>,
+    offered: Vec<Option<i64>>,
     images: Vec<(u32, u32, u8)>,
     overlays: Vec<String>,
     statuses: Vec<String>,
@@ -48,7 +50,6 @@ struct Seen {
     opened: Vec<Screen>,
     menus: Vec<TrayMenu>,
     revealed: Vec<PathBuf>,
-    chosen: Option<PathBuf>,
 }
 
 #[derive(Clone, Default)]
@@ -126,8 +127,10 @@ impl MediaSessions for Fake {
 }
 
 impl Notifier for Fake {
-    fn notify(&self, title: &str, _body: &str) {
-        self.seen.lock().unwrap().notices.push(title.to_owned());
+    fn notify(&self, title: &str, _body: &str, capture: Option<i64>) {
+        let mut seen = self.seen.lock().unwrap();
+        seen.notices.push(title.to_owned());
+        seen.offered.push(capture);
     }
 }
 
@@ -154,13 +157,6 @@ impl Tray for Fake {
 }
 
 impl Files for Fake {
-    fn choose(&self, chosen: Box<dyn FnOnce(PathBuf) + Send>) {
-        let path = self.seen.lock().unwrap().chosen.take();
-        if let Some(path) = path {
-            chosen(path);
-        }
-    }
-
     fn open_folder(&self, folder: &Path) -> io::Result<()> {
         self.seen.lock().unwrap().revealed.push(folder.to_owned());
         Ok(())
@@ -253,7 +249,10 @@ impl Rig {
             layout: layout.clone(),
             ffmpeg: ffmpeg.into(),
             encoder: VideoEncoder::X264,
-            clock: Box::new(Local::now),
+            clock: {
+                let world = fake.world.clone();
+                Box::new(move || Local::now() + TimeDelta::days(world.lock().unwrap().days))
+            },
             events,
         })
         .unwrap();
@@ -350,6 +349,7 @@ fn a_screenshot_takes_the_picture_shown_before_the_delay() {
     assert_eq!(grey(&path), picture);
     assert_eq!(rig.seen().images, [picture]);
     assert_eq!(rig.seen().notices, ["スクリーンショットを保存しました"]);
+    assert_eq!(rig.seen().offered, [Some(1)]);
     assert!(path.starts_with(rig.layout.pictures.join("Animemoria")));
     let manifest = rig.layout.cache.join("1").join("candidates.json");
     assert!(!manifest.exists());
@@ -384,7 +384,6 @@ fn immediate_editing_opens_the_screen_for_the_new_capture() {
     rig.fake.world.lock().unwrap().still = Some(126);
     let settings = Settings {
         edit_mode: animemoria_core::EditMode::Immediately,
-        copy_to_clipboard: false,
         ..Settings::default()
     };
     let toml = settings.to_toml().unwrap();
@@ -395,7 +394,6 @@ fn immediate_editing_opens_the_screen_for_the_new_capture() {
     rig.at(1000);
     rig.finish();
     assert_eq!(rig.seen().opened, [Screen::Capture(1)]);
-    assert!(rig.seen().images.is_empty());
 }
 
 #[test]
@@ -403,6 +401,7 @@ fn failures_to_take_or_store_a_screenshot_are_reported() {
     let mut rig = Rig::new(Vec::new());
     rig.press(Action::Screenshot);
     assert_eq!(rig.seen().notices, ["撮影できません"]);
+    assert_eq!(rig.seen().offered, [None]);
 
     rig.set_windows(anime(false));
     rig.press(Action::Screenshot);
@@ -435,6 +434,7 @@ fn saves_a_replay_while_it_keeps_recording_and_after_a_pause() {
     let first = rig.saved().remove(0);
     assert!(first.metadata().unwrap().len() > 1000);
     assert_eq!(rig.seen().notices.last().unwrap(), "リプレイを保存しました");
+    assert_eq!(rig.seen().offered.last(), Some(&Some(1)));
 
     rig.set_windows(anime(false));
     rig.at(4100);
@@ -482,7 +482,7 @@ fn records_from_the_first_press_to_the_second_even_without_sound() {
     let mut rig = Rig::new(anime(false));
     rig.at(0);
     assert!(!rig.capturing());
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     assert!(rig.capturing());
     assert_eq!(rig.seen().overlays, ["録画開始"]);
     rig.play((1..=30).map(|step| step * 100));
@@ -492,7 +492,7 @@ fn records_from_the_first_press_to_the_second_even_without_sound() {
     };
     assert_eq!(state.recording_seconds, Some(2));
     assert_eq!(rig.seen().statuses.last().unwrap(), "録画中 0:02");
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     assert_eq!(rig.seen().overlays.last().unwrap(), "録画停止");
     rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
     rig.finish();
@@ -512,9 +512,9 @@ fn the_start_of_a_recording_can_reach_back_into_what_is_held() {
     rig.ask(Message::UpdateSettings { toml });
     rig.at(0);
     rig.play((1..=30).map(|step| step * 100));
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     rig.play((31..=45).map(|step| step * 100));
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     rig.play([4600, 4700, 4800, 4900, 5000, 5100, 5200, 5300]);
     rig.finish();
     let length = duration_of(&rig.saved()[0]);
@@ -525,7 +525,7 @@ fn the_start_of_a_recording_can_reach_back_into_what_is_held() {
 fn a_recording_stops_by_itself_after_sixty_seconds() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     rig.play((1..=625).map(|step| step * 100));
     assert!(rig.seen().overlays.contains(&"録画停止".to_owned()));
     rig.finish();
@@ -537,7 +537,7 @@ fn a_recording_stops_by_itself_after_sixty_seconds() {
 fn closing_the_window_saves_the_running_recording() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     rig.play((1..=20).map(|step| step * 100));
     let sink = rig.fake.world.lock().unwrap().video[0].clone();
     sink.send(CaptureEvent::Closed);
@@ -552,7 +552,7 @@ fn closing_the_window_saves_the_running_recording() {
 fn a_window_that_disappears_between_checks_saves_the_running_recording() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
-    rig.press(Action::ToggleRecording);
+    rig.choose(TrayItem::Record);
     rig.play((1..=20).map(|step| step * 100));
     rig.set_windows(Vec::new());
     rig.at(3100);
@@ -648,55 +648,9 @@ fn a_refused_start_leaves_nothing_running() {
 }
 
 #[test]
-fn a_locked_window_is_announced_and_followed() {
-    let mut rig = Rig::new(vec![
-        window(1, "anime", true, false),
-        window(2, "memo", false, true),
-    ]);
-    rig.at(0);
-    rig.press(Action::LockWindow);
-    assert_eq!(rig.seen().overlays, ["ロック: memo"]);
-    assert_eq!(
-        rig.seen().statuses.last().unwrap(),
-        "リプレイ稼働中 / ロック中: memo"
-    );
-    let state = rig.ask(Message::GetState);
-    let Message::State(state) = state else {
-        panic!("{state:?}");
-    };
-    assert_eq!(state.locked_window.as_deref(), Some("memo"));
-    rig.press(Action::LockWindow);
-    assert_eq!(rig.seen().overlays.last().unwrap(), "ロック解除");
-    rig.resident
-        .dispatch(Event::Input(Input::Tray(TrayItem::Lock)));
-    assert_eq!(rig.seen().overlays.last().unwrap(), "ロック: anime");
-}
-
-#[test]
-fn cycling_the_ratio_is_announced_and_remembered() {
-    let mut rig = Rig::new(Vec::new());
-    for _ in 0..4 {
-        rig.press(Action::CycleAspect);
-    }
-    assert_eq!(
-        rig.seen().overlays,
-        [
-            "比率: 16:9",
-            "比率: 4:3",
-            "比率: 切り出しなし",
-            "比率: 自動"
-        ]
-    );
-    let stored = Settings::load(&rig.layout.settings).unwrap();
-    assert_eq!(stored, Settings::default());
-}
-
-#[test]
-fn registers_only_the_shortcuts_it_can_act_on() {
+fn registers_the_screenshot_and_replay_shortcuts() {
     let rig = Rig::new(Vec::new());
-    let registered = rig.seen().registrations[0].clone();
-    assert!(registered.contains_key(&Action::Screenshot));
-    assert!(registered.contains_key(&Action::OpenEditor));
+    assert_eq!(rig.seen().registrations, [Settings::default().shortcuts]);
 }
 
 #[test]
@@ -862,8 +816,6 @@ fn a_report_from_the_browser_starts_recording_a_silent_window() {
 fn opens_the_screen_on_request_and_releases_everything_on_quit() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
-    rig.press(Action::OpenEditor);
-    assert_eq!(rig.seen().notices, ["撮影がありません"]);
     rig.choose(TrayItem::Settings);
     rig.ask(Message::ShowEditor { capture: None });
     rig.ask(Message::ShowEditor { capture: Some(7) });
@@ -923,19 +875,26 @@ fn screenshots_taken_in_a_burst_get_their_own_files_and_old_candidates_are_remov
 }
 
 #[test]
-fn the_replay_can_be_saved_as_a_gif() {
-    let mut rig = Rig::new(anime(true));
+fn candidates_are_removed_seven_days_after_the_capture() {
+    let mut rig = Rig::new(anime(false));
+    rig.fake.world.lock().unwrap().still = Some(126);
     rig.at(0);
-    rig.play((1..=30).map(|step| step * 100));
-    rig.press(Action::SaveReplayAsGif);
-    rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
+    rig.press(Action::Screenshot);
     rig.finish();
-    assert_eq!(rig.seen().notices, ["GIF を保存しました"]);
-    let saved = rig.saved();
-    assert_eq!(saved.len(), 1);
-    assert_eq!(&std::fs::read(&saved[0]).unwrap()[..3], b"GIF");
-    let folder = saved[0].parent().unwrap();
-    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
+    rig.at(1000);
+    rig.finish();
+    let cached = rig.layout.cache.join("1");
+    let hour = 60 * 60 * 1000;
+    rig.fake.world.lock().unwrap().days = 6;
+    rig.at(hour);
+    assert!(cached.exists());
+    rig.fake.world.lock().unwrap().days = 7;
+    rig.at(hour + 1000);
+    assert!(cached.exists());
+    rig.at(2 * hour);
+    rig.finish();
+    assert!(!cached.exists());
+    assert_eq!(rig.saved().len(), 1);
 }
 
 #[test]
@@ -1074,7 +1033,7 @@ fn the_tray_lists_recent_captures_and_opens_their_editor() {
     let Recent { capture, label } = recent[0].clone();
     assert_eq!(Path::new(&label), Path::new("作品/第10話/a.gif"));
     rig.choose(TrayItem::Recent(capture));
-    rig.press(Action::OpenEditor);
+    rig.resident.dispatch(Event::Input(Input::Open(capture)));
     assert_eq!(
         rig.seen().opened,
         [Screen::Capture(capture), Screen::Capture(capture)]
@@ -1092,15 +1051,8 @@ fn a_capture_outside_the_save_folder_is_listed_by_its_name() {
 }
 
 #[test]
-fn a_chosen_file_opens_in_the_editor_and_the_save_folder_is_revealed() {
+fn the_save_folder_is_revealed_from_the_tray() {
     let mut rig = Rig::new(Vec::new());
-    rig.choose(TrayItem::ChooseFile);
-    assert!(rig.inbox.try_recv().is_err());
-    rig.seen().chosen = Some("clip.mp4".into());
-    rig.choose(TrayItem::ChooseFile);
-    rig.finish();
-    assert_eq!(rig.seen().opened, [Screen::File("clip.mp4".into())]);
-
     rig.choose(TrayItem::OpenFolder);
     let folder = rig.home.path().join("pictures").join("Animemoria");
     assert_eq!(rig.seen().revealed, std::slice::from_ref(&folder));

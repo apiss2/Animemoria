@@ -9,6 +9,7 @@ fn form() -> Form {
 fn an_untouched_form_keeps_the_settings() {
     let settings = Settings {
         delay_seconds: 0.35,
+        record_lead_seconds: 3,
         replay_seconds: 60,
         edit_mode: EditMode::Immediately,
         aspect: AspectSetting::Standard,
@@ -21,14 +22,12 @@ fn an_untouched_form_keeps_the_settings() {
 fn slider_positions_are_rounded_to_stored_values() {
     let edited = Form {
         save_root: "  Captures  ".into(),
-        delay_seconds: 0.123_456,
         replay_seconds: 29.6,
-        bitrate_mbps: 24.4,
+        bitrate_mbps: " 24 ".into(),
         ..form()
     };
     let applied = edited.apply(&Settings::default()).unwrap();
     assert_eq!(applied.save_root.to_str(), Some("Captures"));
-    assert_eq!(applied.delay_seconds, 0.12);
     assert_eq!(applied.replay_seconds, 30);
     assert_eq!(applied.bitrate_mbps, 24);
 }
@@ -60,4 +59,22 @@ fn explains_what_cannot_be_applied() {
         ..form()
     };
     assert_eq!(apply(long), Err(FormError::OutOfRange("replay_seconds")));
+}
+
+#[test]
+fn a_bitrate_outside_the_range_is_refused() {
+    let with = |bitrate: &str| {
+        let form = Form {
+            bitrate_mbps: bitrate.into(),
+            ..form()
+        };
+        form.apply(&Settings::default())
+            .map(|settings| settings.bitrate_mbps)
+    };
+    for preset in Form::BITRATES {
+        assert_eq!(with(&preset.to_string()), Ok(preset));
+    }
+    for refused in ["", "16.5", "-16", "11", "51", "abc"] {
+        assert_eq!(with(refused), Err(FormError::Bitrate), "{refused}");
+    }
 }

@@ -48,7 +48,7 @@ pub enum ResidentError {
 pub enum Input {
     Shortcut(Action, Instant),
     Tray(TrayItem),
-    Edit(PathBuf),
+    Open(i64),
 }
 
 pub enum Event {
@@ -64,7 +64,6 @@ pub enum Outcome {
     },
     Replay(Result<PathBuf, String>),
     Recording(Result<PathBuf, String>),
-    Gif(Result<PathBuf, String>),
     Cached {
         capture: i64,
         directory: PathBuf,
@@ -111,7 +110,6 @@ pub struct Resident {
     raw: RawFrameRing,
     windows: Vec<WindowInfo>,
     heard: HashMap<u64, Heard>,
-    locked: Option<u64>,
     pinned: Option<u64>,
     recording: Option<Recording>,
     polled: Option<Duration>,
@@ -123,6 +121,7 @@ pub struct Resident {
     menu_changed: bool,
     problem: Option<String>,
     reserved: BTreeMap<PathBuf, Viewing>,
+    expired: Option<Duration>,
 }
 
 impl Resident {
@@ -145,7 +144,6 @@ impl Resident {
             raw: RawFrameRing::new(),
             windows: Vec::new(),
             heard: HashMap::new(),
-            locked: None,
             pinned: None,
             recording: None,
             polled: None,
@@ -157,8 +155,13 @@ impl Resident {
             menu_changed: true,
             problem: None,
             reserved: BTreeMap::new(),
+            expired: None,
         };
-        if let Err(error) = resident.shell.shortcuts.register(&resident.supported()) {
+        if let Err(error) = resident
+            .shell
+            .shortcuts
+            .register(&resident.settings.shortcuts)
+        {
             resident.report("ショートカットを登録できません", &error);
         }
         resident.list_recent();
@@ -193,6 +196,7 @@ impl Resident {
         self.tick(now);
         self.limit_recording();
         self.collect_candidates(now);
+        self.expire_candidates(now);
         self.show_status();
     }
 
@@ -200,27 +204,18 @@ impl Resident {
         match input {
             Input::Shortcut(action, pressed) => self.shortcut(action, pressed),
             Input::Tray(item) => self.choose(item),
-            Input::Edit(path) => self.open_ui(&Screen::File(path)),
+            Input::Open(capture) => self.open_ui(&Screen::Capture(capture)),
         }
     }
 
     fn choose(&mut self, item: TrayItem) {
         match item {
             TrayItem::Recent(capture) => self.open_ui(&Screen::Capture(capture)),
-            TrayItem::ChooseFile => self.choose_file(),
-            TrayItem::OpenFolder => self.open_folder(),
             TrayItem::Record => self.toggle_recording(),
-            TrayItem::Lock => self.toggle_lock(self.replay.window()),
+            TrayItem::OpenFolder => self.open_folder(),
             TrayItem::Settings => self.open_ui(&Screen::Settings),
             TrayItem::Quit => {}
         }
-    }
-
-    fn choose_file(&self) {
-        let events = self.events.clone();
-        self.shell.files.choose(Box::new(move |path| {
-            events.send(Event::Input(Input::Edit(path))).ok();
-        }));
     }
 
     fn open_folder(&mut self) {
@@ -232,22 +227,10 @@ impl Resident {
         }
     }
 
-    fn edit_latest(&mut self) {
-        match self.menu.recent.first() {
-            Some(recent) => self.open_ui(&Screen::Capture(recent.capture)),
-            None => self.notify("撮影がありません", ""),
-        }
-    }
-
     fn shortcut(&mut self, action: Action, pressed: Instant) {
         match action {
             Action::Screenshot => self.screenshot(pressed),
             Action::SaveReplay => self.save_replay(),
-            Action::CycleAspect => self.cycle_aspect(),
-            Action::LockWindow => self.toggle_lock(self.focused()),
-            Action::OpenEditor => self.edit_latest(),
-            Action::ToggleRecording => self.toggle_recording(),
-            Action::SaveReplayAsGif => self.save_replay_gif(),
         }
     }
 
@@ -257,8 +240,6 @@ impl Resident {
             Outcome::Replay(Ok(path)) => {
                 self.saved(CaptureKind::Replay, &path, "リプレイを保存しました");
             }
-            Outcome::Gif(Ok(path)) => self.saved(CaptureKind::Gif, &path, "GIF を保存しました"),
-            Outcome::Gif(Err(error)) => self.report("GIF を保存できません", &error),
             Outcome::Replay(Err(error)) => self.report("リプレイを保存できません", &error),
             Outcome::Recording(Ok(path)) => {
                 self.saved(CaptureKind::Recording, &path, "録画を保存しました");
@@ -286,7 +267,7 @@ impl Resident {
 
     fn saved(&mut self, kind: CaptureKind, path: &Path, title: &str) {
         let capture = self.record(kind, path);
-        self.notify(title, &path.display().to_string());
+        self.notify(title, &path.display().to_string(), capture);
         self.edit_now(capture);
     }
 
@@ -313,14 +294,14 @@ impl Resident {
         }
     }
 
-    fn notify(&self, title: &str, body: &str) {
-        self.shell.notifier.notify(title, body);
+    fn notify(&self, title: &str, body: &str, capture: Option<i64>) {
+        self.shell.notifier.notify(title, body, capture);
     }
 
     fn report(&mut self, title: &str, error: &str) {
         tracing::error!(error, "{title}");
         self.problem = Some(format!("{title}: {error}"));
-        self.notify(title, error);
+        self.notify(title, error, None);
     }
 
     fn open_ui(&mut self, screen: &Screen) {
@@ -345,9 +326,6 @@ impl Resident {
         .to_owned();
         if let Some(seconds) = self.recording_seconds() {
             status = format!("録画中 {}:{:02}", seconds / 60, seconds % 60);
-        }
-        if let Some(title) = self.locked.and_then(|id| self.title(id)) {
-            status += &format!(" / ロック中: {title}");
         }
         if self.menu_changed || status != self.menu.status {
             self.menu.status = status;

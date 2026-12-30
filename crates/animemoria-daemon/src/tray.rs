@@ -15,10 +15,8 @@ pub struct TrayMenu {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayItem {
     Recent(i64),
-    ChooseFile,
-    OpenFolder,
     Record,
-    Lock,
+    OpenFolder,
     Settings,
     Quit,
 }
@@ -26,11 +24,9 @@ pub enum TrayItem {
 impl TrayItem {
     pub const RECENT_HEADING: &'static str = "最近の撮影";
 
-    pub const COMMANDS: [(Self, &'static str); 6] = [
-        (Self::ChooseFile, "ファイルを開く…"),
+    pub const COMMANDS: [(Self, &'static str); 4] = [
+        (Self::Record, "録画開始・停止"),
         (Self::OpenFolder, "保存フォルダを開く"),
-        (Self::Record, "録画開始 / 停止"),
-        (Self::Lock, "対象ウィンドウのロック切替"),
         (Self::Settings, "設定…"),
         (Self::Quit, "終了"),
     ];
@@ -38,10 +34,8 @@ impl TrayItem {
     pub fn id(self) -> String {
         match self {
             Self::Recent(capture) => format!("{RECENT}{capture}"),
-            Self::ChooseFile => "choose".to_owned(),
-            Self::OpenFolder => "folder".to_owned(),
             Self::Record => "record".to_owned(),
-            Self::Lock => "lock".to_owned(),
+            Self::OpenFolder => "folder".to_owned(),
             Self::Settings => "settings".to_owned(),
             Self::Quit => "quit".to_owned(),
         }

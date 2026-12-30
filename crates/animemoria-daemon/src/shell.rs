@@ -10,7 +10,7 @@ use animemoria_ipc::Screen;
 use crate::TrayMenu;
 
 pub trait Notifier: Send + Sync {
-    fn notify(&self, title: &str, body: &str);
+    fn notify(&self, title: &str, body: &str, capture: Option<i64>);
 }
 
 pub trait Clipboard: Send + Sync {
@@ -30,7 +30,6 @@ pub trait Tray {
 }
 
 pub trait Files {
-    fn choose(&self, chosen: Box<dyn FnOnce(PathBuf) + Send>);
     fn open_folder(&self, folder: &Path) -> io::Result<()>;
 }
 

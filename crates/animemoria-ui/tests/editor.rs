@@ -7,7 +7,8 @@ use animemoria_gif::Looping;
 use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::{PixelLayout, RawFrame, probe, write_candidates};
 use animemoria_ui::{
-    Crop, Document, EditError, Fit, GifChoice, Grip, Kind, Shape, Still, Video, open, output_path,
+    Crop, CropDrag, Document, EditError, Fit, GifChoice, Grip, Hold, Kind, Shape, Still, Timeline,
+    Video, open, output_path,
 };
 
 const BOUNDS: Size = Size {
@@ -24,11 +25,10 @@ fn rect(x: u32, y: u32, width: u32, height: u32) -> PixelRect {
     }
 }
 
-fn tools(save_root: &Path) -> Tools {
+fn tools() -> Tools {
     Tools {
         ffmpeg: "ffmpeg".into(),
         encoder: "libx264".into(),
-        save_root: save_root.to_owned(),
         bitrate_mbps: 12,
     }
 }
@@ -151,7 +151,7 @@ fn a_screenshot_can_be_swapped_for_a_neighbouring_frame_and_saved_again() {
     let directory = tempfile::tempdir().unwrap();
     let cache = directory.path().join("cache");
     candidates(&cache);
-    let tools = tools(directory.path());
+    let tools = tools();
     let mut still = Still::open(&tools, Path::new("shot.png"), Some(&cache)).unwrap();
     assert_eq!((still.count(), still.index()), (3, 1));
     let selected = still.picture().unwrap();
@@ -168,13 +168,14 @@ fn a_screenshot_can_be_swapped_for_a_neighbouring_frame_and_saved_again() {
         },
         rect(8, 4, 20, 10),
     );
-    let saved = output_path(directory.path(), Path::new("shot.png"), "png");
+    let saved = output_path(&directory.path().join("shot.png"), "png");
+    assert_eq!(saved, directory.path().join("shot-edit.png"));
     let picture = still.save(&saved).unwrap();
     assert_eq!(
         (picture.width, picture.height, picture.rgb.len()),
         (20, 10, 600)
     );
-    let next = output_path(directory.path(), Path::new("shot.png"), "png");
+    let next = output_path(&directory.path().join("shot.png"), "png");
     assert_eq!(next.file_name().unwrap(), "shot-edit-2.png");
 
     let reopened = Still::open(&tools, &saved, Some(&directory.path().join("gone"))).unwrap();
@@ -213,7 +214,7 @@ fn video(directory: &Path) -> PathBuf {
 #[test]
 fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools(directory.path());
+    let tools = tools();
     let mut edit = Video::open(&tools, &video(directory.path())).unwrap();
     assert_eq!(edit.duration(), Duration::from_secs(4));
     edit.end_at(Duration::from_secs(3));
@@ -227,7 +228,8 @@ fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
     let preview = edit.preview(&tools, Duration::from_secs(9)).unwrap();
     assert_eq!((preview.width, preview.height), (640, 360));
 
-    let mp4 = output_path(directory.path(), edit.path(), "mp4");
+    let mp4 = output_path(edit.path(), "mp4");
+    assert_eq!(mp4.parent(), edit.path().parent());
     edit.save_video(&tools, &mp4).unwrap();
     let info = probe(&tools.ffmpeg, &mp4).unwrap();
     assert_eq!((info.width, info.height), (480, 360));
@@ -237,7 +239,7 @@ fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
         info.duration
     );
 
-    let gif = output_path(directory.path(), edit.path(), "gif");
+    let gif = output_path(edit.path(), "gif");
     let choice = GifChoice {
         looping: Looping::Once,
         width: 320,
@@ -246,6 +248,19 @@ fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
     let report = edit.save_gif(&tools, choice, &gif).unwrap();
     assert_eq!((report.width, report.height), (320, 240));
 
+    edit.drag(Hold::Position, Duration::from_secs(9));
+    assert_eq!(edit.position(), Duration::from_secs(4));
+    edit.drag(Hold::Start, Duration::from_secs(2));
+    assert_eq!(
+        (edit.position(), edit.range().0),
+        (Duration::from_secs(2), Duration::from_secs(2))
+    );
+    edit.drag(Hold::End, Duration::from_secs(1));
+    assert_eq!(edit.position(), Duration::from_secs(1));
+    assert_eq!(
+        edit.range(),
+        (Duration::from_millis(900), Duration::from_secs(1))
+    );
     edit.start_at(Duration::from_secs(10));
     assert_eq!(edit.range().1, Duration::from_secs(4));
     edit.end_at(Duration::ZERO);
@@ -255,7 +270,7 @@ fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
 #[test]
 fn a_document_is_chosen_by_the_kind_of_file() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools(directory.path());
+    let tools = tools();
     let cache = directory.path().join("cache");
     candidates(&cache);
     let capture = CaptureSummary {
@@ -274,4 +289,71 @@ fn a_document_is_chosen_by_the_kind_of_file() {
         Err(EditError::Unsupported)
     ));
     assert!(open(&tools, Path::new("missing.mp4"), None).is_err());
+}
+
+#[test]
+fn an_edit_is_named_beside_its_source() {
+    let source = Path::new("work").join("episode").join("120000-000.png");
+    assert_eq!(
+        output_path(&source, "gif"),
+        Path::new("work")
+            .join("episode")
+            .join("120000-000-edit.gif")
+    );
+    assert_eq!(
+        output_path(Path::new("clip.mp4"), "mp4"),
+        Path::new("clip-edit.mp4")
+    );
+}
+
+#[test]
+fn a_crop_is_dragged_in_the_pixels_of_the_shown_area() {
+    let crop = Crop::new(BOUNDS, rect(960, 540, 480, 270));
+    let area = (960.0, 960.0);
+    let moving = CropDrag::begin(crop, area, (600.0, 550.0));
+    assert_eq!(moving.to((600.0, 550.0)).rect(), crop.rect());
+    assert_eq!(moving.to((550.0, 570.0)).rect(), rect(860, 580, 480, 270));
+    let corner = CropDrag::begin(crop, area, (726.0, 622.0));
+    assert_eq!(corner.to((776.0, 647.0)).rect(), rect(960, 540, 580, 320));
+}
+
+fn timeline(start: u64, end: u64) -> Timeline {
+    Timeline {
+        duration: Duration::from_secs(10),
+        range: (Duration::from_secs(start), Duration::from_secs(end)),
+    }
+}
+
+#[test]
+fn a_press_on_the_bar_takes_the_nearest_handle_or_the_position() {
+    let line = timeline(2, 8);
+    for (x, hold) in [
+        (200.0, Hold::Start),
+        (210.0, Hold::Start),
+        (211.0, Hold::Position),
+        (500.0, Hold::Position),
+        (791.0, Hold::End),
+        (800.0, Hold::End),
+    ] {
+        assert_eq!(line.hold(x, 1000.0), hold, "{x}");
+    }
+    let narrow = timeline(5, 5);
+    assert_eq!(narrow.hold(499.0, 1000.0), Hold::Start);
+    assert_eq!(narrow.hold(501.0, 1000.0), Hold::End);
+}
+
+#[test]
+fn places_on_the_bar_stand_for_times_within_the_video() {
+    let line = timeline(0, 10);
+    assert_eq!(line.time(-5.0, 1000.0), Duration::ZERO);
+    assert_eq!(line.time(250.0, 1000.0), Duration::from_millis(2500));
+    assert_eq!(line.time(2000.0, 1000.0), Duration::from_secs(10));
+    assert_eq!(line.time(10.0, 0.0), Duration::ZERO);
+    assert_eq!(line.fraction(Duration::from_secs(5)), 0.5);
+    assert_eq!(line.fraction(Duration::from_secs(20)), 1.0);
+    let empty = Timeline {
+        duration: Duration::ZERO,
+        ..line
+    };
+    assert_eq!(empty.fraction(Duration::from_secs(1)), 0.0);
 }
