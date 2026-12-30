@@ -784,6 +784,21 @@ fn an_unrelated_change_is_accepted_while_a_shortcut_is_taken() {
 }
 
 #[test]
+fn recording_from_the_tray_takes_the_held_window_when_no_window_has_focus() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.play([100, 200]);
+    rig.set_windows(vec![window(1, "anime", false, false)]);
+    rig.at(1300);
+    assert!(matches!(
+        rig.resident.replay_state(),
+        ReplayState::Holding { .. }
+    ));
+    rig.choose(TrayItem::Record);
+    assert_eq!(rig.seen().overlays, ["録画開始"]);
+}
+
+#[test]
 fn a_report_from_the_browser_starts_recording_a_silent_window() {
     let mut rig = Rig::new(anime(false));
     rig.at(0);

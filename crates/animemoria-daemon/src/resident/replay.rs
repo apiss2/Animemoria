@@ -65,7 +65,11 @@ impl Resident {
     pub(super) fn pin_target(&mut self) -> Result<(), CaptureError> {
         let now = self.platform.desktop.now()?;
         self.refresh_windows()?;
-        let window = self.target(now).ok_or(CaptureError::WindowNotFound)?;
+        let held = self.replay.window().filter(|&id| self.title(id).is_some());
+        let window = self
+            .target(now)
+            .or(held)
+            .ok_or(CaptureError::WindowNotFound)?;
         self.pin(window, now);
         Ok(())
     }
