@@ -6,7 +6,7 @@ use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
 use super::editor::{Preview, Workspace, copy, show_picture, video_of};
-use super::{anchored, layer, toggle, toolbar};
+use super::{anchored, layer, toolbar};
 
 const VIEW: (usize, usize) = (960, 600);
 const COPIED_PIXELS_MAX: usize = 40_000_000;
@@ -215,14 +215,17 @@ fn save(workspace: &Workspace) {
 
 fn top_bar(workspace: &Workspace) -> Div {
     let composite = workspace.pan.composite;
-    let choices = [(Mode::Background, "標準"), (Mode::Seam, "キャラ残す")];
-    let row = choices.into_iter().fold(toolbar(), |row, (mode, label)| {
-        let workspace = workspace.clone();
-        let marked = move || composite.get().is_some_and(|c| c.mode() == mode);
-        row.child(toggle(label, marked, move || use_mode(&workspace, mode)))
-    });
-    let saving = workspace.clone();
-    row.child(primary_button("保存").on_click(move |_| save(&saving)))
+    let (switching, saving) = (workspace.clone(), workspace.clone());
+    let steady = Binding::new(
+        move || composite.get().is_some_and(|c| c.mode() == Mode::Seam),
+        move |on| {
+            use_mode(&switching, if on { Mode::Seam } else { Mode::Background });
+        },
+    );
+    toolbar()
+        .child(text("ブレを抑える"))
+        .child(switch(steady))
+        .child(primary_button("保存").on_click(move |_| save(&saving)))
 }
 
 pub(super) fn pan(workspace: Workspace) -> Div {
