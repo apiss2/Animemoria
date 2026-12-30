@@ -4,8 +4,8 @@ use rustfft::num_complex::Complex32;
 use crate::correlate::Transform;
 use crate::features::{self, Consensus, Match, Search};
 use crate::frame::{Gray, same_size};
-use crate::mask::{self, Area};
-use crate::{Frame, StitchError, is_cut};
+use crate::mask;
+use crate::{Frame, StitchError};
 
 const WORKING_WIDTH: usize = 640;
 const SPANS: [usize; 4] = [1, 2, 4, 8];
@@ -14,30 +14,8 @@ const WINDOW: isize = 8;
 const FEATURES_MIN: usize = 8;
 const SHARE_MIN: f64 = 0.4;
 const CORRELATION_MIN: f64 = 0.6;
-const ZOOM_MIN: f64 = 0.004;
-const TURN_MIN: f64 = 0.004;
-const LAYER_SHARE_MIN: f64 = 0.2;
-const LAYER_ERROR_MAX: f32 = 12.0;
-const FADE_MIN: f64 = 6.0;
 const DOUBTFUL_WEIGHT: f64 = 0.01;
 const REFINEMENTS: usize = 3;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reason {
-    Unreliable,
-    Cut,
-    Zoom,
-    Rotation,
-    Layers,
-    Fade,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Issue {
-    pub from: usize,
-    pub to: usize,
-    pub reason: Reason,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placement {
@@ -49,14 +27,7 @@ pub struct Placement {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Alignment {
     pub placements: Vec<Placement>,
-    pub issues: Vec<Issue>,
     pub fixed: Vec<bool>,
-}
-
-impl Alignment {
-    pub fn confident(&self) -> bool {
-        self.issues.is_empty()
-    }
 }
 
 struct Prepared {
@@ -70,13 +41,7 @@ struct Link {
     to: usize,
     offset: (f64, f64),
     weight: f64,
-    reason: Option<Reason>,
-}
-
-#[derive(Clone, Copy)]
-struct Overlap {
-    correlation: f64,
-    brightening: f64,
+    reliable: bool,
 }
 
 struct Aligner<'a> {
@@ -87,29 +52,18 @@ struct Aligner<'a> {
     prepared: Vec<Prepared>,
 }
 
-pub fn align(frames: &[Frame], manual: &[Area]) -> Result<Alignment, StitchError> {
+pub fn align(frames: &[Frame]) -> Result<Alignment, StitchError> {
     same_size(frames)?;
     let distinct = distinct(frames);
     if distinct.len() < 2 {
         return Err(StitchError::NoMotion);
     }
-    let aligner = Aligner::new(frames, &distinct, manual);
+    let aligner = Aligner::new(frames, &distinct);
     let links = aligner.links();
     let xs = solve(distinct.len(), &links, |link| link.offset.0);
     let ys = solve(distinct.len(), &links, |link| link.offset.1);
     let still = |values: &[f64]| values.iter().all(|v| v.abs() < 1.0);
-    let issues: Vec<Issue> = links
-        .iter()
-        .filter(|link| link.to == link.from + 1)
-        .filter_map(|link| {
-            link.reason.map(|reason| Issue {
-                from: distinct[link.from],
-                to: distinct[link.to],
-                reason,
-            })
-        })
-        .collect();
-    if issues.is_empty() && still(&xs) && still(&ys) {
+    if still(&xs) && still(&ys) {
         return Err(StitchError::NoMotion);
     }
     let placements = distinct
@@ -123,7 +77,6 @@ pub fn align(frames: &[Frame], manual: &[Area]) -> Result<Alignment, StitchError
         .collect();
     Ok(Alignment {
         placements,
-        issues,
         fixed: aligner.fixed,
     })
 }
@@ -142,9 +95,9 @@ fn distinct(frames: &[Frame]) -> Vec<usize> {
 }
 
 impl<'a> Aligner<'a> {
-    fn new(frames: &'a [Frame], distinct: &[usize], manual: &[Area]) -> Self {
+    fn new(frames: &'a [Frame], distinct: &[usize]) -> Self {
         let used: Vec<&Frame> = distinct.iter().map(|i| &frames[*i]).collect();
-        let fixed = mask::fixed(&used, manual);
+        let fixed = mask::fixed(&used);
         let width = used[0].width();
         let scale = width.div_ceil(WORKING_WIDTH).max(1);
         let (small_width, small_height) = (width / scale, used[0].height() / scale);
@@ -200,7 +153,7 @@ impl<'a> Aligner<'a> {
                     .fold((0.0, 0.0), |s, o| (s.0 + o.0, s.1 + o.1));
                 self.link(from, to, Some(expected))
             })
-            .filter(|link| link.reason.is_none())
+            .filter(|link| link.reliable)
             .collect();
         links.extend(longer);
         links
@@ -210,8 +163,7 @@ impl<'a> Aligner<'a> {
         let (a, b) = (&self.prepared[from], &self.prepared[to]);
         let peaks = self.transform.peaks(&a.spectrum, &b.spectrum);
         let guess = self.coarse(a, b, &peaks, expected);
-        let overlap = self.overlap(&a.gray, &b.gray, guess);
-        let correlation = overlap.correlation;
+        let correlation = self.overlap(&a.gray, &b.gray, guess);
         let matches = self.matches(&a.gray, &b.gray, guess);
         let agreed = features::consensus(&matches)
             .filter(|c| c.count >= FEATURES_MIN && c.share >= SHARE_MIN);
@@ -223,22 +175,17 @@ impl<'a> Aligner<'a> {
             ),
         };
         let share = agreed.map_or(0.0, |c| c.share);
-        let reason = self.doubt(a, b, &matches, agreed, overlap).or_else(|| {
-            let moving = agreed.filter(|_| expected.is_none())?;
-            self.layered(a, b, &matches, moving, &peaks)
-                .then_some(Reason::Layers)
-        });
-        let weight = share.max(correlation).max(DOUBTFUL_WEIGHT);
+        let reliable = agreed.is_some() || correlation >= CORRELATION_MIN;
         Link {
             from,
             to,
             offset,
-            weight: if reason.is_some() {
-                DOUBTFUL_WEIGHT
+            weight: if reliable {
+                share.max(correlation).max(DOUBTFUL_WEIGHT)
             } else {
-                weight
+                DOUBTFUL_WEIGHT
             },
-            reason,
+            reliable,
         }
     }
 
@@ -271,7 +218,7 @@ impl<'a> Aligner<'a> {
                 wrapped
                     .chain([(0, 0)])
                     .filter(possible)
-                    .map(|offset| (offset, self.overlap(&a.gray, &b.gray, offset).correlation))
+                    .map(|offset| (offset, self.overlap(&a.gray, &b.gray, offset)))
                     .fold(((0, 0), f64::MIN), |best, next| {
                         if next.1 > best.1 { next } else { best }
                     })
@@ -280,7 +227,7 @@ impl<'a> Aligner<'a> {
         }
     }
 
-    fn overlap(&self, from: &Gray, to: &Gray, offset: (isize, isize)) -> Overlap {
+    fn overlap(&self, from: &Gray, to: &Gray, offset: (isize, isize)) -> f64 {
         let (width, height) = (from.width as isize, from.height as isize);
         let (mut n, mut sa, mut sb, mut saa, mut sbb, mut sab) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         for y in (0.max(-offset.1)..height.min(height - offset.1)).step_by(2) {
@@ -303,15 +250,9 @@ impl<'a> Aligner<'a> {
         let enough = n >= f64::from((width * height) as u32) / 32.0;
         let scale = ((saa - sa * sa / n) * (sbb - sb * sb / n)).sqrt();
         if enough && scale > 0.0 {
-            Overlap {
-                correlation: (sab - sa * sb / n) / scale,
-                brightening: (sb - sa) / n,
-            }
+            (sab - sa * sb / n) / scale
         } else {
-            Overlap {
-                correlation: -1.0,
-                brightening: 0.0,
-            }
+            -1.0
         }
     }
 
@@ -364,69 +305,6 @@ impl<'a> Aligner<'a> {
             })
             .collect();
         features::consensus(&fine).map_or(coarse, |c| c.offset)
-    }
-
-    fn layered(
-        &self,
-        a: &Prepared,
-        b: &Prepared,
-        matches: &[Match],
-        moving: Consensus,
-        peaks: &[(isize, isize)],
-    ) -> bool {
-        let near = |offset: (f64, f64)| {
-            (offset.0 - moving.offset.0).abs() <= 2.0 && (offset.1 - moving.offset.1).abs() <= 2.0
-        };
-        let enough = |found: &[Match]| {
-            let exact: Vec<Match> = found
-                .iter()
-                .filter(|m| m.error <= LAYER_ERROR_MAX)
-                .copied()
-                .collect();
-            features::consensus(&exact).is_some_and(|second| {
-                !near(second.offset)
-                    && second.count >= FEATURES_MIN
-                    && second.count as f64 / matches.len() as f64 >= LAYER_SHARE_MIN
-            })
-        };
-        enough(&features::outliers(matches, moving.offset))
-            || peaks
-                .iter()
-                .filter(|peak| !near((peak.0 as f64, peak.1 as f64)))
-                .any(|peak| enough(&self.matches(&a.gray, &b.gray, *peak)))
-    }
-
-    fn doubt(
-        &self,
-        a: &Prepared,
-        b: &Prepared,
-        matches: &[Match],
-        agreed: Option<Consensus>,
-        overlap: Overlap,
-    ) -> Option<Reason> {
-        let correlation = overlap.correlation;
-        let enough = matches.len() >= FEATURES_MIN * 2;
-        if let Some(found) = enough.then(|| features::similarity(matches)).flatten() {
-            let explains =
-                found.share >= SHARE_MIN && found.share > agreed.map_or(0.0, |c| c.share) + 0.15;
-            if explains && (found.scale - 1.0).abs() > ZOOM_MIN {
-                return Some(Reason::Zoom);
-            }
-            if explains && found.angle.abs() > TURN_MIN {
-                return Some(Reason::Rotation);
-            }
-        }
-        if overlap.brightening.abs() > FADE_MIN && correlation >= CORRELATION_MIN {
-            return Some(Reason::Fade);
-        }
-        if agreed.is_some() || correlation >= CORRELATION_MIN {
-            return None;
-        }
-        if is_cut(&self.frames[a.index], &self.frames[b.index]) {
-            Some(Reason::Cut)
-        } else {
-            Some(Reason::Unreliable)
-        }
     }
 }
 

@@ -262,8 +262,5 @@ pub(super) fn overlays(workspace: Workspace, preview: Preview, video: &Video) ->
         .child(crop_bar(&workspace))
         .child(gif_popover(&workspace, gif))
         .child(seek_bar(workspace, preview))
-        .child(show(
-            move || active.get(),
-            move || pan::pan(shown.clone(), preview),
-        ))
+        .child(show(move || active.get(), move || pan::pan(shown.clone())))
 }

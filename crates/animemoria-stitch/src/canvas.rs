@@ -3,16 +3,12 @@ use rayon::prelude::*;
 use crate::frame::same_size;
 use crate::{Frame, Placement, StitchError};
 
-const FOREGROUND_DIFFERENCE: u8 = 30;
-const FOREGROUND_GROWTH: usize = 2;
 const LARGEST_SIDE: usize = 60_000;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    #[default]
     Background,
     Seam,
-    Keep(Vec<usize>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -29,12 +25,6 @@ struct Cut {
     at: Vec<i64>,
 }
 
-#[derive(Debug)]
-struct Kept {
-    layer: usize,
-    foreground: Vec<bool>,
-}
-
 pub struct Canvas {
     frames: Vec<Frame>,
     fixed: Vec<bool>,
@@ -43,7 +33,6 @@ pub struct Canvas {
     height: usize,
     sideways: bool,
     cuts: Vec<Cut>,
-    kept: Vec<Kept>,
     seam: bool,
 }
 
@@ -98,13 +87,11 @@ impl Canvas {
             height,
             sideways: right - left >= bottom - top,
             cuts: Vec::new(),
-            kept: Vec::new(),
             seam: false,
         };
         match mode {
             Mode::Background => {}
             Mode::Seam => canvas.cut_seams(),
-            Mode::Keep(references) => canvas.keep(references),
         }
         Ok(canvas)
     }
@@ -140,47 +127,6 @@ impl Canvas {
                 *values.select_nth_unstable(middle).1
             })
         })
-    }
-
-    fn keep(&mut self, references: &[usize]) {
-        let kept = self
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, layer)| references.contains(&layer.frame))
-            .map(|(index, layer)| Kept {
-                layer: index,
-                foreground: self.foreground(layer),
-            })
-            .collect();
-        self.kept = kept;
-    }
-
-    fn foreground(&self, layer: &Layer) -> Vec<bool> {
-        let frame = &self.frames[layer.frame];
-        let (width, height) = (frame.width(), frame.height());
-        let changed: Vec<bool> = (0..width * height)
-            .into_par_iter()
-            .map_init(Vec::new, |scratch, at| {
-                let (u, v) = (at % width, at / width);
-                let background = self.median(layer.left + u as i64, layer.top + v as i64, scratch);
-                background.is_some_and(|b| {
-                    let own = frame.pixel(u, v);
-                    (0..3).any(|c| own[c].abs_diff(b[c]) > FOREGROUND_DIFFERENCE)
-                })
-            })
-            .collect();
-        let reach = FOREGROUND_GROWTH;
-        (0..width * height)
-            .into_par_iter()
-            .map(|at| {
-                let (u, v) = (at % width, at / width);
-                (v.saturating_sub(reach)..=(v + reach).min(height - 1)).any(|y| {
-                    (u.saturating_sub(reach)..=(u + reach).min(width - 1))
-                        .any(|x| changed[y * width + x])
-                })
-            })
-            .collect()
     }
 
     fn axis(&self, x: i64, y: i64) -> (i64, i64) {
@@ -275,16 +221,9 @@ impl Canvas {
     }
 
     fn pixel(&self, x: i64, y: i64, scratch: &mut Vec<Sample>) -> [u8; 4] {
-        let kept = self.kept.iter().find_map(|kept| {
-            let layer = &self.layers[kept.layer];
-            let sample = self.sample(layer, x, y)?;
-            let width = self.frames[layer.frame].width();
-            let at = (y - layer.top) as usize * width + (x - layer.left) as usize;
-            kept.foreground[at].then_some(sample.color)
-        });
         let owned = self.seam.then(|| self.owner(x, y)).flatten();
-        let color = kept
-            .or(owned.map(|s| s.color))
+        let color = owned
+            .map(|s| s.color)
             .or_else(|| self.median(x, y, scratch));
         color.map_or([0; 4], |[r, g, b]| [r, g, b, 255])
     }

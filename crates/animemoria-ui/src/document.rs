@@ -24,8 +24,8 @@ pub enum EditError {
     Stitch(#[from] animemoria_stitch::StitchError),
     #[error("区間が長すぎます")]
     TooLong,
-    #[error("ずれの確定が必要です")]
-    Unconfirmed,
+    #[error("動きがありません")]
+    Motionless,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

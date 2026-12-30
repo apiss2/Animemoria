@@ -4,21 +4,7 @@ const FIXED_RANGE_MAX: u8 = 10;
 const BORDER_LEVEL_MAX: u8 = 24;
 const FRINGE: usize = 3;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Area {
-    pub x: usize,
-    pub y: usize,
-    pub width: usize,
-    pub height: usize,
-}
-
-impl Area {
-    fn holds(self, x: usize, y: usize) -> bool {
-        x >= self.x && x - self.x < self.width && y >= self.y && y - self.y < self.height
-    }
-}
-
-pub(crate) fn fixed(frames: &[&Frame], manual: &[Area]) -> Vec<bool> {
+pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
     let (width, height) = (frames[0].width(), frames[0].height());
     let mut low = frames[0].rgb().to_vec();
     let mut high = low.clone();
@@ -52,7 +38,7 @@ pub(crate) fn fixed(frames: &[&Frame], manual: &[Area]) -> Vec<bool> {
         .map(|at| {
             let (x, y) = (at % width, at / width);
             let bordered = y < top || y >= bottom || x < left || x >= right;
-            still[at] || bordered || manual.iter().any(|area| area.holds(x, y))
+            still[at] || bordered
         })
         .collect()
 }

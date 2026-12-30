@@ -22,7 +22,6 @@ pub(super) struct Workspace {
     pub message: Signal<String>,
     pub cropping: Signal<bool>,
     pub pan: PanState,
-    pub keyboard: NodeRef,
 }
 
 impl Workspace {
@@ -36,7 +35,6 @@ impl Workspace {
             message: signal(String::new()),
             cropping: signal(false),
             pan: PanState::new(),
-            keyboard: node_ref(),
         }
     }
 
@@ -174,12 +172,7 @@ pub(super) fn in_background(
     thread::spawn(move || done.send(job()));
 }
 
-pub(super) fn drag(
-    crop: Crop,
-    held: Signal<Option<CropDrag>>,
-    event: &GrabEvent,
-    change: impl FnOnce(Crop),
-) {
+fn drag(crop: Crop, held: Signal<Option<CropDrag>>, event: &GrabEvent, change: impl FnOnce(Crop)) {
     let area = (f64::from(event.rect.width), f64::from(event.rect.height));
     let at = (f64::from(event.local.x), f64::from(event.local.y));
     if event.phase == GrabPhase::Start {
@@ -428,10 +421,6 @@ fn status(workspace: &Workspace) -> Div {
 }
 
 fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {
-    if workspace.pan.active.get_untracked() {
-        super::pan::arrow(workspace, event);
-        return;
-    }
     let by = match event.key {
         Key::Named(NamedKey::ArrowLeft) => -1,
         Key::Named(NamedKey::ArrowRight) => 1,
@@ -446,7 +435,7 @@ fn editor(workspace: Workspace) -> Div {
     let opened = workspace.opened;
     let (dropped, typed) = (workspace.clone(), workspace.clone());
     let preview = Preview::new();
-    let keyboard = workspace.keyboard;
+    let keyboard = node_ref();
     effect(move || {
         if keyboard.get().is_some() {
             keyboard.focus();

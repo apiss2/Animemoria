@@ -10,7 +10,6 @@ const MATCH_ERROR_MAX: f32 = 40.0;
 pub(crate) struct Match {
     pub at: (f64, f64),
     pub offset: (f64, f64),
-    pub error: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -125,7 +124,6 @@ impl Search {
         let near = |x, y| score(x, y).unwrap_or(error);
         Some(Match {
             at: (at.0 as f64, at.1 as f64),
-            error,
             offset: (
                 dx as f64 + vertex(near(dx - 1, dy), error, near(dx + 1, dy)),
                 dy as f64 + vertex(near(dx, dy - 1), error, near(dx, dy + 1)),
@@ -150,73 +148,5 @@ pub(crate) fn consensus(matches: &[Match]) -> Option<Consensus> {
         offset: (sum.0 / count as f64, sum.1 / count as f64),
         share: count as f64 / matches.len() as f64,
         count,
-    })
-}
-
-pub(crate) fn outliers(matches: &[Match], offset: (f64, f64)) -> Vec<Match> {
-    matches
-        .iter()
-        .filter(|m| !close(m.offset, offset))
-        .copied()
-        .collect()
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Similarity {
-    pub scale: f64,
-    pub angle: f64,
-    pub share: f64,
-}
-
-struct Model {
-    scale: (f64, f64),
-    shift: (f64, f64),
-}
-
-impl Model {
-    fn through(a: Match, b: Match) -> Option<Self> {
-        let target = |m: Match| (m.at.0 + m.offset.0, m.at.1 + m.offset.1);
-        let source = (b.at.0 - a.at.0, b.at.1 - a.at.1);
-        let image = (target(b).0 - target(a).0, target(b).1 - target(a).1);
-        let length = source.0 * source.0 + source.1 * source.1;
-        if length < 400.0 {
-            return None;
-        }
-        let scale = (
-            (image.0 * source.0 + image.1 * source.1) / length,
-            (image.1 * source.0 - image.0 * source.1) / length,
-        );
-        let turned = (
-            scale.0 * a.at.0 - scale.1 * a.at.1,
-            scale.1 * a.at.0 + scale.0 * a.at.1,
-        );
-        Some(Self {
-            scale,
-            shift: (target(a).0 - turned.0, target(a).1 - turned.1),
-        })
-    }
-
-    fn explains(&self, m: &Match) -> bool {
-        let predicted = (
-            self.scale.0 * m.at.0 - self.scale.1 * m.at.1 + self.shift.0,
-            self.scale.1 * m.at.0 + self.scale.0 * m.at.1 + self.shift.1,
-        );
-        close(predicted, (m.at.0 + m.offset.0, m.at.1 + m.offset.1))
-    }
-}
-
-pub(crate) fn similarity(matches: &[Match]) -> Option<Similarity> {
-    let half = matches.len() / 2;
-    let (model, count) = (0..half)
-        .filter_map(|i| Model::through(matches[i], matches[i + half]))
-        .map(|model| {
-            let count = matches.iter().filter(|m| model.explains(m)).count();
-            (model, count)
-        })
-        .max_by_key(|(_, count)| *count)?;
-    Some(Similarity {
-        scale: model.scale.0.hypot(model.scale.1),
-        angle: model.scale.1.atan2(model.scale.0),
-        share: count as f64 / matches.len() as f64,
     })
 }

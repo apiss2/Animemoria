@@ -1,6 +1,4 @@
-use animemoria_stitch::{
-    Alignment, Area, Canvas, Frame, Mode, Placement, Reason, StitchError, align, is_cut, segments,
-};
+use animemoria_stitch::{Alignment, Canvas, Frame, Mode, Placement, StitchError, align};
 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 200;
@@ -88,16 +86,15 @@ fn frames(scene: Scene, seed: u64) -> Vec<Frame> {
         .collect()
 }
 
-fn compose(frames: &[Frame], alignment: &Alignment, mode: &Mode) -> (usize, usize, Vec<u8>) {
-    let canvas = Canvas::new(frames, &alignment.fixed, &alignment.placements, mode).unwrap();
+fn compose(frames: &[Frame], alignment: &Alignment, mode: Mode) -> (usize, usize, Vec<u8>) {
+    let canvas = Canvas::new(frames, &alignment.fixed, &alignment.placements, &mode).unwrap();
     let (width, height) = canvas.size();
     (width, height, canvas.render((0, 0), (width, height), 1))
 }
 
-fn error_against_background(scene: Scene, seed: u64, mode: &Mode) -> f64 {
+fn error_against_background(scene: Scene, seed: u64, mode: Mode) -> f64 {
     let input = frames(scene, seed);
-    let alignment = align(&input, &[]).unwrap();
-    assert!(alignment.confident(), "{:?}", alignment.issues);
+    let alignment = align(&input).unwrap();
     let offsets: Vec<_> = (0..COUNT).map(scene.path).collect();
     let left = offsets.iter().map(|o| o.0).min().unwrap();
     let top = offsets.iter().map(|o| o.1).min().unwrap();
@@ -140,7 +137,7 @@ fn pans_in_every_direction_and_speed_are_rebuilt_in_color() {
     ];
     for (index, path) in paths.into_iter().enumerate() {
         let scene = Scene { path, ..PLAIN };
-        let error = error_against_background(scene, index as u64 * 1000 + 5, &Mode::Background);
+        let error = error_against_background(scene, index as u64 * 1000 + 5, Mode::Background);
         assert!(error < 1.0, "path {index}: {error}");
     }
 }
@@ -153,10 +150,10 @@ fn logos_subtitles_bars_noise_and_held_drawings_do_not_disturb_the_pan() {
         holds: 3,
         ..PLAIN
     };
-    let error = error_against_background(overlaid, 41, &Mode::Background);
+    let error = error_against_background(overlaid, 41, Mode::Background);
     assert!(error < 4.0, "{error}");
     let input = frames(overlaid, 41);
-    let fixed = align(&input, &[]).unwrap().fixed;
+    let fixed = align(&input).unwrap().fixed;
     let still = |x: usize, y: usize| fixed[y * overlaid.size.0 + x];
     assert!(still(237, 20) && still(302, 20) && still(260, 11) && still(260, 40));
     let large = Scene {
@@ -165,7 +162,7 @@ fn logos_subtitles_bars_noise_and_held_drawings_do_not_disturb_the_pan() {
         noise: 3,
         ..PLAIN
     };
-    let error = error_against_background(large, 8, &Mode::Background);
+    let error = error_against_background(large, 8, Mode::Background);
     assert!(error < 3.0, "{error}");
 }
 
@@ -178,32 +175,26 @@ fn magenta(rgba: &[u8]) -> usize {
 }
 
 #[test]
-fn a_moving_figure_is_removed_kept_whole_or_taken_from_the_chosen_frame() {
+fn a_moving_figure_is_removed_by_the_background_and_never_halved_by_seams() {
     let scene = Scene {
         over: walker,
         ..PLAIN
     };
     let input = frames(scene, 12);
-    let alignment = align(&input, &[]).unwrap();
+    let alignment = align(&input).unwrap();
     let area = 36 * 80;
-    let (_, _, cleaned) = compose(&input, &alignment, &Mode::Background);
+    let (_, _, cleaned) = compose(&input, &alignment, Mode::Background);
     assert!(magenta(&cleaned) < area / 4, "{}", magenta(&cleaned));
-    let (width, _, kept) = compose(&input, &alignment, &Mode::Keep(vec![4]));
-    assert!(magenta(&kept) >= area, "{}", magenta(&kept));
-    let at = (100 * width + 4 * 17 + 60 + 4 * 9 + 18) * 4;
-    assert_eq!(&kept[at..at + 3], [255, 0, 255]);
-    let (_, _, seamed) = compose(&input, &alignment, &Mode::Seam);
+    let (_, _, seamed) = compose(&input, &alignment, Mode::Seam);
     assert!(magenta(&seamed) == 0 || magenta(&seamed) >= area * 3 / 4);
-    let (_, _, plain) = compose(&input, &alignment, &Mode::Keep(vec![99]));
-    assert_eq!(plain, cleaned);
 }
 
 #[test]
 fn seams_take_every_pixel_from_a_single_frame() {
     let scene = Scene { noise: 6, ..PLAIN };
     let input = frames(scene, 3);
-    let alignment = align(&input, &[]).unwrap();
-    let (width, height, rgba) = compose(&input, &alignment, &Mode::Seam);
+    let alignment = align(&input).unwrap();
+    let (width, height, rgba) = compose(&input, &alignment, Mode::Seam);
     for y in (0..height).step_by(7) {
         for x in (0..width).step_by(7) {
             let pixel = &rgba[(y * width + x) * 4..][..3];
@@ -219,108 +210,47 @@ fn seams_take_every_pixel_from_a_single_frame() {
         path: |i| (0, i * 21),
         ..PLAIN
     };
-    assert!(error_against_background(downward, 6, &Mode::Seam) < 1.0);
+    assert!(error_against_background(downward, 6, Mode::Seam) < 1.0);
 }
 
 #[test]
-fn a_cut_inside_the_range_is_reported_and_offered_as_two_segments() {
+fn unrelated_frames_after_a_pan_do_not_move_the_frames_before_them() {
     let warm = |_: i64, x: i64, y: i64| {
         let [r, g, _] = background(x, y, 900);
         Some([200 + r / 8, g / 3, 20])
     };
-    let mut input = frames(PLAIN, 1);
     let other = Scene {
         over: warm,
         ..PLAIN
     };
-    input.extend((0..3).map(|i| {
-        frame(
-            Scene {
-                over: warm,
-                noise: 0,
-                ..other
-            },
-            900,
-            i,
-        )
-    }));
+    let mut input = frames(PLAIN, 1);
     let still = frame(other, 900, 0);
     let mut moving = still.rgb().to_vec();
     moving.rotate_left(300);
+    input.push(still);
     input.push(Frame::new(WIDTH, HEIGHT, moving).unwrap());
-    let alignment = align(&input, &[]).unwrap();
-    assert!(!alignment.confident());
-    assert!(
-        alignment
-            .issues
-            .iter()
-            .any(|i| i.reason == Reason::Cut && i.from == 9 && i.to == 10),
-        "{:?}",
-        alignment.issues
-    );
-    assert!(is_cut(&input[9], &input[10]) && !is_cut(&input[0], &input[1]));
-    assert_eq!(segments(input.clone()), [0..10, 10..14]);
-    assert!(segments(vec![input[0].clone(); 4]).is_empty());
-}
-
-fn resampled(index: i64, scale: f64, angle: f64, seed: u64) -> Frame {
-    let (sin, cos) = (angle * index as f64).sin_cos();
-    let zoom = 1.0 + scale * index as f64;
-    let rgb = (0..HEIGHT)
-        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
-        .flat_map(|(x, y)| {
-            let (u, v) = (x as f64 - 160.0, y as f64 - 100.0);
-            let source_x = (cos * u - sin * v) / zoom + 160.0 + index as f64 * 6.0;
-            let source_y = (sin * u + cos * v) / zoom + 100.0;
-            background(source_x.round() as i64, source_y.round() as i64, seed)
-        })
-        .collect();
-    Frame::new(WIDTH, HEIGHT, rgb).unwrap()
-}
-
-fn reasons(frames: &[Frame]) -> Vec<Reason> {
-    let alignment = align(frames, &[]).unwrap();
-    alignment.issues.iter().map(|i| i.reason).collect()
+    let placements = align(&input).unwrap().placements;
+    for (index, placement) in placements.iter().take(COUNT as usize).enumerate() {
+        let expected = (index * 17) as f64;
+        assert!((placement.x - expected).abs() < 1.0, "{placement:?}");
+        assert!(placement.y.abs() < 1.0, "{placement:?}");
+    }
 }
 
 #[test]
-fn zoom_rotation_fade_and_layered_scrolling_ask_for_a_manual_check() {
-    let zoomed: Vec<Frame> = (0..6).map(|i| resampled(i, 0.03, 0.0, 2)).collect();
-    let found = reasons(&zoomed);
-    assert!(found.contains(&Reason::Zoom), "{found:?}");
-    let turned: Vec<Frame> = (0..6).map(|i| resampled(i, 0.0, 0.025, 2)).collect();
-    let found = reasons(&turned);
-    assert!(found.contains(&Reason::Rotation), "{found:?}");
+fn a_still_picture_that_only_fades_has_no_motion() {
     let faded: Vec<Frame> = (0..6)
         .map(|i| {
-            let clear = frame(PLAIN, 2, i);
+            let clear = frame(PLAIN, 2, 0);
             let rgb = clear
                 .rgb()
                 .iter()
-                .map(|v| (u32::from(*v) * (10 - i as u32) / 10) as u8)
+                .map(|v| (u32::from(*v) * (10 - i) / 10) as u8)
                 .collect();
             Frame::new(WIDTH, HEIGHT, rgb).unwrap()
         })
         .collect();
-    let found = reasons(&faded);
-    assert!(found.contains(&Reason::Fade), "{found:?}");
-    let layered: Vec<Frame> = (0..6)
-        .map(|i| {
-            let rgb = (0..HEIGHT as i64)
-                .flat_map(|y| (0..WIDTH as i64).map(move |x| (x, y)))
-                .flat_map(|(x, y)| {
-                    if y < 110 {
-                        background(x + i * 5, y, 2)
-                    } else {
-                        background(x + i * 19, y, 3)
-                    }
-                })
-                .collect();
-            Frame::new(WIDTH, HEIGHT, rgb).unwrap()
-        })
-        .collect();
-    let found = reasons(&layered);
-    assert!(found.contains(&Reason::Layers), "{found:?}");
+    assert_eq!(align(&faded), Err(StitchError::NoMotion));
 }
 
 #[test]
@@ -331,8 +261,7 @@ fn a_pan_taller_than_a_texture_is_written_without_loss() {
         ..PLAIN
     };
     let input: Vec<Frame> = (0..45).map(|i| frame(scene, 4, i)).collect();
-    let alignment = align(&input, &[]).unwrap();
-    assert!(alignment.confident(), "{:?}", alignment.issues);
+    let alignment = align(&input).unwrap();
     let canvas = Canvas::new(
         &input,
         &alignment.fixed,
@@ -369,27 +298,17 @@ fn repeated_runs_give_the_same_picture() {
         ..PLAIN
     };
     let input = frames(scene, 9);
-    let first = align(&input, &[]).unwrap();
-    assert_eq!(first, align(&input, &[]).unwrap());
-    for mode in [Mode::Background, Mode::Seam, Mode::Keep(vec![0])] {
-        assert_eq!(
-            compose(&input, &first, &mode),
-            compose(&input, &first, &mode)
-        );
+    let first = align(&input).unwrap();
+    assert_eq!(first, align(&input).unwrap());
+    for mode in [Mode::Background, Mode::Seam] {
+        assert_eq!(compose(&input, &first, mode), compose(&input, &first, mode));
     }
 }
 
 #[test]
-fn marked_areas_are_ignored_and_placements_can_be_corrected_by_hand() {
+fn the_canvas_covers_the_given_placements_and_renders_at_any_step() {
     let input = frames(PLAIN, 15);
-    let mark = Area {
-        x: 100,
-        y: 50,
-        width: 40,
-        height: 30,
-    };
-    let alignment = align(&input, &[mark]).unwrap();
-    assert!(alignment.fixed[60 * WIDTH + 120] && !alignment.fixed[60 * WIDTH + 20]);
+    let alignment = align(&input).unwrap();
     let mut placements = alignment.placements.clone();
     placements.retain(|p| p.frame != 9);
     placements[8].x += 40.0;
@@ -411,8 +330,8 @@ fn input_that_cannot_be_stitched_is_refused() {
         path: |_| (0, 0),
         ..PLAIN
     };
-    assert_eq!(align(&frames(still, 1), &[]), Err(StitchError::NoMotion));
-    assert_eq!(align(&[], &[]), Err(StitchError::NoMotion));
+    assert_eq!(align(&frames(still, 1)), Err(StitchError::NoMotion));
+    assert_eq!(align(&[]), Err(StitchError::NoMotion));
     for (width, height, length) in [(31, 32, 2976), (32, 31, 2976), (32, 32, 3071)] {
         assert_eq!(
             Frame::new(width, height, vec![0; length]),
@@ -422,7 +341,7 @@ fn input_that_cannot_be_stitched_is_refused() {
     let small = Frame::new(32, 32, vec![0; 3072]).unwrap();
     let wide = Frame::new(33, 32, vec![0; 3168]).unwrap();
     assert_eq!(
-        align(&[small.clone(), wide], &[]),
+        align(&[small.clone(), wide]),
         Err(StitchError::SizeMismatch)
     );
     let frames = [small];

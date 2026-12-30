@@ -3,8 +3,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use animemoria_ipc::Tools;
-use animemoria_stitch::{Area, Mode};
-use animemoria_ui::{EditError, PanSource, PanView, Video, candidates, compose_pan, extract};
+use animemoria_stitch::Mode;
+use animemoria_ui::{EditError, PanSource, PanView, Video, compose_pan, extract};
 
 fn tools() -> Tools {
     Tools {
@@ -36,23 +36,20 @@ fn video(directory: &Path, extension: &str, codec: &[&str]) -> PathBuf {
     path
 }
 
-#[test]
-fn a_pan_is_found_extracted_composed_and_saved_from_a_local_video() {
-    let directory = tempfile::tempdir().unwrap();
-    let tools = tools();
+fn open(directory: &Path, extension: &str) -> Video {
     let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
+    Video::open(&tools(), &video(directory, extension, &codec)).unwrap()
+}
+
+#[test]
+fn a_pan_is_extracted_and_composed_from_a_local_video() {
+    let directory = tempfile::tempdir().unwrap();
     for extension in ["mkv", "mov"] {
-        let mut edit = Video::open(&tools, &video(directory.path(), extension, &codec)).unwrap();
-        let found = candidates(&tools, &edit).unwrap();
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].start < Duration::from_millis(200));
-        assert!(found[0].end.abs_diff(Duration::from_secs(2)) < Duration::from_millis(300));
-        edit.start_at(found[0].start);
+        let mut edit = open(directory.path(), extension);
         edit.end_at(Duration::from_secs(2));
-        let frames = extract(&tools, &PanSource::new(&edit)).unwrap();
+        let frames = extract(&tools(), &PanSource::new(&edit)).unwrap();
         assert!(frames.len() >= 40, "{}", frames.len());
-        let composite = compose_pan(frames, &[]).unwrap();
-        assert!(composite.confident(), "{:?}", composite.doubts());
+        let composite = compose_pan(frames).unwrap();
         let (width, height) = composite.size();
         assert!(width.abs_diff(480 + 47 * 12) <= 2, "{width}");
         assert_eq!(height, 360);
@@ -60,25 +57,12 @@ fn a_pan_is_found_extracted_composed_and_saved_from_a_local_video() {
 }
 
 #[test]
-fn a_composite_is_adjusted_by_hand_before_it_is_saved() {
+fn a_composite_is_viewed_switched_between_two_modes_and_saved() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools();
-    let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
-    let mut edit = Video::open(&tools, &video(directory.path(), "mp4", &codec)).unwrap();
+    let mut edit = open(directory.path(), "mp4");
     edit.end_at(Duration::from_secs(1));
-    let frames = extract(&tools, &PanSource::new(&edit)).unwrap();
-    let mask = Area {
-        x: 0,
-        y: 0,
-        width: 40,
-        height: 40,
-    };
-    let mut composite = compose_pan(frames, &[mask]).unwrap();
-    let count = composite.count();
+    let mut composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let (width, height) = composite.size();
-    assert!(composite.doubts().is_empty());
-    assert_eq!(composite.outline(0).x, 0);
-    assert_eq!(composite.frame(0).width, composite.source_size().width);
 
     let view = composite.whole((300, 200));
     let preview = composite.shown(view, (300, 200));
@@ -93,52 +77,39 @@ fn a_composite_is_adjusted_by_hand_before_it_is_saved() {
     );
     assert_eq!((close.width, close.height), (100, 200));
 
-    composite.nudge(count - 1, 0.0, 25.0).unwrap();
-    assert_eq!(composite.size(), (width, height + 25));
-    composite.toggle_excluded(count - 1).unwrap();
-    assert!(composite.excluded(count - 1));
-    assert!(composite.size().0 < width && composite.size().1 == height);
-    composite.toggle_excluded(count - 1).unwrap();
-    composite.nudge(count - 1, 0.0, -25.0).unwrap();
-
-    composite.use_mode(Mode::Keep(Vec::new())).unwrap();
-    composite.toggle_reference(2).unwrap();
-    assert!(composite.reference(2));
-    assert!(matches!(composite.mode(), Mode::Keep(chosen) if chosen.len() == 1));
+    assert_eq!(composite.mode(), Mode::Background);
+    let background = composite.pixels();
     composite.use_mode(Mode::Seam).unwrap();
-    assert!(composite.approved());
+    assert_eq!(composite.mode(), Mode::Seam);
+    assert_eq!(composite.size(), (width, height));
+    composite.use_mode(Mode::Background).unwrap();
+    assert_eq!(composite.pixels(), background);
+
     let path = directory.path().join("edited").join("pan.png");
     let mut last = 0.0;
     composite.save(&path, |done| last = done).unwrap();
     assert_eq!(last, 1.0);
     assert!(path.exists());
-    assert_eq!(composite.pixels().rgb.len(), width * height * 3);
-    for index in 1..count {
-        composite.toggle_excluded(index).unwrap();
-    }
-    assert!(matches!(
-        composite.toggle_excluded(0),
-        Err(EditError::Stitch(_))
-    ));
-    assert!(!composite.excluded(0));
+    assert_eq!(background.rgb.len(), width * height * 3);
 }
 
 #[test]
-fn a_doubtful_result_is_saved_only_after_confirmation() {
+fn a_range_with_a_cut_is_saved_without_confirmation() {
     let directory = tempfile::tempdir().unwrap();
-    let tools = tools();
-    let codec = ["-c:v", "libx264", "-preset", "ultrafast"];
-    let edit = Video::open(&tools, &video(directory.path(), "mp4", &codec)).unwrap();
-    let frames = extract(&tools, &PanSource::new(&edit)).unwrap();
-    let mut composite = compose_pan(frames, &[]).unwrap();
-    assert!(!composite.confident() && !composite.approved());
-    assert!(!composite.doubts().is_empty());
+    let edit = open(directory.path(), "mp4");
+    let composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let path = directory.path().join("cut.png");
-    assert!(matches!(
-        composite.save(&path, |_| {}),
-        Err(EditError::Unconfirmed)
-    ));
-    composite.approve();
     composite.save(&path, |_| {}).unwrap();
     assert!(path.exists());
+}
+
+#[test]
+fn a_range_without_motion_is_refused_in_one_short_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut edit = open(directory.path(), "mp4");
+    edit.start_at(Duration::from_millis(2200));
+    let frames = extract(&tools(), &PanSource::new(&edit)).unwrap();
+    let error = compose_pan(frames).map(|_| ()).unwrap_err();
+    assert!(matches!(error, EditError::Motionless));
+    assert_eq!(error.to_string(), "動きがありません");
 }
