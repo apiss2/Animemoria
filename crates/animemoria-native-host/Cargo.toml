@@ -1,6 +1,6 @@
 [package]
 name = "animemoria-native-host"
-version = "0.0.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -10,6 +10,6 @@ workspace = true
 
 [dependencies]
 animemoria-ipc = { path = "../animemoria-ipc" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.157"
-thiserror = "2.0.27"
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

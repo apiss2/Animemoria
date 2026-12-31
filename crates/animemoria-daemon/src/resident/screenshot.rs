@@ -8,20 +8,23 @@ use animemoria_media::{RawFrame, rgb, write_candidates, write_png};
 
 use super::watch::stop;
 use super::{Event, Outcome, Resident};
-use crate::{Clipboard, region};
+use crate::Clipboard;
+use crate::region::region;
 
-const HALF_WINDOW: Duration = Duration::from_millis(500);
-const FIRST_FRAME: Duration = Duration::from_secs(2);
-const EXPIRY_CHECK: Duration = Duration::from_secs(60 * 60);
-
-pub(crate) struct Shot {
-    pub frame: RawFrame,
-    pub region: PixelRect,
+struct Shot {
+    frame: RawFrame,
+    region: PixelRect,
 }
 
-pub(crate) struct Pending {
-    pub ticket: u64,
-    pub shot: Shot,
+#[derive(Default)]
+pub(crate) struct Screenshots {
+    pending: Vec<Pending>,
+    taken: u64,
+}
+
+struct Pending {
+    ticket: u64,
+    shot: Shot,
     frames: Option<Vec<RawFrame>>,
     capture: Option<i64>,
 }
@@ -38,10 +41,19 @@ impl Resident {
         let now = self.platform.desktop.now()?;
         let shown = now.saturating_sub(pressed.elapsed());
         self.refresh_windows()?;
-        let window = self.target(now).ok_or(CaptureError::WindowNotFound)?;
+        let window = self.shown_target(now).ok_or(CaptureError::WindowNotFound)?;
         let delay = Duration::from_secs_f64(self.settings.delay_seconds);
-        let captured = self.active.as_ref().is_some_and(|a| a.window == window);
-        let buffered = self.raw.select(shown, delay).filter(|_| captured).cloned();
+        let captured = self
+            .live
+            .active
+            .as_ref()
+            .is_some_and(|a| a.window == window);
+        let buffered = self
+            .live
+            .frames
+            .select(shown, delay)
+            .filter(|_| captured)
+            .cloned();
         let (frame, frames) = match buffered {
             Some(frame) => (frame, None),
             None => {
@@ -52,11 +64,12 @@ impl Resident {
         let geometry = self.platform.desktop.geometry(window).ok();
         let video = self.video_box(window);
         let region = region(&frame, geometry, video.as_ref(), self.settings.aspect);
-        self.shots += 1;
+        self.shots.taken += 1;
+        let ticket = self.shots.taken;
         let path = self.reserve("png", window);
-        self.save_picture(self.shots, path, &frame, region, pressed);
-        self.pending.push(Pending {
-            ticket: self.shots,
+        self.save_picture(ticket, path, &frame, region, pressed);
+        self.shots.pending.push(Pending {
+            ticket,
             shot: Shot { frame, region },
             frames,
             capture: None,
@@ -65,6 +78,7 @@ impl Resident {
     }
 
     fn first_frame(&self, window: u64) -> Result<RawFrame, CaptureError> {
+        const FIRST_FRAME: Duration = Duration::from_secs(2);
         let (sink, events) = EventSink::channel(4);
         let session = self.platform.video.start(window, sink)?;
         let deadline = Instant::now() + FIRST_FRAME;
@@ -118,12 +132,12 @@ impl Resident {
         let path = match saved {
             Ok(path) => path,
             Err(error) => {
-                self.pending.retain(|p| p.ticket != ticket);
+                self.shots.pending.retain(|p| p.ticket != ticket);
                 return self.report("スクリーンショットを保存できません", &error);
             }
         };
         let capture = self.record(CaptureKind::Screenshot, &path);
-        if let Some(pending) = self.pending.iter_mut().find(|p| p.ticket == ticket) {
+        if let Some(pending) = self.shots.pending.iter_mut().find(|p| p.ticket == ticket) {
             pending.capture = capture;
         }
         self.notify(
@@ -134,16 +148,23 @@ impl Resident {
     }
 
     pub(super) fn collect_candidates(&mut self, now: Duration) {
-        for pending in &mut self.pending {
+        const HALF_WINDOW: Duration = Duration::from_millis(500);
+        for pending in &mut self.shots.pending {
             let selected = pending.shot.frame.at;
             if pending.frames.is_none() && now >= selected + HALF_WINDOW {
-                let found = self.raw.candidates(selected).into_iter().cloned().collect();
+                let found = self
+                    .live
+                    .frames
+                    .candidates(selected)
+                    .into_iter()
+                    .cloned()
+                    .collect();
                 pending.frames = Some(found);
             }
         }
         let ready = |p: &Pending| p.capture.is_some() && p.frames.is_some();
-        let (complete, waiting) = self.pending.drain(..).partition(ready);
-        self.pending = waiting;
+        let (complete, waiting) = self.shots.pending.drain(..).partition(ready);
+        self.shots.pending = waiting;
         for pending in Vec::<Pending>::into_iter(complete) {
             self.cache(pending);
         }
@@ -190,6 +211,7 @@ impl Resident {
     }
 
     pub(super) fn expire_candidates(&mut self, now: Duration) {
+        const EXPIRY_CHECK: Duration = Duration::from_secs(60 * 60);
         if self.expired.is_some_and(|at| now < at + EXPIRY_CHECK) {
             return;
         }

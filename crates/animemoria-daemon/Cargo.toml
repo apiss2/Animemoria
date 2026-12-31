@@ -1,6 +1,6 @@
 [package]
 name = "animemoria-daemon"
-version = "0.0.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -9,40 +9,36 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+arboard = { workspace = true, features = ["image-data"] }
+global-hotkey = { workspace = true }
+tray-icon = { workspace = true }
 animemoria-capture = { path = "../animemoria-capture" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 animemoria-media = { path = "../animemoria-media" }
-chrono = "0.4"
-dirs = "7.0.0"
-serde = "1"
-serde_json = "1"
-thiserror = "2"
+chrono = { workspace = true }
+dirs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
 tracing = "0.1.45"
 tracing-appender = "0.2.6"
 tracing-subscriber = { version = "0.3.24", features = ["json"] }
 
 [target."cfg(windows)".dependencies]
-arboard = "3.7.0"
-global-hotkey = "0.11.0"
 tauri-winrt-notification = "0.9.0"
-tray-icon = "0.29.0"
-windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control"] }
-winsafe = { version = "0.0.29", features = ["gui", "user", "gdi", "advapi", "kernel"] }
+windows = { workspace = true, features = ["Foundation", "Foundation_Collections", "Media_Control"] }
+winsafe = { workspace = true, features = ["gui", "user", "gdi", "advapi", "kernel"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-arboard = "3.7.0"
-global-hotkey = "0.11.0"
-objc2 = "0.6.3"
-objc2-app-kit = "0.3.2"
-objc2-foundation = "0.3.2"
-tray-icon = "0.29.0"
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true }
+objc2-foundation = { workspace = true }
 
 [[test]]
 name = "ui_process"
 harness = false
 
 [dev-dependencies]
-png = "0.18"
-serde_json = "1"
-tempfile = "3"
+png = { workspace = true }
+tempfile = { workspace = true }

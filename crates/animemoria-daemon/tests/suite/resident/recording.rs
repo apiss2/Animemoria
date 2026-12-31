@@ -207,3 +207,46 @@ fn a_refused_start_leaves_nothing_running() {
     assert_eq!(rig.seen().notices, ["キャプチャを開始できません"]);
     assert_eq!(rig.resident.replay_state(), ReplayState::Idle);
 }
+
+fn change_bitrate(rig: &mut Rig) {
+    let settings = Settings {
+        bitrate_mbps: 24,
+        ..Settings::default()
+    };
+    let toml = settings.to_toml().unwrap();
+    assert_eq!(rig.ask(Message::UpdateSettings { toml }), Message::Accepted);
+}
+
+#[test]
+fn a_new_bitrate_saves_the_running_recording_to_its_end() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.choose(TrayItem::Record);
+    rig.play((1..=20).map(|step| step * 100));
+    change_bitrate(&mut rig);
+    rig.finish();
+    assert_eq!(rig.seen().notices, ["録画を保存しました"]);
+    let length = duration_of(&rig.saved()[0]);
+    assert!((1.9..=2.2).contains(&length), "{length}");
+
+    rig.play((21..=50).map(|step| step * 100));
+    rig.press(Action::SaveReplay);
+    rig.play([5100, 5200, 5300, 5400, 5500, 5600, 5700, 5800]);
+    rig.finish();
+    assert_eq!(rig.seen().notices.last().unwrap(), "リプレイを保存しました");
+    let length = duration_of(&rig.saved()[0]);
+    assert!((2.4..=3.4).contains(&length), "{length}");
+}
+
+#[test]
+fn a_new_bitrate_keeps_a_replay_that_is_still_being_written() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.play((1..=20).map(|step| step * 100));
+    rig.press(Action::SaveReplay);
+    change_bitrate(&mut rig);
+    rig.finish();
+    assert_eq!(rig.seen().notices, ["リプレイを保存しました"]);
+    let length = duration_of(&rig.saved()[0]);
+    assert!((1.9..=2.2).contains(&length), "{length}");
+}

@@ -6,11 +6,6 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-const MAX_DELAY_SECONDS: f64 = 0.5;
-const REPLAY_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
-const RECORD_LEAD_SECONDS: std::ops::RangeInclusive<u32> = 0..=10;
-const BITRATE_MBPS: std::ops::RangeInclusive<u32> = 12..=50;
-
 #[derive(Debug, Error)]
 pub enum SettingsError {
     #[error(transparent)]
@@ -31,7 +26,6 @@ pub enum AspectSetting {
     Auto,
     Wide,
     Standard,
-    Free,
     Uncropped,
 }
 
@@ -95,6 +89,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    const MAX_DELAY_SECONDS: f64 = 0.5;
+    const REPLAY_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
+    const RECORD_LEAD_SECONDS: std::ops::RangeInclusive<u32> = 0..=10;
+    pub const BITRATES_MBPS: [u32; 5] = [12, 16, 24, 36, 50];
+
     pub fn from_toml(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text)?;
         settings.validate()?;
@@ -129,17 +128,20 @@ impl Settings {
         let checks = [
             (
                 "delay_seconds",
-                (0.0..=MAX_DELAY_SECONDS).contains(&self.delay_seconds),
+                (0.0..=Self::MAX_DELAY_SECONDS).contains(&self.delay_seconds),
             ),
             (
                 "replay_seconds",
-                REPLAY_SECONDS.contains(&self.replay_seconds),
+                Self::REPLAY_SECONDS.contains(&self.replay_seconds),
             ),
             (
                 "record_lead_seconds",
-                RECORD_LEAD_SECONDS.contains(&self.record_lead_seconds),
+                Self::RECORD_LEAD_SECONDS.contains(&self.record_lead_seconds),
             ),
-            ("bitrate_mbps", BITRATE_MBPS.contains(&self.bitrate_mbps)),
+            (
+                "bitrate_mbps",
+                Self::BITRATES_MBPS.contains(&self.bitrate_mbps),
+            ),
         ];
         if let Some((name, _)) = checks.into_iter().find(|(_, valid)| !valid) {
             return Err(SettingsError::OutOfRange(name));

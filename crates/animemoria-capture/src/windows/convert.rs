@@ -122,21 +122,53 @@ impl Nv12Converter {
 
     #[expect(unsafe_code)]
     fn read_back(&self) -> Result<Vec<u8>, CaptureError> {
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        unsafe {
-            self.context.CopyResource(&self.staging, &self.output);
-            self.context
-                .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
-                .map_err(platform)?;
-        }
+        unsafe { self.context.CopyResource(&self.staging, &self.output) };
+        let mapped = Mapped::read(&self.context, &self.staging)?;
         let (width, height) = (self.size.0 as usize, self.size.1 as usize);
-        let pitch = mapped.RowPitch as usize;
-        let bytes = unsafe {
-            std::slice::from_raw_parts(mapped.pData.cast::<u8>(), pitch * (height + height / 2))
-        };
-        let packed = pack_nv12(bytes, pitch, width, height).map_err(platform);
-        unsafe { self.context.Unmap(&self.staging, 0) };
-        packed
+        let bytes = mapped.bytes(height + height / 2)?;
+        pack_nv12(bytes, mapped.pitch(), width, height).map_err(platform)
+    }
+}
+
+struct Mapped<'a> {
+    context: &'a ID3D11DeviceContext,
+    texture: &'a ID3D11Texture2D,
+    data: D3D11_MAPPED_SUBRESOURCE,
+}
+
+impl<'a> Mapped<'a> {
+    #[expect(unsafe_code)]
+    fn read(
+        context: &'a ID3D11DeviceContext,
+        texture: &'a ID3D11Texture2D,
+    ) -> Result<Self, CaptureError> {
+        let mut data = D3D11_MAPPED_SUBRESOURCE::default();
+        unsafe { context.Map(texture, 0, D3D11_MAP_READ, 0, Some(&mut data)) }.map_err(platform)?;
+        Ok(Self {
+            context,
+            texture,
+            data,
+        })
+    }
+
+    fn pitch(&self) -> usize {
+        self.data.RowPitch as usize
+    }
+
+    #[expect(unsafe_code)]
+    fn bytes(&self, rows: usize) -> Result<&[u8], CaptureError> {
+        if self.data.pData.is_null() {
+            return Err(platform("texture was not mapped"));
+        }
+        let length = self.pitch() * rows;
+        Ok(unsafe { std::slice::from_raw_parts(self.data.pData.cast::<u8>(), length) })
+    }
+}
+
+impl Drop for Mapped<'_> {
+    #[expect(unsafe_code)]
+    fn drop(&mut self) {
+        unsafe { self.context.Unmap(self.texture, 0) };
     }
 }
 

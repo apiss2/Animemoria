@@ -4,15 +4,23 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use animemoria_capture::{MacAudio, MacDesktop, MacVideo};
 use animemoria_daemon::{
-    Event, Layout, Platform, Resident, Setup, Shell, UiProcess, run as serve_events,
+    Event, Layout, MediaSession, MediaSessions, Platform, Resident, Setup, Shell, UiProcess,
+    run as serve_events,
 };
 use animemoria_media::{VideoEncoder, detect_encoder};
 use chrono::Local;
 
 use super::banner::Notice;
 use super::host::UiCommand;
-use super::media::NoMedia;
 use super::shell::{HostProxy, MacClipboard};
+
+struct NoMedia;
+
+impl MediaSessions for NoMedia {
+    fn sessions(&self) -> Vec<MediaSession> {
+        Vec::new()
+    }
+}
 
 pub fn run(
     layout: Layout,

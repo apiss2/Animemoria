@@ -1,14 +1,14 @@
 use std::error::Error;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use animemoria_ipc::{Endpoint, IpcError, Server};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
-use crate::{Layout, resolve_ffmpeg, show_running_instance};
-
-const APPLICATION: &str = "Animemoria";
-const KEPT_LOGS: usize = 7;
+use crate::Layout;
+use crate::paths::resolve_ffmpeg;
+use crate::server::show_running_instance;
 
 pub struct Startup {
     pub layout: Layout,
@@ -17,19 +17,36 @@ pub struct Startup {
     pub log: WorkerGuard,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvalidArguments;
+
+pub fn home_argument(
+    arguments: impl IntoIterator<Item = OsString>,
+) -> Result<Option<PathBuf>, InvalidArguments> {
+    let mut arguments = arguments.into_iter();
+    match (arguments.next(), arguments.next()) {
+        (None, _) => Ok(None),
+        (Some(flag), Some(directory)) if flag == "--home" => Ok(Some(directory.into())),
+        _ => Err(InvalidArguments),
+    }
+}
+
 pub fn prepare(home: Option<&Path>) -> Result<Option<Startup>, Box<dyn Error>> {
-    let Some(server) = claim(&Endpoint::for_current_user())? else {
-        return Ok(None);
-    };
+    claim(&Endpoint::for_current_user())?
+        .map(|server| open(server, home))
+        .transpose()
+}
+
+fn open(server: Server, home: Option<&Path>) -> Result<Startup, Box<dyn Error>> {
     let layout = layout(home)?;
     layout.create()?;
     let log = logging(&layout)?;
-    Ok(Some(Startup {
+    Ok(Startup {
         ffmpeg: ffmpeg()?,
         layout,
         server,
         log,
-    }))
+    })
 }
 
 fn claim(endpoint: &Endpoint) -> Result<Option<Server>, IpcError> {
@@ -54,6 +71,7 @@ fn ffmpeg() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 fn layout(home: Option<&Path>) -> Result<Layout, &'static str> {
+    const APPLICATION: &str = "Animemoria";
     if let Some(home) = home {
         let at = |name| home.join(name);
         return Ok(Layout::new(&at("config"), &at("data"), &at("pictures")));
@@ -69,6 +87,7 @@ fn layout(home: Option<&Path>) -> Result<Layout, &'static str> {
 }
 
 fn logging(layout: &Layout) -> Result<WorkerGuard, Box<dyn Error>> {
+    const KEPT_LOGS: usize = 7;
     let files = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("daemon")

@@ -6,13 +6,6 @@ use animemoria_core::PixelRect;
 
 use crate::{MediaError, PixelLayout, RawFrame};
 
-const HALF: i32 = 1 << 15;
-const LUMA: i32 = 76_309;
-const RED_V: i32 = 117_489;
-const GREEN_U: i32 = 13_975;
-const GREEN_V: i32 = 34_925;
-const BLUE_U: i32 = 138_438;
-
 pub fn write_png(rgb: &[u8], width: u32, height: u32, path: &Path) -> Result<(), MediaError> {
     let mut staged = path.as_os_str().to_owned();
     staged.push(".part");
@@ -56,6 +49,12 @@ pub fn rgb(frame: &RawFrame, region: PixelRect) -> Result<Vec<u8>, MediaError> {
 }
 
 fn pixel(y: u8, u: u8, v: u8) -> [u8; 3] {
+    const HALF: i32 = 1 << 15;
+    const LUMA: i32 = 76_309;
+    const RED_V: i32 = 117_489;
+    const GREEN_U: i32 = 13_975;
+    const GREEN_V: i32 = 34_925;
+    const BLUE_U: i32 = 138_438;
     let y = (i32::from(y) - 16) * LUMA + HALF;
     let (u, v) = (i32::from(u) - 128, i32::from(v) - 128);
     let level = |value: i32| (value >> 16).clamp(0, 255) as u8;

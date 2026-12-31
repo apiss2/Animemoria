@@ -5,15 +5,13 @@ use std::time::Duration;
 
 use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::Picture;
-use animemoria_ui::{Client, Crop, CropDrag, Document, Shape, Still, Video, open, output_path};
+use animemoria_ui::{Client, Document, Video, open};
 use anti_webui::prelude::*;
 
-use super::canvas::{Shown, canvas};
-use super::chrome::{
-    choice, group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
-};
-use super::icons;
+use super::canvas::Shown;
+use super::chrome::{group, stage, status, top_bar};
 use super::pan::PanState;
+use super::still;
 
 #[derive(Clone)]
 pub(super) struct Workspace {
@@ -78,21 +76,6 @@ impl Preview {
     }
 }
 
-fn crop_of(document: &Document) -> Crop {
-    match document {
-        Document::Still(still) => still.crop,
-        Document::Video(video) => video.crop,
-    }
-}
-
-fn change_crop(workspace: &Workspace, change: impl FnOnce(&mut Crop)) {
-    workspace.document.update(|document| match document {
-        Some(Document::Still(still)) => change(&mut still.crop),
-        Some(Document::Video(video)) => change(&mut video.crop),
-        None => {}
-    });
-}
-
 pub(super) fn show_picture(preview: Preview, picture: &Picture) {
     let rgba = picture
         .rgb
@@ -108,13 +91,6 @@ pub(super) fn show_picture(preview: Preview, picture: &Picture) {
     });
 }
 
-fn still_of(workspace: &Workspace) -> Option<Still> {
-    match workspace.document.get_untracked() {
-        Some(Document::Still(still)) => Some(still),
-        _ => None,
-    }
-}
-
 pub(super) fn video_of(workspace: &Workspace) -> Option<(Video, Tools)> {
     match (
         workspace.document.get_untracked(),
@@ -122,16 +98,6 @@ pub(super) fn video_of(workspace: &Workspace) -> Option<(Video, Tools)> {
     ) {
         (Some(Document::Video(video)), Some(tools)) => Some((video, tools)),
         _ => None,
-    }
-}
-
-fn show_still(workspace: &Workspace, preview: Preview) {
-    let Some(still) = still_of(workspace) else {
-        return;
-    };
-    match still.picture() {
-        Ok(picture) => show_picture(preview, &picture),
-        Err(error) => workspace.message.set(error.to_string()),
     }
 }
 
@@ -175,169 +141,6 @@ pub(super) fn in_background(
     thread::spawn(move || done.send(job()));
 }
 
-fn drag(crop: Crop, held: Signal<Option<CropDrag>>, event: &GrabEvent, change: impl FnOnce(Crop)) {
-    let area = (f64::from(event.rect.width), f64::from(event.rect.height));
-    let at = (f64::from(event.local.x), f64::from(event.local.y));
-    if event.phase == GrabPhase::Start {
-        held.set(Some(CropDrag::begin(crop, area, at)));
-    }
-    if let Some(dragged) = held.get_untracked() {
-        change(dragged.to(at));
-    }
-}
-
-pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
-    let held = signal(None);
-    let (document, cropping) = (workspace.document, workspace.cropping);
-    let props = move || {
-        let mut shown = preview.shown.get();
-        shown.crop = document
-            .get()
-            .as_ref()
-            .map(crop_of)
-            .map_or([0.0; 4], |crop| {
-                let ratios = crop.ratios();
-                let [x, y, width, height] =
-                    [ratios.x, ratios.y, ratios.width, ratios.height].map(|v| v as f32);
-                if cropping.get() {
-                    [x, y, width, height]
-                } else {
-                    [x, y, -width, -height]
-                }
-            });
-        shown
-    };
-    div()
-        .absolute()
-        .dyn_style(move |style| {
-            let inset = if cropping.get() { 16.0_f32 } else { 0.0 };
-            style.top(inset).bottom(inset).left(inset).right(inset)
-        })
-        .child(
-            canvas(props)
-                .size_full()
-                .grab_threshold(0.0)
-                .on_grab(move |event| {
-                    let Some(document) = workspace.document.get_untracked() else {
-                        return;
-                    };
-                    if !workspace.cropping.get_untracked() {
-                        return;
-                    }
-                    drag(crop_of(&document), held, event, |next| {
-                        change_crop(&workspace, |crop| *crop = next);
-                    });
-                }),
-        )
-}
-
-pub(super) fn crop_button(workspace: &Workspace, opening: impl Fn() + Clone + 'static) -> Div {
-    let cropping = workspace.cropping;
-    let button = selectable(
-        icons::crop(),
-        move || cropping.get(),
-        move || {
-            cropping.update(|on| *on = !*on);
-            opening();
-        },
-    );
-    tooltip(button, "切り抜き")
-}
-
-fn shapes(workspace: &Workspace) -> Div {
-    let choices = [
-        (Shape::Free, "自由"),
-        (Shape::Full, "全体"),
-        (Shape::Wide, "16:9"),
-        (Shape::Standard, "4:3"),
-    ];
-    let row = choices.into_iter().fold(group(), |row, (shape, label)| {
-        let workspace = workspace.clone();
-        row.child(choice(label, move || {
-            change_crop(&workspace, |crop| crop.shape(shape));
-        }))
-    });
-    let document = workspace.document;
-    let workspace = workspace.clone();
-    let locked = move || document.get().as_ref().is_some_and(|d| crop_of(d).locked());
-    let size = move || {
-        document
-            .get()
-            .as_ref()
-            .map(crop_of)
-            .map_or_else(String::new, |crop| {
-                let rect = crop.rect();
-                format!("{}×{}", rect.width, rect.height)
-            })
-    };
-    row.child(selectable(
-        div().px(10.0_f32).child(text("比率を固定")),
-        locked,
-        move || {
-            let next = !document
-                .get_untracked()
-                .is_some_and(|d| crop_of(&d).locked());
-            change_crop(&workspace, |crop| crop.lock(next));
-        },
-    ))
-    .child(separator())
-    .child(text(size))
-}
-
-pub(super) fn crop_bar(workspace: &Workspace) -> Div {
-    let cropping = workspace.cropping;
-    let workspace = workspace.clone();
-    div().flex_none().w_full().child(show(
-        move || cropping.get(),
-        move || {
-            div()
-                .flex()
-                .flex_col()
-                .w_full()
-                .child(strip(39.0).justify_center().child(shapes(&workspace)))
-                .child(rule())
-        },
-    ))
-}
-
-fn step(workspace: &Workspace, preview: Preview, by: isize) {
-    workspace.document.update(|document| {
-        if let Some(Document::Still(still)) = document {
-            still.step(by);
-        }
-    });
-    show_still(workspace, preview);
-}
-
-fn save_still(workspace: &Workspace, copy_only: bool) {
-    let Some(still) = still_of(workspace) else {
-        return;
-    };
-    let client = workspace.client.clone();
-    let name = output_path(&workspace.source.get_untracked(), "png");
-    let waiting = if copy_only {
-        "コピー中"
-    } else {
-        "保存中"
-    };
-    in_background(workspace, waiting, move || {
-        let picture = if copy_only {
-            still.cropped()
-        } else {
-            still.save(&name)
-        }
-        .map_err(|e| e.to_string())?;
-        copy(&picture)?;
-        if copy_only {
-            return Ok("コピーしました".to_owned());
-        }
-        client
-            .add_capture("screenshot", &name)
-            .map_err(|e| e.to_string())?;
-        Ok("保存しました".to_owned())
-    });
-}
-
 pub(super) fn copy(picture: &Picture) -> Result<(), String> {
     let bytes = picture
         .rgb
@@ -357,55 +160,9 @@ pub(super) fn copy(picture: &Picture) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn frames(workspace: Workspace, preview: Preview) -> Div {
-    let document = workspace.document;
-    let (back, forward) = (workspace.clone(), workspace);
-    group()
-        .child(tool(icons::previous(), "前のコマ", move || {
-            step(&back, preview, -1);
-        }))
-        .child(text(move || match document.get() {
-            Some(Document::Still(still)) => {
-                format!("{} / {}", still.index() + 1, still.count())
-            }
-            _ => String::new(),
-        }))
-        .child(tool(icons::next(), "次のコマ", move || {
-            step(&forward, preview, 1);
-        }))
-        .child(separator())
-}
-
-fn still_screen(workspace: Workspace, preview: Preview, count: usize) -> Div {
-    show_still(&workspace, preview);
-    let (saving, copying) = (workspace.clone(), workspace.clone());
-    let actions = group().child(main_tool(icons::save(), "保存", move || {
-        save_still(&saving, false);
-    }));
-    let crop = crop_button(&workspace, || {});
-    let middle = if count > 1 {
-        group()
-            .child(frames(workspace.clone(), preview))
-            .child(crop)
-    } else {
-        group().child(crop)
-    }
-    .child(separator())
-    .child(tool(icons::copy(), "コピー", move || {
-        save_still(&copying, true);
-    }));
-    div()
-        .flex()
-        .flex_col()
-        .size_full()
-        .child(top_bar(status(workspace.message), middle, actions))
-        .child(crop_bar(&workspace))
-        .child(stage(picture_area(workspace, preview)))
-}
-
 fn panel(workspace: Workspace, preview: Preview) -> Div {
     match workspace.document.get_untracked() {
-        Some(Document::Still(still)) => still_screen(workspace, preview, still.count()),
+        Some(Document::Still(shot)) => still::screen(workspace, preview, shot.count()),
         Some(Document::Video(video)) => super::video::screen(workspace, preview, &video),
         None => div()
             .flex()
@@ -413,17 +170,6 @@ fn panel(workspace: Workspace, preview: Preview) -> Div {
             .size_full()
             .child(top_bar(status(workspace.message), group(), group()))
             .child(stage(div())),
-    }
-}
-
-fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {
-    let by = match event.key {
-        Key::Named(NamedKey::ArrowLeft) => -1,
-        Key::Named(NamedKey::ArrowRight) => 1,
-        _ => return,
-    };
-    if still_of(workspace).is_some() {
-        step(workspace, preview, by);
     }
 }
 
@@ -449,7 +195,7 @@ fn editor(workspace: Workspace) -> Div {
                 dropped.open(path.clone(), None);
             }
         })
-        .on_key_down(move |event| pressed(&typed, preview, event))
+        .on_key_down(move |event| still::pressed(&typed, preview, event))
         .child(div().absolute().inset(0.0_f32).child(for_each(
             move || vec![opened.get()],
             |serial| *serial,

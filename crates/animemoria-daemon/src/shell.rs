@@ -3,11 +3,24 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
+use std::time::Duration;
 
 use animemoria_core::Action;
 use animemoria_ipc::Screen;
 
 use crate::TrayMenu;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaSession {
+    pub title: String,
+    pub artist: String,
+    pub position: Option<Duration>,
+    pub playing: bool,
+}
+
+pub trait MediaSessions: Send {
+    fn sessions(&self) -> Vec<MediaSession>;
+}
 
 pub trait Notifier: Send + Sync {
     fn notify(&self, title: &str, body: &str, capture: Option<i64>);
@@ -23,6 +36,14 @@ pub trait Osd {
 
 pub trait Shortcuts {
     fn register(&self, shortcuts: &BTreeMap<Action, String>) -> Result<(), String>;
+}
+
+pub fn shortcut_conflict(wanted: &BTreeMap<Action, String>, failed: &[Action]) -> String {
+    let taken: Vec<&str> = failed
+        .iter()
+        .filter_map(|action| wanted.get(action).map(String::as_str))
+        .collect();
+    format!("他のアプリが使用中です: {}", taken.join(", "))
 }
 
 pub trait Tray {

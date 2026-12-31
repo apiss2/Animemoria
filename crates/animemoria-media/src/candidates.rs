@@ -7,8 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{PixelLayout, RawFrame};
 
-const MANIFEST: &str = "candidates.json";
-
 #[derive(Debug, Clone)]
 pub struct Candidates {
     pub region: PixelRect,
@@ -27,6 +25,10 @@ struct Manifest {
     region: [u32; 4],
     selected: usize,
     frames: Vec<Entry>,
+}
+
+impl Manifest {
+    const FILE: &str = "candidates.json";
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,12 +69,13 @@ pub fn write_candidates(
         frames: entries,
     };
     let text = serde_json::to_vec(&manifest)?;
-    std::fs::write(directory.join(MANIFEST), &text)?;
+    std::fs::write(directory.join(Manifest::FILE), &text)?;
     Ok(bytes + text.len() as u64)
 }
 
 pub fn read_candidates(directory: &Path) -> io::Result<Candidates> {
-    let manifest: Manifest = serde_json::from_slice(&std::fs::read(directory.join(MANIFEST))?)?;
+    let manifest: Manifest =
+        serde_json::from_slice(&std::fs::read(directory.join(Manifest::FILE))?)?;
     if manifest.selected >= manifest.frames.len() {
         return Err(io::ErrorKind::InvalidData.into());
     }

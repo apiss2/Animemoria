@@ -1,6 +1,6 @@
 use animemoria_capture::WindowGeometry;
 use animemoria_core::{
-    AspectMode, AspectSetting, NormRect, PixelRect, Size, VideoElement, crop, detect_content,
+    AspectMode, AspectSetting, PixelRect, Size, VideoElement, crop, detect_content,
     video_content_rect, viewport_origin,
 };
 use animemoria_ipc::VideoBox;
@@ -77,9 +77,6 @@ fn mode(aspect: AspectSetting) -> AspectMode {
         AspectSetting::Auto => AspectMode::Auto,
         AspectSetting::Wide => AspectMode::Wide,
         AspectSetting::Standard => AspectMode::Standard,
-        AspectSetting::Free => {
-            NormRect::new(0.0, 0.0, 1.0, 1.0).map_or(AspectMode::Auto, AspectMode::Free)
-        }
         AspectSetting::Uncropped => AspectMode::Uncropped,
     }
 }

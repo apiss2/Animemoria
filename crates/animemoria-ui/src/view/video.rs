@@ -7,9 +7,8 @@ use anti_webui::prelude::*;
 use super::chrome::{
     group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
 };
-use super::editor::{
-    Preview, Workspace, crop_bar, crop_button, in_background, picture_area, seek, video_of,
-};
+use super::crop_bar::{crop_bar, crop_button, picture_area};
+use super::editor::{Preview, Workspace, in_background, seek, video_of};
 use super::{anchored, icons, line, pan};
 
 #[derive(Clone, Copy)]

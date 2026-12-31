@@ -16,8 +16,6 @@ impl PartialEq for Shown {
     }
 }
 
-const SHADER: &str = include_str!("canvas.wgsl");
-
 struct Uploaded {
     serial: u64,
     bind: wgpu::BindGroup,
@@ -129,7 +127,7 @@ fn pipeline(
 ) -> wgpu::RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
-        source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        source: wgpu::ShaderSource::Wgsl(include_str!("canvas.wgsl").into()),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: None,

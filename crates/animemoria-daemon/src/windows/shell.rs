@@ -1,17 +1,18 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::io;
+use std::path::Path;
+use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
 
 use animemoria_core::Action;
-use animemoria_daemon::{Clipboard, Event, Input, Notifier, Osd, Shortcuts, Tray, TrayMenu};
+use animemoria_daemon::{Clipboard, Event, Files, Input, Notifier, Osd, Shortcuts, Tray, TrayMenu};
 use arboard::ImageData;
 use tauri_winrt_notification::Toast;
 use winsafe as w;
 use winsafe::co;
 
 use super::host::UiCommand;
-
-const APPLICATION_ID: &str = "Animemoria.Daemon";
 
 #[derive(Clone)]
 pub struct HostProxy(pub Sender<UiCommand>);
@@ -42,6 +43,8 @@ impl Shortcuts for HostProxy {
 pub struct ToastNotifier(Sender<Event>);
 
 impl ToastNotifier {
+    const APPLICATION_ID: &str = "Animemoria.Daemon";
+
     pub fn register(events: Sender<Event>) -> Self {
         if let Err(error) = register_application() {
             tracing::warn!(%error, "notifications cannot be registered");
@@ -52,7 +55,10 @@ impl ToastNotifier {
 
 fn register_application() -> w::SysResult<()> {
     let (key, _) = w::HKEY::CURRENT_USER.RegCreateKeyEx(
-        &format!("Software\\Classes\\AppUserModelId\\{APPLICATION_ID}"),
+        &format!(
+            "Software\\Classes\\AppUserModelId\\{}",
+            ToastNotifier::APPLICATION_ID
+        ),
         None,
         co::REG_OPTION::NON_VOLATILE,
         co::KEY::WRITE,
@@ -66,7 +72,7 @@ fn register_application() -> w::SysResult<()> {
 
 impl Notifier for ToastNotifier {
     fn notify(&self, title: &str, body: &str, capture: Option<i64>) {
-        let mut toast = Toast::new(APPLICATION_ID)
+        let mut toast = Toast::new(ToastNotifier::APPLICATION_ID)
             .title(title)
             .text1(body)
             .sound(None);
@@ -101,5 +107,13 @@ impl Clipboard for WindowsClipboard {
         arboard::Clipboard::new()
             .and_then(|mut clipboard| clipboard.set_image(image))
             .map_err(|error| error.to_string())
+    }
+}
+
+pub struct WindowsFiles;
+
+impl Files for WindowsFiles {
+    fn open_folder(&self, folder: &Path) -> io::Result<()> {
+        Command::new("explorer").arg(folder).spawn().map(drop)
     }
 }

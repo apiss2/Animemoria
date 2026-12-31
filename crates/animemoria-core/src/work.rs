@@ -2,31 +2,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-const TITLE_BYTES: usize = 120;
-const SEPARATORS: &[char] = &[' ', '-', '|', ':', '/', '~', '–', '—', '・'];
-const OPENERS: &[char] = &['「', '『', '(', '【', '[', '<', '〈', '《'];
-const WRAPPERS: [(char, char); 2] = [('『', '』'), ('「', '」')];
-const RESERVED: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
-const SITES: [&str; 4] = [
-    "dアニメストア ニコニコ支店",
-    "dアニメストア",
-    "Google Chrome",
-    "Microsoft Edge",
-];
-const EXTENSION_CONFIDENCE: f64 = 0.95;
-const EXTENSION_PARTIAL: f64 = 0.8;
-const MEDIA_CONFIDENCE: f64 = 0.8;
-const MEDIA_PARTIAL: f64 = 0.6;
-const WINDOW_CONFIDENCE: f64 = 0.4;
-
-const NUMBERED: &str =
-    r"第\s*([0-9]+(?:\.[0-9]+)?|[〇零一二三四五六七八九十百]+)\s*(?:話|回|夜|羽)";
-const SPECIAL: &str = r"(?:特別[編篇]|番外[編篇]|総集[編篇]|OVA|OAD|\bSP\b)\s*[0-9]*";
-
 static MARKER: LazyLock<Regex> = LazyLock::new(|| {
+    const NUMBERED: &str =
+        r"第\s*([0-9]+(?:\.[0-9]+)?|[〇零一二三四五六七八九十百]+)\s*(?:話|回|夜|羽)";
+    const SPECIAL: &str = r"(?:特別[編篇]|番外[編篇]|総集[編篇]|OVA|OAD|\bSP\b)\s*[0-9]*";
     let pattern = format!(
         r"(?:通算\s*)?{NUMBERED}|#\s*([0-9]+)|(?i:\b(?:episode|ep\.?)\s*([0-9]+))|\b([0-9]+)\s*話|{SPECIAL}"
     );
@@ -86,6 +65,8 @@ impl Work {
         episode: Option<&str>,
         reported: Option<f64>,
     ) -> Option<Self> {
+        const EXTENSION_CONFIDENCE: f64 = 0.95;
+        const EXTENSION_PARTIAL: f64 = 0.8;
         let title = clean(title?)?;
         let episode = episode.and_then(Episode::parse);
         let limit = if episode.is_some() {
@@ -102,6 +83,8 @@ impl Work {
     }
 
     pub fn from_media(title: &str, artist: &str) -> Option<Self> {
+        const MEDIA_CONFIDENCE: f64 = 0.8;
+        const MEDIA_PARTIAL: f64 = 0.6;
         let text = normalize(title);
         let split = split(&text);
         let (title, episode) = match split {
@@ -121,6 +104,7 @@ impl Work {
     }
 
     pub fn from_window(title: &str) -> Option<Self> {
+        const WINDOW_CONFIDENCE: f64 = 0.4;
         let text = normalize(title);
         let (before, episode) = split(&text)?;
         Some(Self {
@@ -132,6 +116,11 @@ impl Work {
 }
 
 pub fn folder_name(name: &str) -> Option<String> {
+    const TITLE_BYTES: usize = 120;
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
     let replaced: String = name
         .chars()
         .map(|c| match c {
@@ -164,6 +153,14 @@ fn split(text: &str) -> Option<(&str, Episode)> {
 }
 
 fn clean(title: &str) -> Option<String> {
+    const SEPARATORS: &[char] = &[' ', '-', '|', ':', '/', '~', '–', '—', '・'];
+    const OPENERS: &[char] = &['「', '『', '(', '【', '[', '<', '〈', '《'];
+    const SITES: [&str; 4] = [
+        "dアニメストア ニコニコ支店",
+        "dアニメストア",
+        "Google Chrome",
+        "Microsoft Edge",
+    ];
     let mut text = normalize(title);
     loop {
         let trimmed = text
@@ -185,6 +182,7 @@ fn clean(title: &str) -> Option<String> {
 }
 
 fn unwrap(text: &str) -> &str {
+    const WRAPPERS: [(char, char); 2] = [('『', '』'), ('「', '」')];
     WRAPPERS
         .iter()
         .find_map(|&(open, close)| text.strip_prefix(open)?.strip_suffix(close))

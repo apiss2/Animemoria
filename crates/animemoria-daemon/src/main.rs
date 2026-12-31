@@ -12,13 +12,15 @@ use windows as platform;
 
 #[cfg(any(windows, target_os = "macos"))]
 fn main() -> std::process::ExitCode {
-    let mut arguments = std::env::args_os().skip(1);
-    let home = match (arguments.next(), arguments.next()) {
-        (None, _) => None,
-        (Some(flag), Some(directory)) if flag == "--home" => Some(directory.into()),
-        _ => return std::process::ExitCode::from(2),
+    let Ok(home) = animemoria_daemon::home_argument(std::env::args_os().skip(1)) else {
+        return std::process::ExitCode::from(2);
     };
-    match platform::start(home) {
+    finished(platform::start(home))
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn finished(result: Result<(), Box<dyn std::error::Error>>) -> std::process::ExitCode {
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "resident stopped");

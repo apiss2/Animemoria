@@ -1,62 +1,87 @@
 use std::fs;
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
+use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 
-use gifski::progress::NoProgress;
-use gifski::{Repeat, Settings};
-use imgref::ImgVec;
-use rgb::RGBA8;
+use animemoria_media::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat, command};
 
-use crate::frames::Frame;
+use crate::frames::{DELAY_UNIT, Frame, delays};
 use crate::{GifError, Looping};
 
-const SHORTEST: Duration = Duration::from_millis(20);
-
 pub(crate) fn gif(
+    ffmpeg: &Path,
     frames: Vec<Frame>,
     width: u32,
     height: u32,
-    quality: u8,
+    colors: u16,
     looping: Looping,
 ) -> Result<Vec<u8>, GifError> {
-    let Some(last) = frames.last().map(|frame| frame.shown.max(SHORTEST)) else {
+    let shown: Vec<Duration> = frames.iter().map(|frame| frame.shown).collect();
+    let delays = delays(&shown);
+    let Some(last) = delays.last() else {
         return Err(GifError::Empty);
     };
+    let filter = format!(
+        "split[a][b];[a]palettegen=max_colors={colors}:stats_mode=diff[p];\
+         [b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle"
+    );
     let repeat = match looping {
-        Looping::Once => Repeat::Finite(0),
-        Looping::Forever | Looping::PingPong => Repeat::Infinite,
+        Looping::Once => "-1",
+        Looping::Forever | Looping::PingPong => "0",
     };
-    let (collector, writer) = gifski::new(Settings {
-        width: None,
-        height: None,
-        quality,
-        fast: false,
-        repeat,
-    })?;
-    thread::scope(|scope| {
-        let added = scope.spawn(move || {
-            let mut at = last;
-            for (index, frame) in frames.into_iter().enumerate() {
-                let pixels: Vec<RGBA8> = frame
-                    .rgba
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|p| RGBA8::new(p[0], p[1], p[2], p[3]))
-                    .collect();
-                let picture = ImgVec::new(pixels, width as usize, height as usize);
-                collector.add_frame_rgba(index, picture, at.as_secs_f64())?;
-                at += frame.shown;
-            }
-            Ok::<(), gifski::Error>(())
-        });
-        let mut data = Vec::new();
-        let written = writer.write(&mut data, &mut NoProgress {});
-        added.join().map_err(|_| gifski::Error::ThreadSend)??;
-        written?;
-        Ok(data)
-    })
+    let mut child = command(ffmpeg)
+        .args(["-f", "matroska", "-i", "pipe:0", "-map", "0:v:0"])
+        .args(["-vf", &filter, "-fps_mode", "passthrough"])
+        .args(["-enc_time_base", "1/100", "-f", "gif", "-loop", repeat])
+        .args(["-final_delay", &last.to_string(), "pipe:1"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let Some(input) = child.stdin.take() else {
+        return Err(GifError::Encode("no input".to_owned()));
+    };
+    let format = VideoFormat {
+        width,
+        height,
+        layout: PixelLayout::Bgra,
+    };
+    let (fed, output) = thread::scope(|scope| {
+        let feeding = scope.spawn(|| feed(BufWriter::new(input), format, frames, &delays));
+        let output = child.wait_with_output();
+        (feeding.join(), output)
+    });
+    let output = output?;
+    if !output.status.success() {
+        let errors = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(GifError::Encode(errors));
+    }
+    fed.map_err(|_| GifError::Encode("input stopped".to_owned()))??;
+    Ok(output.stdout)
+}
+
+fn feed(
+    input: impl Write,
+    format: VideoFormat,
+    frames: Vec<Frame>,
+    delays: &[u16],
+) -> io::Result<()> {
+    const NO_SOUND: AudioFormat = AudioFormat {
+        sample_rate: 48_000,
+        channels: 1,
+    };
+    let mut writer = MatroskaWriter::new(input, format, NO_SOUND)?;
+    let mut at = Duration::ZERO;
+    for (mut frame, delay) in frames.into_iter().zip(delays) {
+        for pixel in frame.rgba.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        writer.write(Track::Video, at, &frame.rgba)?;
+        at += DELAY_UNIT * u32::from(*delay);
+    }
+    Ok(())
 }
 
 pub(crate) fn store(data: &[u8], output: &Path) -> Result<(), GifError> {

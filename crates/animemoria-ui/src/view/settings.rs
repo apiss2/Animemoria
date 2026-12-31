@@ -18,7 +18,7 @@ fn body() -> Div {
 struct Fields {
     save_root: Signal<String>,
     replay: Signal<f32>,
-    bitrate: Signal<String>,
+    bitrate: Signal<u32>,
     aspect: Signal<usize>,
     immediately: Signal<bool>,
     theme: Signal<usize>,
@@ -48,7 +48,7 @@ impl Fields {
         Self {
             save_root: signal(form.save_root.clone()),
             replay: signal(form.replay_seconds),
-            bitrate: signal(form.bitrate_mbps.clone()),
+            bitrate: signal(form.bitrate_mbps),
             aspect: signal(aspect_of(form)),
             immediately: signal(form.edit_immediately),
             theme: signal(theme_of(form)),
@@ -59,7 +59,7 @@ impl Fields {
     fn fill(self, form: &Form) {
         self.save_root.set(form.save_root.clone());
         self.replay.set(form.replay_seconds);
-        self.bitrate.set(form.bitrate_mbps.clone());
+        self.bitrate.set(form.bitrate_mbps);
         self.aspect.set(aspect_of(form));
         self.immediately.set(form.edit_immediately);
         self.theme.set(theme_of(form));
@@ -109,14 +109,12 @@ fn replay(value: Signal<f32>) -> Div {
         .child(text(move || format!("{:.0} 秒", value.get())))
 }
 
-fn bitrate(value: Signal<String>) -> Div {
-    let presets = Form::BITRATES
+fn bitrate(value: Signal<u32>) -> Div {
+    let presets = Settings::BITRATES_MBPS
         .iter()
-        .map(|preset| (preset.to_string(), preset.to_string()))
+        .map(|&preset| (preset, format!("{preset} Mbps")))
         .collect();
     labelled("ビットレート", select(value, presets))
-        .child(field(value))
-        .child(text("Mbps"))
 }
 
 fn saving(fields: Fields) -> Div {

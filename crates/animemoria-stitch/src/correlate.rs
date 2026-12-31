@@ -5,8 +5,6 @@ use rustfft::{Fft, FftPlanner};
 
 use crate::frame::Gray;
 
-const PEAKS: usize = 4;
-
 pub(crate) struct Transform {
     width: usize,
     height: usize,
@@ -63,6 +61,7 @@ impl Transform {
     }
 
     pub fn peaks(&self, from: &[Complex32], to: &[Complex32]) -> Vec<(isize, isize)> {
+        const PEAKS: usize = 4;
         let cross = from
             .iter()
             .zip(to)

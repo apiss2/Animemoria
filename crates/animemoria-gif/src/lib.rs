@@ -1,17 +1,18 @@
 mod decode;
 mod encode;
-mod error;
 mod frames;
 mod plan;
+#[cfg(test)]
+mod tests;
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use animemoria_media::CropRatio;
+use animemoria_media::{CropRatio, MediaError};
 
-pub use error::GifError;
-pub use frames::{Frame, dedupe, ping_pong};
-pub use plan::Attempt;
+use crate::frames::ping_pong;
+use crate::plan::Attempt;
 
 pub const LONGEST: Duration = Duration::from_secs(15);
 
@@ -57,6 +58,22 @@ pub struct GifReport {
     pub height: u32,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum GifError {
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Media(#[from] MediaError),
+    #[error("video cannot be read: {0}")]
+    Decode(String),
+    #[error("GIF cannot be made: {0}")]
+    Encode(String),
+    #[error("no picture in the chosen range")]
+    Empty,
+    #[error("GIF does not fit in the size limit")]
+    TooLarge,
+}
+
 pub fn export(request: &GifRequest, output: &Path) -> Result<GifReport, GifError> {
     let mut attempt = Attempt::first(request.width);
     loop {
@@ -67,7 +84,14 @@ pub fn export(request: &GifRequest, output: &Path) -> Result<GifReport, GifError
             Looping::PingPong => ping_pong(animation.frames),
             Looping::Forever | Looping::Once => animation.frames,
         };
-        let data = encode::gif(frames, width, height, attempt.quality, request.looping)?;
+        let data = encode::gif(
+            &request.ffmpeg,
+            frames,
+            width,
+            height,
+            attempt.colors,
+            request.looping,
+        )?;
         let bytes = data.len() as u64;
         match request.max_bytes.filter(|limit| bytes > *limit) {
             None => {

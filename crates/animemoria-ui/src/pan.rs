@@ -10,9 +10,6 @@ use animemoria_stitch::{Alignment, Canvas, Frame, Mode, StitchError, align};
 
 use crate::{EditError, Video};
 
-const FRAMES_MAX: usize = 300;
-const BYTES_MAX: usize = 1_200_000_000;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanSource {
     pub path: PathBuf,
@@ -40,6 +37,8 @@ fn frame(picture: Picture) -> Result<Frame, EditError> {
 }
 
 pub fn extract(tools: &Tools, source: &PanSource) -> Result<Vec<Frame>, EditError> {
+    const FRAMES_MAX: usize = 300;
+    const BYTES_MAX: usize = 1_200_000_000;
     let PixelRect { width, height, .. } = source.area;
     let cut = Cut {
         range: source.range.clone(),

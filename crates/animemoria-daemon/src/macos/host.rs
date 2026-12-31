@@ -15,17 +15,17 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use super::banner::{Banner, Notice};
 use super::osd::Osd;
 
-const STEP_SECONDS: f64 = 0.015;
-const DEFAULT_MODE: &str = "kCFRunLoopDefaultMode";
-const ICON_SIZE: u32 = 32;
-
 pub enum UiCommand {
     Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
-    Menu(TrayMenu),
-    Osd(String),
-    Notify(Notice),
+    Show(View),
     Fail(Notice),
     Quit,
+}
+
+pub enum View {
+    Menu(TrayMenu),
+    Osd(String),
+    Notice(Notice),
 }
 
 struct Shortcuts {
@@ -116,6 +116,13 @@ struct Host {
 
 impl Host {
     fn step(&mut self) -> bool {
+        self.forward_input();
+        self.osd.expire();
+        self.banner.expire();
+        self.obey_pending() && (!self.closing || self.banner.shown())
+    }
+
+    fn forward_input(&self) {
         let pressed = Instant::now();
         for action in self.shortcuts.pressed() {
             self.send(Input::Shortcut(action, pressed));
@@ -125,14 +132,15 @@ impl Host {
                 self.send(Input::Tray(item));
             }
         }
-        self.osd.expire();
-        self.banner.expire();
+    }
+
+    fn obey_pending(&mut self) -> bool {
         while let Ok(command) = self.commands.try_recv() {
             if !self.obey(command) {
                 return false;
             }
         }
-        !self.closing || self.banner.shown()
+        true
     }
 
     fn send(&self, input: Input) {
@@ -144,9 +152,7 @@ impl Host {
             UiCommand::Register(wanted, reply) => {
                 reply.send(self.shortcuts.replace(&wanted)).ok();
             }
-            UiCommand::Menu(menu) => self.describe(&menu),
-            UiCommand::Osd(text) => self.osd.show(&text),
-            UiCommand::Notify(notice) => self.banner.show(notice),
+            UiCommand::Show(view) => self.present(view),
             UiCommand::Fail(notice) => {
                 self.banner.show(notice);
                 self.closing = true;
@@ -154,6 +160,14 @@ impl Host {
             UiCommand::Quit => return false,
         }
         true
+    }
+
+    fn present(&mut self, view: View) {
+        match view {
+            View::Menu(menu) => self.describe(&menu),
+            View::Osd(text) => self.osd.show(&text),
+            View::Notice(notice) => self.banner.show(notice),
+        }
     }
 
     fn describe(&self, menu: &TrayMenu) {
@@ -187,6 +201,7 @@ impl Items {
 }
 
 fn icon() -> Result<Icon, Box<dyn Error>> {
+    const ICON_SIZE: u32 = 32;
     let centre = f64::from(ICON_SIZE - 1) / 2.0;
     let pixels = (0..ICON_SIZE * ICON_SIZE)
         .flat_map(|index| {
@@ -199,7 +214,7 @@ fn icon() -> Result<Icon, Box<dyn Error>> {
     Ok(Icon::from_rgba(pixels, ICON_SIZE, ICON_SIZE)?)
 }
 
-fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
+fn menu(items: &Items) -> Result<Menu, tray_icon::menu::Error> {
     let menu = Menu::new();
     menu.append_items(&[
         &items.status,
@@ -209,14 +224,20 @@ fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
     for (item, label) in TrayItem::COMMANDS {
         menu.append(&MenuItem::with_id(item.id(), label, true, None))?;
     }
+    Ok(menu)
+}
+
+fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
     Ok(TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
+        .with_menu(Box::new(menu(items)?))
         .with_tooltip("Animemoria")
         .with_icon(icon()?)
         .build()?)
 }
 
 fn pump(application: &NSApplication, host: &mut Host) {
+    const STEP_SECONDS: f64 = 0.015;
+    const DEFAULT_MODE: &str = "kCFRunLoopDefaultMode";
     let mode = NSString::from_str(DEFAULT_MODE);
     let mut until = NSDate::dateWithTimeIntervalSinceNow(STEP_SECONDS);
     while let Some(event) = application.nextEventMatchingMask_untilDate_inMode_dequeue(

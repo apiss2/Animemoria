@@ -10,9 +10,6 @@ use animemoria_media::{
 
 use crate::{Crop, EditError, Hold};
 
-const SHORTEST: Duration = Duration::from_millis(100);
-const PREVIEW_WIDTH: u32 = 960;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GifChoice {
     pub looping: Looping,
@@ -31,6 +28,9 @@ pub struct Video {
 }
 
 impl Video {
+    const SHORTEST: Duration = Duration::from_millis(100);
+    const PREVIEW_WIDTH: u32 = 960;
+
     pub fn open(tools: &Tools, path: &Path) -> Result<Self, EditError> {
         let info = probe(&tools.ffmpeg, path)?;
         let bounds = Size {
@@ -82,20 +82,20 @@ impl Video {
     }
 
     pub fn start_at(&mut self, time: Duration) {
-        self.start = time.min(self.info.duration.saturating_sub(SHORTEST));
-        self.end = self.end.max(self.start + SHORTEST);
+        self.start = time.min(self.info.duration.saturating_sub(Self::SHORTEST));
+        self.end = self.end.max(self.start + Self::SHORTEST);
     }
 
     pub fn end_at(&mut self, time: Duration) {
-        self.end = time.min(self.info.duration).max(SHORTEST);
-        self.start = self.start.min(self.end.saturating_sub(SHORTEST));
+        self.end = time.min(self.info.duration).max(Self::SHORTEST);
+        self.start = self.start.min(self.end.saturating_sub(Self::SHORTEST));
     }
 
     pub fn preview(&self, tools: &Tools, time: Duration) -> Result<Picture, EditError> {
-        let width = self.info.width.min(PREVIEW_WIDTH);
+        let width = self.info.width.min(Self::PREVIEW_WIDTH);
         let height = (u64::from(self.info.height) * u64::from(width) / u64::from(self.info.width))
             .max(1) as u32;
-        let last = self.info.duration.saturating_sub(SHORTEST);
+        let last = self.info.duration.saturating_sub(Self::SHORTEST);
         Ok(picture_at(
             &tools.ffmpeg,
             &self.path,

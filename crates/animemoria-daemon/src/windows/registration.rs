@@ -5,20 +5,22 @@ use animemoria_daemon::Browser;
 use winsafe as w;
 use winsafe::co;
 
-const HOST_PROGRAM: &str = "animemoria-native-host.exe";
-
 pub fn register(manifests: &Path) -> io::Result<()> {
+    const HOST_PROGRAM: &str = "animemoria-native-host.exe";
     let host = std::env::current_exe()?.with_file_name(HOST_PROGRAM);
     if !host.is_file() {
         return Ok(());
     }
     std::fs::create_dir_all(manifests)?;
-    for browser in Browser::ALL {
-        let manifest = manifests.join(browser.manifest_name());
-        std::fs::write(&manifest, browser.manifest(&host))?;
-        point(&browser.registry_key(), &manifest).map_err(io::Error::other)?;
-    }
-    Ok(())
+    Browser::ALL
+        .into_iter()
+        .try_for_each(|browser| publish(browser, manifests, &host))
+}
+
+fn publish(browser: Browser, manifests: &Path, host: &Path) -> io::Result<()> {
+    let manifest = manifests.join(browser.manifest_name());
+    std::fs::write(&manifest, browser.manifest(host))?;
+    point(&browser.registry_key(), &manifest).map_err(io::Error::other)
 }
 
 fn point(key: &str, manifest: &Path) -> w::SysResult<()> {

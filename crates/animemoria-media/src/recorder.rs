@@ -6,14 +6,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::ffmpeg::{self, VideoEncoder, bt709_filter};
-use crate::shared::Shared;
-use crate::{AudioFormat, MatroskaWriter, MediaError, Snapshot, Track, VideoFormat};
-
-const RESIZE_SETTLE: Duration = Duration::from_millis(300);
-const TICK: Duration = Duration::from_micros(100);
-const HEARTBEAT: Duration = Duration::from_millis(100);
-const SILENCE_LAG: Duration = Duration::from_millis(500);
-const RETAIN_MARGIN: Duration = Duration::from_secs(2);
+use crate::shared::{Shared, Snapshot};
+use crate::{AudioFormat, MatroskaWriter, MediaError, Track, VideoFormat};
 
 #[derive(Debug, Clone)]
 pub struct EncodeSettings {
@@ -30,6 +24,7 @@ pub struct Monotonic {
 
 impl Monotonic {
     pub fn next(&mut self, at: Duration) -> Duration {
+        const TICK: Duration = Duration::from_micros(100);
         let next = self.last.map_or(at, |last| {
             if at / 100_000 > last / 100_000 {
                 at
@@ -55,6 +50,8 @@ struct Session {
 }
 
 impl Session {
+    const HEARTBEAT: Duration = Duration::from_millis(100);
+
     fn spawn(
         settings: &EncodeSettings,
         format: VideoFormat,
@@ -116,15 +113,16 @@ impl Session {
 
     fn stale(&self, at: Duration) -> bool {
         let shown = self.start + self.video.last.unwrap_or_default();
-        at >= shown + HEARTBEAT
+        at >= shown + Self::HEARTBEAT
     }
 
     fn fill_silence(&mut self, at: Duration) -> io::Result<()> {
+        const SILENCE_LAG: Duration = Duration::from_millis(500);
         let Some(until) = at.checked_sub(self.start + SILENCE_LAG) else {
             return Ok(());
         };
         let gap = until.saturating_sub(self.heard);
-        if gap < HEARTBEAT {
+        if gap < Self::HEARTBEAT {
             return Ok(());
         }
         let frame = usize::from(self.format.channels) * 4;
@@ -186,6 +184,7 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn new(settings: EncodeSettings, retain: Duration, max_bytes: usize) -> Self {
+        const RETAIN_MARGIN: Duration = Duration::from_secs(2);
         Self {
             settings,
             shared: Arc::new(Shared::new(retain + RETAIN_MARGIN, max_bytes)),
@@ -281,6 +280,7 @@ impl Recorder {
     }
 
     fn resume(&mut self, at: Duration) -> Result<(), MediaError> {
+        const RESIZE_SETTLE: Duration = Duration::from_millis(300);
         let settling = self.resized.is_some_and(|since| at < since + RESIZE_SETTLE);
         if self.session.is_some() || settling {
             return Ok(());

@@ -1,4 +1,7 @@
-use animemoria_capture::{Content, frontmost, full_rect, resize_target};
+use std::collections::HashSet;
+
+use crate::WindowInfo;
+use crate::surface::{Content, full_rect, mark, resize_target};
 
 fn content(width: f64, height: f64, content_scale: f64) -> Content {
     Content {
@@ -45,9 +48,38 @@ fn covers_the_whole_window_in_even_pixels() {
     assert_eq!(full_rect(640.0, 0.4, 2.0), None);
 }
 
+fn stale(id: u64, process_id: u32) -> WindowInfo {
+    WindowInfo {
+        id,
+        title: String::new(),
+        process_id,
+        browser: false,
+        active: true,
+        audible: true,
+    }
+}
+
+fn marked(front_to_back: &[u32], audible: &[u32]) -> Vec<(bool, bool)> {
+    let mut windows = [stale(7, 70), stale(4, 40)];
+    mark(
+        &mut windows,
+        front_to_back,
+        &audible.iter().copied().collect::<HashSet<u32>>(),
+    );
+    windows
+        .iter()
+        .map(|window| (window.active, window.audible))
+        .collect()
+}
+
 #[test]
-fn picks_the_first_listed_candidate_from_the_front() {
-    assert_eq!(frontmost(&[9, 4, 7], &[7, 4]), Some(4));
-    assert_eq!(frontmost(&[9], &[7]), None);
-    assert_eq!(frontmost(&[], &[7]), None);
+fn marks_the_frontmost_listed_window_as_active() {
+    assert_eq!(marked(&[9, 4, 7], &[]), [(false, false), (true, false)]);
+    assert_eq!(marked(&[9], &[]), [(false, false), (false, false)]);
+    assert_eq!(marked(&[], &[]), [(false, false), (false, false)]);
+}
+
+#[test]
+fn marks_the_windows_of_audible_processes() {
+    assert_eq!(marked(&[7], &[40, 90]), [(true, false), (false, true)]);
 }

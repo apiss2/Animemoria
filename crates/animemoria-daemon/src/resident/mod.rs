@@ -6,30 +6,30 @@ mod screenshot;
 mod viewing;
 mod watch;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use animemoria_capture::{AudioSource, CaptureError, Desktop, VideoSource, WindowInfo};
+use animemoria_capture::{AudioSource, CaptureError, Desktop, VideoSource};
 use animemoria_core::{
     Action, CaptureKind, DEFAULT_HOLD, EditMode, History, HistoryError, Replay, ReplayState,
     Settings, SettingsError, Viewing,
 };
 use animemoria_ipc::{Message, Screen};
-use animemoria_media::{MediaError, RawFrameRing, VideoEncoder};
+use animemoria_media::{MediaError, VideoEncoder};
 use chrono::{DateTime, Local};
 use thiserror::Error;
 
-use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu, capture_path};
+use crate::paths::capture_path;
+use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu};
 
 use recording::Recording;
-use screenshot::Pending;
-use viewing::Heard;
-use watch::Active;
-
-const ACTIVE_WAIT: Duration = Duration::from_millis(5);
-const IDLE_WAIT: Duration = Duration::from_millis(100);
+use screenshot::Screenshots;
+use viewing::Windows;
+use watch::Capturing;
+#[cfg(test)]
+pub(crate) use watch::choose_target;
 
 #[derive(Debug, Error)]
 pub enum ResidentError {
@@ -95,6 +95,12 @@ pub struct Setup {
     pub events: Sender<Event>,
 }
 
+#[derive(Default)]
+struct Menu {
+    shown: TrayMenu,
+    published: bool,
+}
+
 pub struct Resident {
     platform: Platform,
     shell: Shell,
@@ -106,19 +112,14 @@ pub struct Resident {
     settings: Settings,
     history: History,
     replay: Replay,
-    active: Option<Active>,
-    raw: RawFrameRing,
-    windows: Vec<WindowInfo>,
-    heard: HashMap<u64, Heard>,
-    pinned: Option<u64>,
+    live: Capturing,
+    windows: Windows,
     recording: Option<Recording>,
     polled: Option<Duration>,
     ticked: Option<Duration>,
     blocked_until: Duration,
-    pending: Vec<Pending>,
-    shots: u64,
-    menu: TrayMenu,
-    menu_changed: bool,
+    shots: Screenshots,
+    menu: Menu,
     problem: Option<String>,
     reserved: BTreeMap<PathBuf, Viewing>,
     expired: Option<Duration>,
@@ -140,19 +141,14 @@ impl Resident {
             settings,
             history,
             replay: Replay::new(DEFAULT_HOLD),
-            active: None,
-            raw: RawFrameRing::new(),
-            windows: Vec::new(),
-            heard: HashMap::new(),
-            pinned: None,
+            live: Capturing::default(),
+            windows: Windows::default(),
             recording: None,
             polled: None,
             ticked: None,
             blocked_until: Duration::ZERO,
-            pending: Vec::new(),
-            shots: 0,
-            menu: TrayMenu::default(),
-            menu_changed: true,
+            shots: Screenshots::default(),
+            menu: Menu::default(),
             problem: None,
             reserved: BTreeMap::new(),
             expired: None,
@@ -310,13 +306,6 @@ impl Resident {
         }
     }
 
-    fn title(&self, window: u64) -> Option<String> {
-        self.windows
-            .iter()
-            .find(|w| w.id == window)
-            .map(|w| w.title.clone())
-    }
-
     fn show_status(&mut self) {
         let mut status = match self.replay.state() {
             ReplayState::Idle => "待機中",
@@ -327,17 +316,19 @@ impl Resident {
         if let Some(seconds) = self.recording_seconds() {
             status = format!("録画中 {}:{:02}", seconds / 60, seconds % 60);
         }
-        if self.menu_changed || status != self.menu.status {
-            self.menu.status = status;
-            self.menu_changed = false;
-            self.shell.tray.show(&self.menu);
+        if !self.menu.published || status != self.menu.shown.status {
+            self.menu.shown.status = status;
+            self.menu.published = true;
+            self.shell.tray.show(&self.menu.shown);
         }
     }
 }
 
 pub fn run(mut resident: Resident, events: &Receiver<Event>) {
+    const ACTIVE_WAIT: Duration = Duration::from_millis(5);
+    const IDLE_WAIT: Duration = Duration::from_millis(100);
     loop {
-        let wait = if resident.active.is_some() {
+        let wait = if resident.live.active.is_some() {
             ACTIVE_WAIT
         } else {
             IDLE_WAIT

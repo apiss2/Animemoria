@@ -24,7 +24,7 @@ fn slider_positions_are_rounded_to_stored_values() {
     let edited = Form {
         save_root: "  Captures  ".into(),
         replay_seconds: 29.6,
-        bitrate_mbps: " 24 ".into(),
+        bitrate_mbps: 24,
         theme: Appearance::Dark,
         ..form()
     };
@@ -65,19 +65,23 @@ fn explains_what_cannot_be_applied() {
 }
 
 #[test]
-fn a_bitrate_outside_the_range_is_refused() {
-    let with = |bitrate: &str| {
+fn only_the_listed_bitrates_can_be_applied() {
+    let with = |bitrate_mbps| {
         let form = Form {
-            bitrate_mbps: bitrate.into(),
+            bitrate_mbps,
             ..form()
         };
         form.apply(&Settings::default())
             .map(|settings| settings.bitrate_mbps)
     };
-    for preset in Form::BITRATES {
-        assert_eq!(with(&preset.to_string()), Ok(preset));
+    for preset in Settings::BITRATES_MBPS {
+        assert_eq!(with(preset), Ok(preset));
     }
-    for refused in ["", "16.5", "-16", "11", "51", "abc"] {
-        assert_eq!(with(refused), Err(FormError::Bitrate), "{refused}");
+    for refused in [0, 11, 20, 51] {
+        assert_eq!(
+            with(refused),
+            Err(FormError::OutOfRange("bitrate_mbps")),
+            "{refused}"
+        );
     }
 }

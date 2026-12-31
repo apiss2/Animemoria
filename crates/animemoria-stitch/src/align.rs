@@ -7,16 +7,6 @@ use crate::frame::{Gray, same_size};
 use crate::mask;
 use crate::{Frame, StitchError};
 
-const WORKING_WIDTH: usize = 640;
-const SPANS: [usize; 4] = [1, 2, 4, 8];
-const PATCH: usize = 5;
-const WINDOW: isize = 8;
-const FEATURES_MIN: usize = 8;
-const SHARE_MIN: f64 = 0.4;
-const CORRELATION_MIN: f64 = 0.6;
-const DOUBTFUL_WEIGHT: f64 = 0.01;
-const REFINEMENTS: usize = 3;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placement {
     pub frame: usize,
@@ -95,11 +85,20 @@ fn distinct(frames: &[Frame]) -> Vec<usize> {
 }
 
 impl<'a> Aligner<'a> {
+    const WORKING_WIDTH: usize = 640;
+    const SPANS: [usize; 4] = [1, 2, 4, 8];
+    const PATCH: usize = 5;
+    const WINDOW: isize = 8;
+    const FEATURES_MIN: usize = 8;
+    const SHARE_MIN: f64 = 0.4;
+    const CORRELATION_MIN: f64 = 0.6;
+    const DOUBTFUL_WEIGHT: f64 = 0.01;
+
     fn new(frames: &'a [Frame], distinct: &[usize]) -> Self {
         let used: Vec<&Frame> = distinct.iter().map(|i| &frames[*i]).collect();
         let fixed = mask::fixed(&used);
         let width = used[0].width();
-        let scale = width.div_ceil(WORKING_WIDTH).max(1);
+        let scale = width.div_ceil(Self::WORKING_WIDTH).max(1);
         let (small_width, small_height) = (width / scale, used[0].height() / scale);
         let small_fixed: Vec<bool> = (0..small_width * small_height)
             .map(|at| {
@@ -142,7 +141,7 @@ impl<'a> Aligner<'a> {
             .map(|from| self.link(from, from + 1, None))
             .collect();
         let steps: Vec<(f64, f64)> = links.iter().map(|link| link.offset).collect();
-        let longer: Vec<Link> = SPANS[1..]
+        let longer: Vec<Link> = Self::SPANS[1..]
             .iter()
             .flat_map(|span| (0..count.saturating_sub(*span)).map(move |from| (from, from + span)))
             .collect::<Vec<_>>()
@@ -166,7 +165,7 @@ impl<'a> Aligner<'a> {
         let correlation = self.overlap(&a.gray, &b.gray, guess);
         let matches = self.matches(&a.gray, &b.gray, guess);
         let agreed = features::consensus(&matches)
-            .filter(|c| c.count >= FEATURES_MIN && c.share >= SHARE_MIN);
+            .filter(|c| c.count >= Self::FEATURES_MIN && c.share >= Self::SHARE_MIN);
         let offset = match agreed {
             Some(consensus) => self.refined(a.index, b.index, &matches, consensus),
             None => (
@@ -175,15 +174,15 @@ impl<'a> Aligner<'a> {
             ),
         };
         let share = agreed.map_or(0.0, |c| c.share);
-        let reliable = agreed.is_some() || correlation >= CORRELATION_MIN;
+        let reliable = agreed.is_some() || correlation >= Self::CORRELATION_MIN;
         Link {
             from,
             to,
             offset,
             weight: if reliable {
-                share.max(correlation).max(DOUBTFUL_WEIGHT)
+                share.max(correlation).max(Self::DOUBTFUL_WEIGHT)
             } else {
-                DOUBTFUL_WEIGHT
+                Self::DOUBTFUL_WEIGHT
             },
             reliable,
         }
@@ -261,10 +260,10 @@ impl<'a> Aligner<'a> {
             .map(|at| self.small_fixed(at % to.width, at / to.width))
             .collect();
         let search = Search {
-            reach: PATCH,
-            window: WINDOW,
+            reach: Self::PATCH,
+            window: Self::WINDOW,
         };
-        features::corners(to, &fixed, PATCH)
+        features::corners(to, &fixed, Self::PATCH)
             .into_iter()
             .filter_map(|at| search.find(to, from, at, guess))
             .collect()
@@ -284,7 +283,7 @@ impl<'a> Aligner<'a> {
         }
         let (a, b) = (self.frames[from].gray(1), self.frames[to].gray(1));
         let search = Search {
-            reach: PATCH * 2,
+            reach: Self::PATCH * 2,
             window: self.scale as isize,
         };
         let around = (coarse.0.round() as isize, coarse.1.round() as isize);
@@ -309,6 +308,7 @@ impl<'a> Aligner<'a> {
 }
 
 fn solve(count: usize, links: &[Link], component: impl Fn(&Link) -> f64) -> Vec<f64> {
+    const REFINEMENTS: usize = 3;
     let mut weights: Vec<f64> = links.iter().map(|link| link.weight).collect();
     let mut solution = vec![0.0; count];
     for _ in 0..REFINEMENTS {

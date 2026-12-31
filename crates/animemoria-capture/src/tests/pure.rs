@@ -2,11 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::Duration;
 
-use animemoria_capture::{
-    CaptureEvent, EventSink, FrameLimiter, FramePlanner, LayoutError, Plane, Process, SizeTracker,
-    WindowInfo, counter_to_time, interleave, owners_of, pack_nv12, pack_rows, ticks_to_time,
+use animemoria_core::{Playback, WindowState};
+
+use crate::audio::interleave;
+use crate::frame::{
+    FrameLimiter, FramePlanner, LayoutError, Plane, SizeTracker, counter_to_time, pack_nv12,
+    pack_rows, ticks_to_time,
 };
-use animemoria_core::{Playback, Reason, resolve_target};
+use crate::processes::{Process, owners_of};
+use crate::{CaptureEvent, EventSink, WindowInfo};
 
 fn packed(bytes: &[u8], row: usize, height: usize, stride: usize) -> Result<Vec<u8>, LayoutError> {
     let mut packed = Vec::new();
@@ -188,7 +192,7 @@ fn a_loop_in_the_process_table_ends() {
 }
 
 #[test]
-fn window_information_feeds_target_resolution() {
+fn window_information_becomes_a_window_state() {
     let window = WindowInfo {
         id: 7,
         title: "player".into(),
@@ -197,10 +201,14 @@ fn window_information_feeds_target_resolution() {
         active: false,
         audible: true,
     };
-    let windows = [window.state(Playback::Unknown)];
     assert_eq!(
-        resolve_target(&windows, None, Duration::ZERO),
-        Some((7, Reason::Audio))
+        window.state(Playback::Playing),
+        WindowState {
+            id: 7,
+            playback: Playback::Playing,
+            audible: true,
+            active: false,
+        }
     );
 }
 

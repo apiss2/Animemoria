@@ -15,25 +15,20 @@ use super::session::exists;
 use super::{find, platform, shareable};
 use crate::{
     CaptureError, Desktop, Process, RecentPids, WindowGeometry, WindowInfo, application_processes,
-    audio_output_pids, frontmost, full_rect, owners_of,
+    audio_output_pids, full_rect, mark, owners_of,
 };
-
-const BROWSERS: [&str; 3] = [
-    "com.google.Chrome",
-    "com.microsoft.edgemac",
-    "org.mozilla.firefox",
-];
-const AUDIBLE_LIFETIME: Duration = Duration::from_millis(2500);
 
 pub struct MacDesktop {
     audible: RefCell<RecentPids>,
 }
 
 impl MacDesktop {
+    const AUDIBLE_LIFETIME: Duration = Duration::from_millis(2500);
+
     pub fn new() -> Result<Self, CaptureError> {
         CGMainDisplayID();
         Ok(Self {
-            audible: RefCell::new(RecentPids::new(AUDIBLE_LIFETIME)),
+            audible: RefCell::new(RecentPids::new(Self::AUDIBLE_LIFETIME)),
         })
     }
 }
@@ -42,16 +37,12 @@ impl Desktop for MacDesktop {
     fn windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
         let mut found: Vec<WindowInfo> =
             shareable()?.windows().iter().filter_map(describe).collect();
-        let ids: Vec<u32> = found.iter().map(|window| window.id as u32).collect();
-        let active = frontmost(&front_to_back()?, &ids).map(u64::from);
+        let order = front_to_back()?;
         let audible = self
             .audible
             .borrow_mut()
             .at(self.now()?, audible_processes)?;
-        for window in &mut found {
-            window.active = active == Some(window.id);
-            window.audible = audible.contains(&window.process_id);
-        }
+        mark(&mut found, &order, &audible);
         Ok(found)
     }
 
@@ -120,6 +111,11 @@ fn describe(window: &SCWindow) -> Option<WindowInfo> {
 }
 
 fn browser(window: &SCWindow) -> bool {
+    const BROWSERS: [&str; 3] = [
+        "com.google.Chrome",
+        "com.microsoft.edgemac",
+        "org.mozilla.firefox",
+    ];
     window
         .owning_application()
         .is_some_and(|app| BROWSERS.contains(&app.bundle_identifier().as_str()))

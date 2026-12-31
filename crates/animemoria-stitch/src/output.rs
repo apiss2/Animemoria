@@ -4,8 +4,6 @@ use std::path::Path;
 
 use crate::{Canvas, StitchError};
 
-const BAND: usize = 256;
-
 impl Canvas {
     pub fn write_png(&self, path: &Path, mut progress: impl FnMut(f32)) -> Result<(), StitchError> {
         let mut partial = path.as_os_str().to_owned();
@@ -15,6 +13,7 @@ impl Canvas {
     }
 
     fn encode(&self, path: &Path, progress: &mut impl FnMut(f32)) -> Result<(), StitchError> {
+        const BAND: usize = 256;
         let (width, height) = self.size();
         let file = File::create(path).map_err(|_| StitchError::Output)?;
         let mut encoder = png::Encoder::new(BufWriter::new(file), width as u32, height as u32);

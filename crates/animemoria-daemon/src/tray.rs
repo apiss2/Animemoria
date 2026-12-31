@@ -1,5 +1,3 @@
-const RECENT: &str = "recent:";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recent {
     pub capture: i64,
@@ -22,6 +20,8 @@ pub enum TrayItem {
 }
 
 impl TrayItem {
+    const RECENT: &str = "recent:";
+
     pub const RECENT_HEADING: &'static str = "最近の撮影";
 
     pub const COMMANDS: [(Self, &'static str); 4] = [
@@ -33,7 +33,7 @@ impl TrayItem {
 
     pub fn id(self) -> String {
         match self {
-            Self::Recent(capture) => format!("{RECENT}{capture}"),
+            Self::Recent(capture) => format!("{}{capture}", Self::RECENT),
             Self::Record => "record".to_owned(),
             Self::OpenFolder => "folder".to_owned(),
             Self::Settings => "settings".to_owned(),
@@ -42,7 +42,7 @@ impl TrayItem {
     }
 
     pub fn parse(id: &str) -> Option<Self> {
-        match id.strip_prefix(RECENT) {
+        match id.strip_prefix(Self::RECENT) {
             Some(capture) => capture.parse().ok().map(Self::Recent),
             None => Self::COMMANDS
                 .into_iter()

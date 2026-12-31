@@ -88,7 +88,7 @@ mod platform {
 mod platform {
     use std::fs::{File, Permissions, TryLockError};
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use interprocess::local_socket::GenericFilePath;
 
@@ -116,16 +116,25 @@ mod platform {
         }
     }
 
+    fn clear(path: &Path) -> io::Result<()> {
+        if path.exists() {
+            std::fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
+    fn open(endpoint: &Endpoint, path: &Path) -> Result<Listener, IpcError> {
+        let listener = create(ListenerOptions::new().name(name(endpoint)?))?;
+        std::fs::set_permissions(path, Permissions::from_mode(0o600))?;
+        Ok(listener)
+    }
+
     pub fn listen(endpoint: &Endpoint) -> Result<Server, IpcError> {
         let claim = claim(endpoint)?;
         let path = path(endpoint);
-        if path.exists() {
-            std::fs::remove_file(&path)?;
-        }
-        let listener = create(ListenerOptions::new().name(name(endpoint)?))?;
-        std::fs::set_permissions(&path, Permissions::from_mode(0o600))?;
+        clear(&path)?;
         Ok(Server {
-            listener,
+            listener: open(endpoint, &path)?,
             _claim: claim,
         })
     }

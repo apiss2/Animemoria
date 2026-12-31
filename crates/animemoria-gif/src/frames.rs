@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-const CHANGED_LEVEL: u8 = 24;
-const CHANGED_PER_PIXELS: usize = 5000;
+pub(crate) const DELAY_UNIT: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
@@ -17,6 +16,8 @@ pub fn dedupe(frames: &mut Vec<Frame>, next: Frame) {
 }
 
 fn same_picture(left: &[u8], right: &[u8]) -> bool {
+    const CHANGED_LEVEL: u8 = 24;
+    const CHANGED_PER_PIXELS: usize = 5000;
     if left.len() != right.len() {
         return false;
     }
@@ -43,4 +44,22 @@ pub fn ping_pong(mut frames: Vec<Frame>) -> Vec<Frame> {
     };
     frames.extend(back);
     frames
+}
+
+pub fn delays(shown: &[Duration]) -> Vec<u16> {
+    const SHORTEST: u128 = 2;
+    let unit = DELAY_UNIT.as_nanos();
+    let mut wanted = 0;
+    let mut given = 0;
+    shown
+        .iter()
+        .map(|span| {
+            wanted += span.as_nanos();
+            let due = (wanted + unit / 2) / unit;
+            let delay = due.saturating_sub(given).max(SHORTEST);
+            let delay = u16::try_from(delay).unwrap_or(u16::MAX);
+            given += u128::from(delay);
+            delay
+        })
+        .collect()
 }

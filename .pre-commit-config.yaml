@@ -23,6 +23,13 @@ repos:
         files: ^(crates/animemoria-ui/|crates/animemoria-core/src/settings\.rs$)
         pass_filenames: false
         stages: [pre-commit]
+      - id: no-comments
+        name: no comments
+        entry: cargo test -p animemoria-core --test no_comments --locked
+        language: system
+        files: ^crates/.*/src/.*\.rs$|^extension/.*\.js$
+        pass_filenames: false
+        stages: [pre-commit]
       - id: extension
         name: extension tests
         entry: node --test extension/test/adapters.test.js

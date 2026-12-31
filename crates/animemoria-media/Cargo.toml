@@ -1,6 +1,6 @@
 [package]
 name = "animemoria-media"
-version = "0.0.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -9,11 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-animemoria-core = { version = "0.0.0", path = "../animemoria-core" }
-png = "0.18"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-thiserror = "2.0.27"
+animemoria-core = { path = "../animemoria-core" }
+png = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = { workspace = true }

@@ -1,7 +1,8 @@
 use std::sync::mpsc::channel;
 use std::thread;
 
-use animemoria_daemon::{Event, serve, show_running_instance};
+use crate::Event;
+use crate::server::{serve, show_running_instance};
 use animemoria_ipc::{Connection, Endpoint, Message, Server};
 
 #[test]

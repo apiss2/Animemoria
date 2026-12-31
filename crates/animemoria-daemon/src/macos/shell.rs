@@ -10,20 +10,22 @@ use animemoria_daemon::{Clipboard, Files, Notifier, Osd, Shortcuts, Tray, TrayMe
 use arboard::ImageData;
 
 use super::banner::Notice;
-use super::host::UiCommand;
+use super::host::{UiCommand, View};
 
 #[derive(Clone)]
 pub struct HostProxy(pub Sender<UiCommand>);
 
 impl Osd for HostProxy {
     fn show(&self, text: &str) {
-        self.0.send(UiCommand::Osd(text.to_owned())).ok();
+        self.0
+            .send(UiCommand::Show(View::Osd(text.to_owned())))
+            .ok();
     }
 }
 
 impl Tray for HostProxy {
     fn show(&self, menu: &TrayMenu) {
-        self.0.send(UiCommand::Menu(menu.clone())).ok();
+        self.0.send(UiCommand::Show(View::Menu(menu.clone()))).ok();
     }
 }
 
@@ -55,7 +57,7 @@ impl Notifier for HostProxy {
             body: body.to_owned(),
             capture,
         };
-        self.0.send(UiCommand::Notify(notice)).ok();
+        self.0.send(UiCommand::Show(View::Notice(notice))).ok();
     }
 }
 

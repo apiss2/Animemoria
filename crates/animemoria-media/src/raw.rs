@@ -4,18 +4,6 @@ use std::time::Duration;
 
 use crate::PixelLayout;
 
-const LARGE_FRAME_PIXELS: u64 = 2560 * 1600;
-const RETAIN: Duration = Duration::from_secs(1);
-const RETAIN_LARGE: Duration = Duration::from_millis(500);
-const SIMILAR_WINDOW: Duration = Duration::from_millis(500);
-const MAX_BYTES: usize = 200_000_000;
-const MAX_BYTES_LARGE: usize = 400_000_000;
-const FULL_HD_PIXELS: u64 = 1920 * 1200;
-const MAX_CANDIDATES: usize = 15;
-const SAMPLE_POINTS: usize = 320 * 180;
-const SAMPLE_TOLERANCE: u8 = 8;
-const CHANGED_PER_MILLE: usize = 1;
-
 #[derive(Debug, Clone)]
 pub struct RawFrame {
     pub at: Duration,
@@ -50,6 +38,9 @@ impl RawFrame {
 }
 
 fn similar(a: &[u8], b: &[u8]) -> bool {
+    const SAMPLE_POINTS: usize = 320 * 180;
+    const SAMPLE_TOLERANCE: u8 = 8;
+    const CHANGED_PER_MILLE: usize = 1;
     let step = (a.len() / SAMPLE_POINTS).max(1) | 1;
     let samples = a.iter().zip(b).step_by(step);
     let total = samples.len();
@@ -66,6 +57,29 @@ pub struct RawFrameRing {
 }
 
 impl RawFrameRing {
+    const SIMILAR_WINDOW: Duration = Duration::from_millis(500);
+    const MAX_CANDIDATES: usize = 15;
+
+    fn limits(pixels: u64) -> (Duration, usize) {
+        const LARGE_FRAME_PIXELS: u64 = 2560 * 1600;
+        const RETAIN: Duration = Duration::from_secs(1);
+        const RETAIN_LARGE: Duration = Duration::from_millis(500);
+        const MAX_BYTES: usize = 200_000_000;
+        const MAX_BYTES_LARGE: usize = 400_000_000;
+        const FULL_HD_PIXELS: u64 = 1920 * 1200;
+        let retain = if pixels > LARGE_FRAME_PIXELS {
+            RETAIN_LARGE
+        } else {
+            RETAIN
+        };
+        let max_bytes = if pixels > FULL_HD_PIXELS {
+            MAX_BYTES_LARGE
+        } else {
+            MAX_BYTES
+        };
+        (retain, max_bytes)
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -77,7 +91,7 @@ impl RawFrameRing {
         if repeated {
             return;
         }
-        let (retain, max_bytes) = limits(frame.pixel_count());
+        let (retain, max_bytes) = Self::limits(frame.pixel_count());
         let oldest = frame.at.saturating_sub(retain);
         self.bytes += frame.pixels.len();
         self.frames.push_back(frame);
@@ -107,8 +121,8 @@ impl RawFrameRing {
     }
 
     pub fn candidates(&self, selected: Duration) -> Vec<&RawFrame> {
-        let first = self.shown_at(selected.saturating_sub(SIMILAR_WINDOW));
-        let until = selected + SIMILAR_WINDOW;
+        let first = self.shown_at(selected.saturating_sub(RawFrameRing::SIMILAR_WINDOW));
+        let until = selected + RawFrameRing::SIMILAR_WINDOW;
         let mut unique: Vec<&RawFrame> = Vec::new();
         for frame in self.frames.range(first..).take_while(|f| f.at <= until) {
             match unique.last() {
@@ -126,23 +140,9 @@ impl RawFrameRing {
     }
 }
 
-fn limits(pixels: u64) -> (Duration, usize) {
-    let retain = if pixels > LARGE_FRAME_PIXELS {
-        RETAIN_LARGE
-    } else {
-        RETAIN
-    };
-    let max_bytes = if pixels > FULL_HD_PIXELS {
-        MAX_BYTES_LARGE
-    } else {
-        MAX_BYTES
-    };
-    (retain, max_bytes)
-}
-
 fn nearest(mut frames: Vec<&RawFrame>, selected: Duration) -> Vec<&RawFrame> {
     let distance = |frame: &&RawFrame| frame.at.abs_diff(selected);
-    while frames.len() > MAX_CANDIDATES {
+    while frames.len() > RawFrameRing::MAX_CANDIDATES {
         let ends = [frames.first(), frames.last()].map(|end| end.map(distance));
         if ends[0] > ends[1] {
             frames.remove(0);

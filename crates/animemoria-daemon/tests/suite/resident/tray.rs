@@ -95,3 +95,43 @@ fn the_save_folder_is_revealed_from_the_tray() {
     assert_eq!(rig.seen().revealed, std::slice::from_ref(&folder));
     assert!(folder.is_dir());
 }
+
+#[test]
+fn a_save_folder_that_cannot_be_made_is_reported_and_kept_as_the_problem() {
+    let mut rig = Rig::new(anime(true));
+    std::fs::create_dir_all(&rig.layout.pictures).unwrap();
+    std::fs::write(rig.layout.pictures.join("Animemoria"), "a file").unwrap();
+    rig.choose(TrayItem::OpenFolder);
+    assert_eq!(rig.seen().notices, ["フォルダを開けません"]);
+    rig.at(0);
+    rig.play((1..=40).map(|step| step * 100));
+    rig.press(Action::SaveReplay);
+    rig.finish();
+    assert_eq!(
+        rig.seen().notices.last().unwrap(),
+        "リプレイを保存できません"
+    );
+    let Message::State(state) = rig.ask(Message::GetState) else {
+        panic!("no state");
+    };
+    assert!(
+        state
+            .problem
+            .unwrap()
+            .starts_with("リプレイを保存できません: ")
+    );
+    rig.choose(TrayItem::Record);
+    rig.play((41..=80).map(|step| step * 100));
+    rig.choose(TrayItem::Record);
+    rig.play((81..=90).map(|step| step * 100));
+    rig.finish();
+    assert_eq!(rig.seen().notices.last().unwrap(), "録画を保存できません");
+}
+
+#[test]
+fn a_screen_that_cannot_be_opened_is_reported() {
+    let mut rig = Rig::new(Vec::new());
+    rig.seen().refuse_screens = true;
+    rig.choose(TrayItem::Settings);
+    assert_eq!(rig.seen().notices, ["画面を開けません"]);
+}

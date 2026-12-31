@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use animemoria_capture::{RecentPids, application_processes, audio_output_pids, owners_of};
+use crate::playing::{RecentPids, application_processes, audio_output_pids};
+use crate::processes::owners_of;
 
 const ASSERTIONS: &str = r#"
 Listed by owning process:

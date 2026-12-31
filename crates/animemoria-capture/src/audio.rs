@@ -1,14 +1,6 @@
-use thiserror::Error;
+use crate::frame::LayoutError;
 
 const SAMPLE_BYTES: usize = 4;
-
-#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
-pub enum LayoutError {
-    #[error("audio buffers do not match the channel layout")]
-    Audio,
-    #[error("plane does not match its row layout")]
-    Plane,
-}
 
 pub fn interleave(planes: &[(u32, &[u8])], channels: u8) -> Result<Vec<u8>, LayoutError> {
     let count = usize::from(channels);
