@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
@@ -13,7 +12,7 @@ use objc2_foundation::{MainThreadMarker, NSDate, NSString};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-use super::chooser::Chooser;
+use super::banner::{Banner, Notice};
 use super::osd::Osd;
 
 const STEP_SECONDS: f64 = 0.015;
@@ -24,7 +23,8 @@ pub enum UiCommand {
     Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
     Menu(TrayMenu),
     Osd(String),
-    Choose(Box<dyn FnOnce(PathBuf) + Send>),
+    Notify(Notice),
+    Fail(Notice),
     Quit,
 }
 
@@ -110,7 +110,8 @@ struct Host {
     items: Items,
     tray: TrayIcon,
     osd: Osd,
-    chooser: Chooser,
+    banner: Banner,
+    closing: bool,
 }
 
 impl Host {
@@ -125,12 +126,13 @@ impl Host {
             }
         }
         self.osd.expire();
+        self.banner.expire();
         while let Ok(command) = self.commands.try_recv() {
             if !self.obey(command) {
                 return false;
             }
         }
-        true
+        !self.closing || self.banner.shown()
     }
 
     fn send(&self, input: Input) {
@@ -144,7 +146,11 @@ impl Host {
             }
             UiCommand::Menu(menu) => self.describe(&menu),
             UiCommand::Osd(text) => self.osd.show(&text),
-            UiCommand::Choose(chosen) => self.chooser.show(chosen),
+            UiCommand::Notify(notice) => self.banner.show(notice),
+            UiCommand::Fail(notice) => {
+                self.banner.show(notice);
+                self.closing = true;
+            }
             UiCommand::Quit => return false,
         }
         true
@@ -210,7 +216,7 @@ fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
         .build()?)
 }
 
-fn pump(application: &NSApplication) {
+fn pump(application: &NSApplication, host: &mut Host) {
     let mode = NSString::from_str(DEFAULT_MODE);
     let mut until = NSDate::dateWithTimeIntervalSinceNow(STEP_SECONDS);
     while let Some(event) = application.nextEventMatchingMask_untilDate_inMode_dequeue(
@@ -219,6 +225,9 @@ fn pump(application: &NSApplication) {
         &mode,
         true,
     ) {
+        if let Some(capture) = host.banner.click(&event) {
+            host.send(Input::Open(capture));
+        }
         application.sendEvent(&event);
         until = NSDate::distantPast();
     }
@@ -243,10 +252,11 @@ pub fn run(events: Sender<Event>, commands: Receiver<UiCommand>) -> Result<(), B
         tray: tray(&items)?,
         items,
         osd: Osd::new(marker),
-        chooser: Chooser::new(marker),
+        banner: Banner::new(marker),
+        closing: false,
     };
     while host.step() {
-        pump(&application);
+        pump(&application, &mut host);
     }
     Ok(())
 }

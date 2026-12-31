@@ -1,4 +1,4 @@
-mod chooser;
+mod banner;
 mod core;
 mod host;
 mod media;

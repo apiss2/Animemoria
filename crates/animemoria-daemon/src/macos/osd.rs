@@ -24,7 +24,8 @@ pub struct Osd {
 
 impl Osd {
     pub fn new(marker: MainThreadMarker) -> Self {
-        let panel = panel(marker);
+        let panel = panel(marker, NSSize::new(WIDTH, HEIGHT));
+        panel.setIgnoresMouseEvents(true);
         let label = label(marker);
         if let Some(content) = panel.contentView() {
             content.addSubview(&label);
@@ -64,8 +65,8 @@ impl Osd {
     }
 }
 
-fn panel(marker: MainThreadMarker) -> Retained<NSPanel> {
-    let area = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(WIDTH, HEIGHT));
+pub(super) fn panel(marker: MainThreadMarker, size: NSSize) -> Retained<NSPanel> {
+    let area = NSRect::new(NSPoint::new(0.0, 0.0), size);
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(marker),
         area,
@@ -78,7 +79,6 @@ fn panel(marker: MainThreadMarker) -> Retained<NSPanel> {
     panel.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
         0.09, 0.09, 0.13, 0.86,
     )));
-    panel.setIgnoresMouseEvents(true);
     panel.setHidesOnDeactivate(false);
     panel.setCollectionBehavior(
         NSWindowCollectionBehavior::CanJoinAllSpaces

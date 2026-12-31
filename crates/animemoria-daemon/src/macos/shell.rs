@@ -1,25 +1,16 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
-use std::thread;
 
 use animemoria_core::Action;
 use animemoria_daemon::{Clipboard, Files, Notifier, Osd, Shortcuts, Tray, TrayMenu};
 use arboard::ImageData;
 
+use super::banner::Notice;
 use super::host::UiCommand;
-
-const NOTIFICATION: [&str; 6] = [
-    "-e",
-    "on run argv",
-    "-e",
-    "display notification (item 2 of argv) with title (item 1 of argv)",
-    "-e",
-    "end run",
-];
 
 #[derive(Clone)]
 pub struct HostProxy(pub Sender<UiCommand>);
@@ -37,10 +28,6 @@ impl Tray for HostProxy {
 }
 
 impl Files for HostProxy {
-    fn choose(&self, chosen: Box<dyn FnOnce(PathBuf) + Send>) {
-        self.0.send(UiCommand::Choose(chosen)).ok();
-    }
-
     fn open_folder(&self, folder: &Path) -> io::Result<()> {
         let status = Command::new("open").arg(folder).status()?;
         if status.success() {
@@ -61,16 +48,14 @@ impl Shortcuts for HostProxy {
     }
 }
 
-pub struct ScriptNotifier;
-
-impl Notifier for ScriptNotifier {
-    fn notify(&self, title: &str, body: &str) {
-        let mut command = Command::new("osascript");
-        command.args(NOTIFICATION).args([title, body]);
-        thread::spawn(move || match command.status() {
-            Ok(status) if status.success() => {}
-            outcome => tracing::warn!(?outcome, "notification was not shown"),
-        });
+impl Notifier for HostProxy {
+    fn notify(&self, title: &str, body: &str, capture: Option<i64>) {
+        let notice = Notice {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            capture,
+        };
+        self.0.send(UiCommand::Notify(notice)).ok();
     }
 }
 

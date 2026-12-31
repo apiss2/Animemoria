@@ -88,7 +88,7 @@ cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native
 
 `target/release/animemoria-daemon` を起動するとメニューバーに常駐します。初回は画面収録の許可が必要です。FFmpeg は実行ファイルと同じ場所の `ffmpeg`、環境変数 `ANIMEMORIA_FFMPEG`、`PATH` の順に使います。
 
-リプレイの動作とショートカットは Windows と同じで、`Ctrl` は control キーです。登録できないショートカットは通知されます。メニューバーのアイコンからは Windows のトレイメニューと同じ操作を選べます。
+リプレイの動作とショートカットは Windows と同じで、`Ctrl` は control キーです。登録できないショートカットは通知されます。メニューバーのアイコンからは Windows のトレイメニューと同じ操作を選べます。通知は画面右上に表示され、保存の完了通知をクリックすると編集画面が開きます。
 
 対象ウィンドウのある操作スペースを表示していない間は、映像が止まったまま音声だけが記録されます。録画中に対象ウィンドウを閉じる、最小化する、非表示にすると、そこまでを保存して録画を終えます。
 

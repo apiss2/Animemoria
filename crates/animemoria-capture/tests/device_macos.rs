@@ -419,6 +419,7 @@ fn a_window_on_another_space_stays_listed_and_a_hidden_one_does_not() {
     let desktop = MacDesktop::new().unwrap();
     let mut watched = Player::bars("animemoria-watched");
     let found = window(&desktop, "animemoria-watched");
+    assert!(!found.browser);
     let mut cover = Player::bars("animemoria-cover");
     window(&desktop, "animemoria-cover");
     let listed = || {

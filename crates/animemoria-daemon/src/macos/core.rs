@@ -4,14 +4,15 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use animemoria_capture::{MacAudio, MacDesktop, MacVideo};
 use animemoria_daemon::{
-    Event, Layout, Notifier, Platform, Resident, Setup, Shell, UiProcess, run as serve_events,
+    Event, Layout, Platform, Resident, Setup, Shell, UiProcess, run as serve_events,
 };
 use animemoria_media::{VideoEncoder, detect_encoder};
 use chrono::Local;
 
+use super::banner::Notice;
 use super::host::UiCommand;
 use super::media::NoMedia;
-use super::shell::{HostProxy, MacClipboard, ScriptNotifier};
+use super::shell::{HostProxy, MacClipboard};
 
 pub fn run(
     layout: Layout,
@@ -20,22 +21,27 @@ pub fn run(
     inbox: &Receiver<Event>,
     commands: Sender<UiCommand>,
 ) {
-    let notifier = Arc::new(ScriptNotifier);
-    match resident(layout, ffmpeg, events, notifier.clone(), &commands) {
-        Ok(resident) => serve_events(resident, inbox),
+    let last = match resident(layout, ffmpeg, events, &commands) {
+        Ok(resident) => {
+            serve_events(resident, inbox);
+            UiCommand::Quit
+        }
         Err(error) => {
             tracing::error!(%error, "resident cannot start");
-            notifier.notify("Animemoria を開始できません", &error.to_string());
+            UiCommand::Fail(Notice {
+                title: "Animemoria を開始できません".to_owned(),
+                body: error.to_string(),
+                capture: None,
+            })
         }
-    }
-    commands.send(UiCommand::Quit).ok();
+    };
+    commands.send(last).ok();
 }
 
 fn resident(
     layout: Layout,
     ffmpeg: PathBuf,
     events: Sender<Event>,
-    notifier: Arc<ScriptNotifier>,
     commands: &Sender<UiCommand>,
 ) -> Result<Resident, Box<dyn std::error::Error>> {
     let encoder = detect_encoder(&ffmpeg, VideoEncoder::MACOS)?;
@@ -47,7 +53,7 @@ fn resident(
             audio: Box::new(MacAudio),
             media: Box::new(NoMedia),
         },
-        shell: shell(notifier, commands)?,
+        shell: shell(commands)?,
         layout,
         ffmpeg,
         encoder,
@@ -57,11 +63,11 @@ fn resident(
     Ok(resident)
 }
 
-fn shell(notifier: Arc<ScriptNotifier>, commands: &Sender<UiCommand>) -> std::io::Result<Shell> {
+fn shell(commands: &Sender<UiCommand>) -> std::io::Result<Shell> {
     let proxy = HostProxy(commands.clone());
     let ui = std::env::current_exe()?.with_file_name("animemoria-ui");
     Ok(Shell {
-        notifier,
+        notifier: Arc::new(proxy.clone()),
         clipboard: Arc::new(MacClipboard),
         osd: Box::new(proxy.clone()),
         shortcuts: Box::new(proxy.clone()),
