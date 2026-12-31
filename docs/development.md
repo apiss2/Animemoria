@@ -74,6 +74,8 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 | `-FfmpegPath <file>` | 同梱する `ffmpeg.exe`。単体で動く静的リンク版を指定します |
 | `-FfmpegLicense <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
 
+`-FfmpegLicense` のファイルには、LGPL の本文に加えて、同梱する FFmpeg のバージョン、入手元、公式ソースの URL を書きます。
+
 ```powershell
 ./packaging/windows/package.ps1 -TelemetryEndpoint "https://<送り先のホスト>"
 ```
