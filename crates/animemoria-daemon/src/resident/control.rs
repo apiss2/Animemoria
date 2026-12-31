@@ -1,5 +1,6 @@
 use animemoria_core::{ReplayState, Settings};
 use animemoria_ipc::{Message, ResidentState, Screen};
+use animemoria_media::Recorder;
 
 use super::Resident;
 
@@ -67,6 +68,7 @@ impl Resident {
         let encoding = |s: &Settings| s.bitrate_mbps;
         let changed = encoding(&next) != encoding(&self.settings);
         if changed {
+            self.record_with(Recorder::seal);
             self.stop_recording();
         }
         self.settings = next;

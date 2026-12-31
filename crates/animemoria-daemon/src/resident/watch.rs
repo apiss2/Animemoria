@@ -238,7 +238,10 @@ impl Resident {
         self.record_with(|r| r.tick(now));
     }
 
-    fn record_with(&mut self, step: impl FnOnce(&mut Recorder) -> Result<(), MediaError>) {
+    pub(super) fn record_with(
+        &mut self,
+        step: impl FnOnce(&mut Recorder) -> Result<(), MediaError>,
+    ) {
         let Some(active) = self.live.active.as_mut() else {
             return;
         };
