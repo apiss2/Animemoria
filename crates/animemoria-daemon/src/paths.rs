@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use animemoria_core::{Episode, Work, folder_name};
@@ -40,13 +41,29 @@ pub fn resolve_ffmpeg(
     program_directory: &Path,
     executable: &str,
     configured: Option<PathBuf>,
+    searched: &[PathBuf],
     exists: impl Fn(&Path) -> bool,
 ) -> PathBuf {
     let bundled = program_directory.join(executable);
     if exists(&bundled) {
         return bundled;
     }
-    configured.unwrap_or_else(|| executable.into())
+    configured
+        .or_else(|| {
+            searched
+                .iter()
+                .map(|directory| directory.join(executable))
+                .find(|candidate| exists(candidate))
+        })
+        .unwrap_or_else(|| executable.into())
+}
+
+pub fn ffmpeg_directories(path: Option<&OsStr>) -> Vec<PathBuf> {
+    const HOMEBREW: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+    path.into_iter()
+        .flat_map(std::env::split_paths)
+        .chain(HOMEBREW.map(PathBuf::from))
+        .collect()
 }
 
 pub fn capture_path(

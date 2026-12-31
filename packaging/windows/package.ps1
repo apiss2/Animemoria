@@ -5,7 +5,9 @@ param(
     [ValidatePattern('^(https://[^/]+|http://(127\.0\.0\.1|localhost)(:\d+)?)/?$')]
     [string]$TelemetryEndpoint,
     [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf })]
-    [string]$FfmpegPath
+    [string]$FfmpegPath,
+    [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf })]
+    [string]$FfmpegLicense
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +16,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 $ffmpeg = if ($FfmpegPath) { (Resolve-Path -LiteralPath $FfmpegPath).Path }
+$license = if ($FfmpegLicense) { (Resolve-Path -LiteralPath $FfmpegLicense).Path }
 $target = 'x86_64-pc-windows-msvc'
 $programs = 'animemoria-daemon', 'animemoria-ui', 'animemoria-native-host'
 $flags = @(
@@ -48,6 +51,7 @@ try {
         }
         Copy-Item 'extension/adapters/*.js' "$root/extension/adapters"
         Copy-Item 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md' $root
+        if ($license) { Copy-Item -LiteralPath $license "$root/FFMPEG-LICENSE.txt" }
         Copy-Item 'docs/usage.md', 'docs/settings.md', 'docs/extension.md', 'docs/development.md' "$root/docs"
         node packaging/third-party-licenses.mjs $target "$root/THIRD-PARTY-LICENSES.txt"
 

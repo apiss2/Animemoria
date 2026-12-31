@@ -75,6 +75,9 @@ const section = (item, texts) =>
     .filter(Boolean)
     .join("\n");
 
+const header =
+  "For MIT or Apache-2.0 crates without their own license file, see the accompanying LICENSE-MIT and LICENSE-APACHE.";
+
 export const render = (items) => {
   const sections = items.map((item) => {
     const texts = legalTexts(item);
@@ -83,7 +86,7 @@ export const render = (items) => {
     if (!allowed) throw new Error(`${item.name} ${item.version} is only available under the GPL or AGPL`);
     return section(item, texts);
   });
-  return `${sections.join("\n\n")}\n`;
+  return `${[header, ...sections].join("\n\n")}\n`;
 };
 
 const main = ([target, output]) => {

@@ -86,6 +86,7 @@ test("license files are copied and a GPL crate stops the list", () => {
       manifest_path: join(directory, "Cargo.toml"),
     };
     const listed = render([item]);
+    assert.match(listed.split("\n")[0], /LICENSE-MIT and LICENSE-APACHE/);
     assert.match(listed, /sample 2\.0\.0\nLicense: MIT\n/);
     assert.match(listed, /--- LICENSE-MIT ---\npermission text/);
     assert.ok(!listed.includes(directory));

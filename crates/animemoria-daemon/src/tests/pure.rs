@@ -7,7 +7,7 @@ use animemoria_ipc::VideoBox;
 use animemoria_media::{PixelLayout, RawFrame};
 use chrono::{Local, TimeZone};
 
-use crate::paths::{capture_path, resolve_ffmpeg};
+use crate::paths::{capture_path, ffmpeg_directories, resolve_ffmpeg};
 use crate::region::{crop_ratio, region};
 use crate::resident::choose_target;
 use crate::telemetry::{Sent, pause};
@@ -110,12 +110,46 @@ fn only_a_real_cut_asks_for_cropping() {
 fn prefers_the_bundled_encoder_then_the_configured_one() {
     let directory = Path::new("app");
     let configured = Some(PathBuf::from("elsewhere/ffmpeg"));
-    let bundled = resolve_ffmpeg(directory, "ffmpeg", configured.clone(), |_| true);
+    let searched = [PathBuf::from("first")];
+    let bundled = resolve_ffmpeg(directory, "ffmpeg", configured.clone(), &searched, |_| true);
     assert_eq!(bundled, directory.join("ffmpeg"));
-    let chosen = resolve_ffmpeg(directory, "ffmpeg", configured, |_| false);
+    let chosen = resolve_ffmpeg(directory, "ffmpeg", configured, &searched, |candidate| {
+        !candidate.starts_with(directory)
+    });
     assert_eq!(chosen, PathBuf::from("elsewhere/ffmpeg"));
-    let searched = resolve_ffmpeg(directory, "ffmpeg", None, |_| false);
-    assert_eq!(searched, PathBuf::from("ffmpeg"));
+}
+
+#[test]
+fn searches_the_directories_in_order_before_giving_up() {
+    let directory = Path::new("app");
+    let searched = [PathBuf::from("first"), PathBuf::from("second")];
+    let search = |present: &[&str]| {
+        let present: Vec<PathBuf> = present
+            .iter()
+            .map(|name| Path::new(name).join("ffmpeg"))
+            .collect();
+        resolve_ffmpeg(directory, "ffmpeg", None, &searched, |candidate| {
+            present.iter().any(|path| path == candidate)
+        })
+    };
+    assert_eq!(search(&["first", "second"]), searched[0].join("ffmpeg"));
+    assert_eq!(search(&["second"]), searched[1].join("ffmpeg"));
+    assert_eq!(search(&[]), PathBuf::from("ffmpeg"));
+}
+
+#[test]
+fn looks_in_the_homebrew_directories_after_the_path() {
+    let homebrew = [
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+    ];
+    let path = std::env::join_paths(["first", "second"]).unwrap();
+    let expected = [PathBuf::from("first"), PathBuf::from("second")];
+    assert_eq!(
+        ffmpeg_directories(Some(&path)),
+        [expected, homebrew.clone()].concat()
+    );
+    assert_eq!(ffmpeg_directories(None), homebrew);
 }
 
 #[test]

@@ -72,6 +72,7 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 | `-OutDir <dir>` | 出力先 |
 | `-TelemetryEndpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
 | `-FfmpegPath <file>` | 同梱する `ffmpeg.exe`。単体で動く静的リンク版を指定します |
+| `-FfmpegLicense <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
 
 ```powershell
 ./packaging/windows/package.ps1 -TelemetryEndpoint "https://<送り先のホスト>"
@@ -80,15 +81,24 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 ## macOS の配布パッケージ
 実行すると、`dist` に `Animemoria-v<バージョン>-macos-<arch>.dmg` ができます。`<arch>` は実行した Mac の `arm64` か `x64` です。
 
+`ffmpeg` を同梱するには、LGPL 版の `ffmpeg` を作ってから指定します。`dist/ffmpeg` に `ffmpeg` と `FFMPEG-LICENSE.txt` ができます。Intel の Mac では `nasm` が必要です。
+
 ```bash
-./packaging/macos/package.sh
+./packaging/macos/build-ffmpeg.sh
 ```
+
+```bash
+./packaging/macos/package.sh --ffmpeg dist/ffmpeg/ffmpeg --ffmpeg-license dist/ffmpeg/FFMPEG-LICENSE.txt
+```
+
+同梱版の `ffmpeg` は AV1 の動画を読めません。
 
 | 引数 | 内容 |
 | --- | --- |
 | `--out-dir <dir>` | 出力先 |
 | `--telemetry-endpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
 | `--ffmpeg <file>` | 同梱する `ffmpeg`。単体で動く静的リンク版を指定します |
+| `--ffmpeg-license <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
 | `--sign <identity>` | 署名に使う Developer ID。指定しないときは ad-hoc 署名になります |
 
 ```bash

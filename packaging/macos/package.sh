@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: package.sh [--out-dir <dir>] [--telemetry-endpoint <url>] [--ffmpeg <file>] [--sign <identity>]" >&2
+    echo "usage: package.sh [--out-dir <dir>] [--telemetry-endpoint <url>] [--ffmpeg <file>] [--ffmpeg-license <file>] [--sign <identity>]" >&2
     exit 2
 }
 
@@ -10,6 +10,7 @@ repository=$(cd "$(dirname "$0")/../.." && pwd)
 out_dir="$repository/dist"
 endpoint=""
 ffmpeg=""
+ffmpeg_license=""
 identity="-"
 
 while [[ $# -gt 0 ]]; do
@@ -18,6 +19,7 @@ while [[ $# -gt 0 ]]; do
         --out-dir) out_dir=$2 ;;
         --telemetry-endpoint) endpoint=$2 ;;
         --ffmpeg) ffmpeg=$2 ;;
+        --ffmpeg-license) ffmpeg_license=$2 ;;
         --sign) identity=$2 ;;
         *) usage ;;
     esac
@@ -29,10 +31,12 @@ if [[ -n $endpoint ]]; then
     [[ $endpoint =~ $pattern ]] || { echo "invalid telemetry endpoint: $endpoint" >&2; exit 2; }
     export ANIMEMORIA_TELEMETRY_ENDPOINT=$endpoint
 fi
-if [[ -n $ffmpeg ]]; then
-    [[ -f $ffmpeg ]] || { echo "no such file: $ffmpeg" >&2; exit 2; }
-    ffmpeg=$(cd "$(dirname "$ffmpeg")" && pwd)/$(basename "$ffmpeg")
-fi
+absolute() {
+    [[ -f $1 ]] || { echo "no such file: $1" >&2; exit 2; }
+    echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+}
+if [[ -n $ffmpeg ]]; then ffmpeg=$(absolute "$ffmpeg"); fi
+if [[ -n $ffmpeg_license ]]; then ffmpeg_license=$(absolute "$ffmpeg_license"); fi
 mkdir -p "$out_dir"
 out_dir=$(cd "$out_dir" && pwd)
 
@@ -86,6 +90,7 @@ ln -s /Applications "$root/Applications"
 cp extension/{manifest.json,background.js,content.js,report.js} "$root/extension/"
 cp extension/adapters/*.js "$root/extension/adapters/"
 cp LICENSE-MIT LICENSE-APACHE README.md "$root/"
+if [[ -n $ffmpeg_license ]]; then cp "$ffmpeg_license" "$root/FFMPEG-LICENSE.txt"; fi
 cp docs/{usage,settings,extension,development}.md "$root/docs/"
 node packaging/third-party-licenses.mjs "$target" "$root/THIRD-PARTY-LICENSES.txt"
 
