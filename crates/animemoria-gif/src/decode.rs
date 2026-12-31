@@ -7,7 +7,8 @@ use std::time::Duration;
 use animemoria_media::{CropRatio, command};
 
 use crate::frames::{Frame, dedupe};
-use crate::{Attempt, GifError, GifRequest, LONGEST};
+use crate::plan::Attempt;
+use crate::{GifError, GifRequest, LONGEST};
 
 pub(crate) struct Animation {
     pub width: u32,

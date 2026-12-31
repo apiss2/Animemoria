@@ -1,7 +1,7 @@
 use std::thread;
 use std::time::Duration;
 
-use animemoria_daemon::{MediaSession, MediaSessions, timeline_position};
+use animemoria_daemon::{MediaSession, MediaSessions};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -56,4 +56,31 @@ fn playing(session: &Session) -> windows::core::Result<bool> {
 fn position(session: &Session) -> Option<Duration> {
     let position = session.GetTimelineProperties().and_then(|t| t.Position());
     timeline_position(position.ok()?.Duration)
+}
+
+fn timeline_position(ticks: i64) -> Option<Duration> {
+    const NANOS_PER_TICK: u64 = 100;
+    let ticks = u64::try_from(ticks).ok()?;
+    Some(Duration::from_nanos(ticks.saturating_mul(NANOS_PER_TICK)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::timeline_position;
+
+    #[test]
+    fn turns_timeline_ticks_into_a_position() {
+        assert_eq!(timeline_position(-1), None);
+        assert_eq!(timeline_position(0), Some(Duration::ZERO));
+        assert_eq!(
+            timeline_position(12_345_678),
+            Some(Duration::from_nanos(1_234_567_800))
+        );
+        assert_eq!(
+            timeline_position(i64::MAX),
+            Some(Duration::from_nanos(u64::MAX))
+        );
+    }
 }

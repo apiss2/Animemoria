@@ -17,10 +17,6 @@ use winsafe::{self as w, gui};
 
 use super::osd::Osd;
 
-const TIMER: usize = 1;
-const INTERVAL_MILLIS: u32 = 15;
-const ICON_SIZE: u32 = 32;
-
 pub enum UiCommand {
     Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
     Menu(TrayMenu),
@@ -146,6 +142,7 @@ impl Host {
 }
 
 fn icon() -> Result<Icon, Box<dyn Error>> {
+    const ICON_SIZE: u32 = 32;
     let centre = f64::from(ICON_SIZE - 1) / 2.0;
     let pixels = (0..ICON_SIZE * ICON_SIZE)
         .flat_map(|index| {
@@ -233,6 +230,8 @@ pub fn run(events: Sender<Event>, commands: Receiver<UiCommand>) -> Result<(), B
 }
 
 fn attach(window: &gui::WindowMain, host: &Rc<RefCell<Host>>) {
+    const TIMER: usize = 1;
+    const INTERVAL_MILLIS: u32 = 15;
     let created = window.clone();
     window.on().wm_create(move |_| {
         created.hwnd().SetTimer(TIMER, INTERVAL_MILLIS, None)?;

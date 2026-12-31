@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use super::{Outcome, Resident};
 
-const LONGEST: Duration = Duration::from_secs(60);
-
 pub(crate) struct Recording {
     from: Duration,
+}
+
+impl Recording {
+    const LONGEST: Duration = Duration::from_secs(60);
 }
 
 impl Resident {
@@ -35,7 +37,7 @@ impl Resident {
     pub(super) fn limit_recording(&mut self) {
         let full = self
             .recording_seconds()
-            .is_some_and(|seconds| u64::from(seconds) >= LONGEST.as_secs());
+            .is_some_and(|seconds| u64::from(seconds) >= Recording::LONGEST.as_secs());
         if full {
             self.stop_recording();
         }
@@ -53,7 +55,10 @@ impl Resident {
         let Some(active) = self.live.active.as_ref() else {
             return;
         };
-        let end = active.recorder.position().min(recording.from + LONGEST);
+        let end = active
+            .recorder
+            .position()
+            .min(recording.from + Recording::LONGEST);
         let snapshot = active.recorder.clips(recording.from, end);
         let crop = self.replay_crop(active.window);
         self.shell.osd.show("録画停止");

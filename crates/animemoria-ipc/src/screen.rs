@@ -1,9 +1,6 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-const SETTINGS: &str = "--settings";
-const EDIT: &str = "--edit";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
     Settings,
@@ -12,11 +9,14 @@ pub enum Screen {
 }
 
 impl Screen {
+    const SETTINGS: &str = "--settings";
+    const EDIT: &str = "--edit";
+
     pub fn arguments(&self) -> Vec<OsString> {
         match self {
-            Self::Settings => vec![SETTINGS.into()],
-            Self::Capture(id) => vec![EDIT.into(), id.to_string().into()],
-            Self::File(path) => vec![EDIT.into(), path.into()],
+            Self::Settings => vec![Self::SETTINGS.into()],
+            Self::Capture(id) => vec![Self::EDIT.into(), id.to_string().into()],
+            Self::File(path) => vec![Self::EDIT.into(), path.into()],
         }
     }
 
@@ -24,8 +24,8 @@ impl Screen {
         let arguments: Vec<OsString> = arguments.into_iter().collect();
         match arguments.as_slice() {
             [] => Some(Self::Settings),
-            [flag] if flag == SETTINGS => Some(Self::Settings),
-            [flag, target] if flag == EDIT => Some(
+            [flag] if flag == Self::SETTINGS => Some(Self::Settings),
+            [flag, target] if flag == Self::EDIT => Some(
                 target
                     .to_str()
                     .and_then(|text| text.parse().ok())

@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use animemoria_daemon::{Browser, HOST_NAME};
+use animemoria_daemon::Browser;
 
 fn manifest(support: &Path, browser: Browser) -> serde_json::Value {
     let path = support
         .join(browser.support_directory())
-        .join(format!("{HOST_NAME}.json"));
+        .join("dev.animemoria.host.json");
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
@@ -59,7 +59,10 @@ fn a_browser_that_refuses_does_not_keep_the_others_unregistered() {
     std::fs::write(at("support/Google"), "not a folder").unwrap();
     assert!(Browser::register_in(&at("support"), &at("data"), &at("host")).is_err());
     for browser in [Browser::Edge, Browser::Firefox] {
-        assert_eq!(manifest(&at("support"), browser)["name"], HOST_NAME);
+        assert_eq!(
+            manifest(&at("support"), browser)["name"],
+            "dev.animemoria.host"
+        );
     }
 }
 

@@ -1,19 +1,18 @@
 mod decode;
-mod delay;
 mod encode;
-mod error;
 mod frames;
 mod plan;
+#[cfg(test)]
+mod tests;
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use animemoria_media::CropRatio;
+use animemoria_media::{CropRatio, MediaError};
 
-pub use delay::delays;
-pub use error::GifError;
-pub use frames::{Frame, dedupe, ping_pong};
-pub use plan::Attempt;
+use crate::frames::ping_pong;
+use crate::plan::Attempt;
 
 pub const LONGEST: Duration = Duration::from_secs(15);
 
@@ -57,6 +56,22 @@ pub struct GifReport {
     pub bytes: u64,
     pub width: u32,
     pub height: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GifError {
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Media(#[from] MediaError),
+    #[error("video cannot be read: {0}")]
+    Decode(String),
+    #[error("GIF cannot be made: {0}")]
+    Encode(String),
+    #[error("no picture in the chosen range")]
+    Empty,
+    #[error("GIF does not fit in the size limit")]
+    TooLarge,
 }
 
 pub fn export(request: &GifRequest, output: &Path) -> Result<GifReport, GifError> {

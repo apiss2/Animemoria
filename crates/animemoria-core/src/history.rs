@@ -6,34 +6,6 @@ use thiserror::Error;
 
 use crate::{Episode, Work};
 
-const SCHEMA: &str = "
-CREATE TABLE captures (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,
-    saved_path TEXT NOT NULL,
-    created_unix_ms INTEGER NOT NULL
-);
-CREATE TABLE candidate_cache (
-    capture_id INTEGER PRIMARY KEY REFERENCES captures(id) ON DELETE CASCADE,
-    directory TEXT NOT NULL,
-    bytes INTEGER NOT NULL,
-    used INTEGER NOT NULL
-);
-PRAGMA user_version = 1;
-";
-const WORKS: &str = "
-ALTER TABLE captures ADD COLUMN work_title TEXT;
-ALTER TABLE captures ADD COLUMN episode TEXT;
-ALTER TABLE captures ADD COLUMN position_seconds REAL;
-ALTER TABLE captures ADD COLUMN service TEXT;
-ALTER TABLE captures ADD COLUMN confidence REAL;
-PRAGMA user_version = 2;
-";
-const MIGRATIONS: [&str; 2] = [SCHEMA, WORKS];
-const COLUMNS: &str = "SELECT id, kind, saved_path, created_unix_ms, directory,
-    work_title, episode, position_seconds, service, confidence FROM captures
-    LEFT JOIN candidate_cache ON capture_id = id";
-
 #[derive(Debug, Error)]
 pub enum HistoryError {
     #[error(transparent)]
@@ -108,6 +80,34 @@ pub struct History {
 }
 
 impl History {
+    const SCHEMA: &str = "
+CREATE TABLE captures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    saved_path TEXT NOT NULL,
+    created_unix_ms INTEGER NOT NULL
+);
+CREATE TABLE candidate_cache (
+    capture_id INTEGER PRIMARY KEY REFERENCES captures(id) ON DELETE CASCADE,
+    directory TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    used INTEGER NOT NULL
+);
+PRAGMA user_version = 1;
+";
+    const WORKS: &str = "
+ALTER TABLE captures ADD COLUMN work_title TEXT;
+ALTER TABLE captures ADD COLUMN episode TEXT;
+ALTER TABLE captures ADD COLUMN position_seconds REAL;
+ALTER TABLE captures ADD COLUMN service TEXT;
+ALTER TABLE captures ADD COLUMN confidence REAL;
+PRAGMA user_version = 2;
+";
+    const MIGRATIONS: [&str; 2] = [Self::SCHEMA, Self::WORKS];
+    const COLUMNS: &str = "SELECT id, kind, saved_path, created_unix_ms, directory,
+    work_title, episode, position_seconds, service, confidence FROM captures
+    LEFT JOIN candidate_cache ON capture_id = id";
+
     pub fn open(path: &Path) -> Result<Self, HistoryError> {
         let database = Connection::open(path)?;
         database.pragma_update(None, "journal_mode", "WAL")?;
@@ -115,7 +115,7 @@ impl History {
         let version: i64 = database.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         let pending = usize::try_from(version)
             .ok()
-            .and_then(|applied| MIGRATIONS.get(applied..))
+            .and_then(|applied| Self::MIGRATIONS.get(applied..))
             .ok_or(HistoryError::Version(version))?;
         if !pending.is_empty() {
             database.execute_batch(&format!("BEGIN;{}COMMIT;", pending.concat()))?;
@@ -152,14 +152,15 @@ impl History {
     pub fn get(&self, id: i64) -> Result<Option<Capture>, HistoryError> {
         let found = self
             .database
-            .query_row(&format!("{COLUMNS} WHERE id = ?1"), [id], capture)
+            .query_row(&format!("{} WHERE id = ?1", Self::COLUMNS), [id], capture)
             .optional()?;
         Ok(found)
     }
 
     pub fn recent(&self, limit: usize) -> Result<Vec<Capture>, HistoryError> {
         let mut query = self.database.prepare(&format!(
-            "{COLUMNS} ORDER BY created_unix_ms DESC, id DESC LIMIT ?1"
+            "{} ORDER BY created_unix_ms DESC, id DESC LIMIT ?1",
+            Self::COLUMNS
         ))?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = query.query_map([limit], capture)?;

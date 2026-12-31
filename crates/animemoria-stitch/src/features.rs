@@ -1,11 +1,5 @@
 use crate::frame::Gray;
 
-const COLUMNS: usize = 16;
-const ROWS: usize = 10;
-const CORNER_MIN: f32 = 20.0;
-const INLIER_DISTANCE: f64 = 1.0;
-const MATCH_ERROR_MAX: f32 = 40.0;
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Match {
     pub at: (f64, f64),
@@ -35,6 +29,9 @@ fn cornerness(gray: &Gray, x: usize, y: usize) -> f32 {
 }
 
 pub(crate) fn corners(gray: &Gray, fixed: &[bool], reach: usize) -> Vec<(usize, usize)> {
+    const COLUMNS: usize = 16;
+    const ROWS: usize = 10;
+    const CORNER_MIN: f32 = 20.0;
     let margin = reach + 3;
     if gray.width <= margin * 2 || gray.height <= margin * 2 {
         return Vec::new();
@@ -93,6 +90,8 @@ pub(crate) struct Search {
 }
 
 impl Search {
+    const MATCH_ERROR_MAX: f32 = 40.0;
+
     pub fn find(
         &self,
         to: &Gray,
@@ -120,7 +119,7 @@ impl Search {
                 }
             }
         }
-        let (error, dx, dy) = best.filter(|b| b.0 <= MATCH_ERROR_MAX)?;
+        let (error, dx, dy) = best.filter(|b| b.0 <= Self::MATCH_ERROR_MAX)?;
         let near = |x, y| score(x, y).unwrap_or(error);
         Some(Match {
             at: (at.0 as f64, at.1 as f64),
@@ -133,6 +132,7 @@ impl Search {
 }
 
 fn close(a: (f64, f64), b: (f64, f64)) -> bool {
+    const INLIER_DISTANCE: f64 = 1.0;
     (a.0 - b.0).abs() <= INLIER_DISTANCE && (a.1 - b.1).abs() <= INLIER_DISTANCE
 }
 

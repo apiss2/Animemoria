@@ -7,8 +7,6 @@ use animemoria_ipc::{PlaybackReport, VideoBox};
 
 use super::Resident;
 
-const STALE: Duration = Duration::from_secs(5);
-
 pub(crate) struct Heard {
     report: PlaybackReport,
     at: Duration,
@@ -16,10 +14,12 @@ pub(crate) struct Heard {
 }
 
 impl Heard {
+    const STALE: Duration = Duration::from_secs(5);
+
     fn playback(&self, now: Duration) -> Playback {
         if !self.report.playing {
             Playback::StoppedAt(self.stopped_since)
-        } else if now.saturating_sub(self.at) > STALE {
+        } else if now.saturating_sub(self.at) > Self::STALE {
             Playback::StoppedAt(self.at)
         } else {
             Playback::Playing

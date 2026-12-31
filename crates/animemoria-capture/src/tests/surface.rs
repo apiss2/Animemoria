@@ -1,4 +1,4 @@
-use animemoria_capture::{Content, frontmost, full_rect, resize_target};
+use crate::surface::{Content, frontmost, full_rect, resize_target};
 
 fn content(width: f64, height: f64, content_scale: f64) -> Content {
     Content {

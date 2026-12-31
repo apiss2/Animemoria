@@ -4,17 +4,12 @@ use std::time::Duration;
 use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
-use animemoria_core::{DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState};
+use animemoria_core::{
+    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState, resolve_target,
+};
 use animemoria_media::{EncodeSettings, MediaError, RawFrame, RawFrameRing, Recorder, VideoFormat};
 
 use super::Resident;
-use crate::choose_target;
-
-const POLL: Duration = Duration::from_secs(1);
-const TICK: Duration = Duration::from_millis(100);
-const RETRY: Duration = Duration::from_secs(5);
-const EVENT_QUEUE: usize = 64;
-const RETAINED: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub(crate) struct Capturing {
@@ -40,6 +35,7 @@ pub(crate) struct Active {
 
 impl Resident {
     pub(super) fn poll(&mut self, now: Duration) {
+        const POLL: Duration = Duration::from_secs(1);
         if self.polled.is_some_and(|at| now < at + POLL) {
             return;
         }
@@ -135,6 +131,7 @@ impl Resident {
     }
 
     fn open_capture(&self, window: u64) -> Result<Active, CaptureError> {
+        const EVENT_QUEUE: usize = 64;
         let process = self
             .windows
             .find(window)
@@ -158,6 +155,7 @@ impl Resident {
     }
 
     pub(super) fn recorder(&self) -> Recorder {
+        const RETAINED: Duration = Duration::from_secs(60);
         let bytes_per_second = u64::from(self.settings.bitrate_mbps) * 125_000;
         let settings = self.encode_settings();
         let limit = bytes_per_second * (RETAINED.as_secs() + 2) * 3 / 2;
@@ -230,6 +228,7 @@ impl Resident {
     }
 
     pub(super) fn tick(&mut self, now: Duration) {
+        const TICK: Duration = Duration::from_millis(100);
         let running = matches!(self.replay.state(), ReplayState::Running { .. });
         if !running || self.ticked.is_some_and(|at| now < at + TICK) {
             return;
@@ -252,6 +251,7 @@ impl Resident {
     }
 
     fn fail(&mut self, now: Duration, title: &str, error: &str) {
+        const RETRY: Duration = Duration::from_secs(5);
         self.blocked_until = now + RETRY;
         self.release();
         self.report(title, error);
@@ -276,4 +276,21 @@ pub(super) fn stop(sessions: Vec<Box<dyn CaptureSession>>) {
             tracing::warn!(%error, "capture did not stop cleanly");
         }
     }
+}
+
+pub(crate) fn choose_target(
+    windows: &[WindowState],
+    locked: Option<u64>,
+    current: Option<u64>,
+    now: Duration,
+) -> Option<u64> {
+    let find = |id: Option<u64>| windows.iter().find(|window| Some(window.id) == id);
+    let reported = windows.iter().any(|w| w.playback == Playback::Playing);
+    let kept =
+        find(current).filter(|w| w.playback == Playback::Playing || (w.audible && !reported));
+    if let Some(window) = find(locked).or(kept) {
+        return Some(window.id);
+    }
+    let topmost_last: Vec<WindowState> = windows.iter().rev().copied().collect();
+    resolve_target(&topmost_last, None, now).map(|(id, _)| id)
 }

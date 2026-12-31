@@ -7,15 +7,8 @@ use std::time::Duration;
 
 use animemoria_media::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat, command};
 
-use crate::delay::delays;
-use crate::frames::Frame;
+use crate::frames::{DELAY_UNIT, Frame, delays};
 use crate::{GifError, Looping};
-
-const UNIT: Duration = Duration::from_millis(10);
-const NO_SOUND: AudioFormat = AudioFormat {
-    sample_rate: 48_000,
-    channels: 1,
-};
 
 pub(crate) fn gif(
     ffmpeg: &Path,
@@ -75,6 +68,10 @@ fn feed(
     frames: Vec<Frame>,
     delays: &[u16],
 ) -> io::Result<()> {
+    const NO_SOUND: AudioFormat = AudioFormat {
+        sample_rate: 48_000,
+        channels: 1,
+    };
     let mut writer = MatroskaWriter::new(input, format, NO_SOUND)?;
     let mut at = Duration::ZERO;
     for (mut frame, delay) in frames.into_iter().zip(delays) {
@@ -82,7 +79,7 @@ fn feed(
             pixel.swap(0, 2);
         }
         writer.write(Track::Video, at, &frame.rgba)?;
-        at += UNIT * u32::from(*delay);
+        at += DELAY_UNIT * u32::from(*delay);
     }
     Ok(())
 }

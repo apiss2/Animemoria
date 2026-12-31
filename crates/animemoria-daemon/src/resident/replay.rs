@@ -6,9 +6,7 @@ use animemoria_capture::CaptureError;
 use animemoria_media::{CropRatio, Snapshot, export};
 
 use super::{Event, Outcome, Resident};
-use crate::{crop_ratio, region};
-
-const COVERAGE_WAIT: Duration = Duration::from_secs(10);
+use crate::region::{crop_ratio, region};
 
 impl Resident {
     pub(super) fn save_replay(&mut self) {
@@ -61,6 +59,7 @@ impl Resident {
         path: PathBuf,
         outcome: fn(Result<PathBuf, String>) -> Outcome,
     ) {
+        const COVERAGE_WAIT: Duration = Duration::from_secs(10);
         let settings = self.encode_settings();
         let events = self.events.clone();
         thread::spawn(move || {

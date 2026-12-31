@@ -9,9 +9,6 @@ use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
 use super::editor::{Preview, Workspace, copy, in_background as report, show_picture, video_of};
 use super::icons;
 
-const VIEW: (usize, usize) = (960, 556);
-const COPIED_PIXELS_MAX: usize = 40_000_000;
-
 #[derive(Clone, Copy)]
 pub(super) struct PanState {
     pub active: Signal<bool>,
@@ -22,6 +19,9 @@ pub(super) struct PanState {
 }
 
 impl PanState {
+    const VIEW: (usize, usize) = (960, 556);
+    const COPIED_PIXELS_MAX: usize = 40_000_000;
+
     pub fn new() -> Self {
         Self {
             active: signal(false),
@@ -83,7 +83,7 @@ pub(super) fn open(workspace: &Workspace) {
         "合成中",
         move || compose_pan(extract(&tools, &source)?),
         move |composite| {
-            pan.view.set(composite.whole(VIEW));
+            pan.view.set(composite.whole(PanState::VIEW));
             pan.composite.set(Some(composite));
         },
     );
@@ -129,7 +129,7 @@ fn result_area(pan: PanState) -> Div {
             return;
         };
         let holder = Preview::new();
-        show_picture(holder, &composite.shown(pan.view.get(), VIEW));
+        show_picture(holder, &composite.shown(pan.view.get(), PanState::VIEW));
         let mut shown = holder.shown.get_untracked();
         serial.update(|s| *s += 1);
         shown.serial = serial.get_untracked();
@@ -158,7 +158,7 @@ fn zoom_group(pan: PanState) -> Div {
         }))
         .child(tool(icons::fit(), "全体表示", move || {
             if let Some(composite) = pan.composite.get_untracked() {
-                pan.view.set(composite.whole(VIEW));
+                pan.view.set(composite.whole(PanState::VIEW));
             }
         }))
         .child(tool(icons::zoom_in(), "拡大", move || {
@@ -196,7 +196,7 @@ fn copy_composite(workspace: &Workspace) {
         return;
     };
     let (width, height) = composite.size();
-    if width * height > COPIED_PIXELS_MAX {
+    if width * height > PanState::COPIED_PIXELS_MAX {
         workspace
             .message
             .set("大きすぎてコピーできません".to_owned());
@@ -238,7 +238,7 @@ fn save(workspace: &Workspace) {
             })
             .and_then(|()| {
                 let (width, height) = composite.size();
-                if width * height > COPIED_PIXELS_MAX {
+                if width * height > PanState::COPIED_PIXELS_MAX {
                     return Ok("保存しました");
                 }
                 copy(&composite.pixels()).map(|()| "保存とコピー完了")

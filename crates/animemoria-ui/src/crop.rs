@@ -1,8 +1,6 @@
 use animemoria_core::{PixelRect, Size};
 use animemoria_media::CropRatio;
 
-const SMALLEST: u32 = 16;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
     Free,
@@ -111,6 +109,7 @@ impl Crop {
     }
 
     fn resized(&self, right: bool, bottom: bool, (dx, dy): (f64, f64)) -> Self {
+        const SMALLEST: u32 = 16;
         let rect = self.rect;
         let anchor_x = if right { rect.x } else { rect.x + rect.width };
         let anchor_y = if bottom { rect.y } else { rect.y + rect.height };

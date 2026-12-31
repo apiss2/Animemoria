@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::Process;
-
-const BUNDLE: &str = ".app/";
+use crate::processes::Process;
 
 pub struct RecentPids {
     lifetime: Duration,
@@ -52,6 +50,7 @@ pub fn application_processes(listing: &str) -> HashMap<u32, Process> {
 }
 
 fn application_process(line: &str) -> Option<(u32, Process)> {
+    const BUNDLE: &str = ".app/";
     let (id, rest) = line.trim_start().split_once(' ')?;
     let (parent, command) = rest.trim_start().split_once(' ')?;
     let command = command.trim();

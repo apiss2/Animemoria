@@ -8,11 +8,8 @@ use animemoria_media::{RawFrame, rgb, write_candidates, write_png};
 
 use super::watch::stop;
 use super::{Event, Outcome, Resident};
-use crate::{Clipboard, region};
-
-const HALF_WINDOW: Duration = Duration::from_millis(500);
-const FIRST_FRAME: Duration = Duration::from_secs(2);
-const EXPIRY_CHECK: Duration = Duration::from_secs(60 * 60);
+use crate::Clipboard;
+use crate::region::region;
 
 struct Shot {
     frame: RawFrame,
@@ -81,6 +78,7 @@ impl Resident {
     }
 
     fn first_frame(&self, window: u64) -> Result<RawFrame, CaptureError> {
+        const FIRST_FRAME: Duration = Duration::from_secs(2);
         let (sink, events) = EventSink::channel(4);
         let session = self.platform.video.start(window, sink)?;
         let deadline = Instant::now() + FIRST_FRAME;
@@ -150,6 +148,7 @@ impl Resident {
     }
 
     pub(super) fn collect_candidates(&mut self, now: Duration) {
+        const HALF_WINDOW: Duration = Duration::from_millis(500);
         for pending in &mut self.shots.pending {
             let selected = pending.shot.frame.at;
             if pending.frames.is_none() && now >= selected + HALF_WINDOW {
@@ -212,6 +211,7 @@ impl Resident {
     }
 
     pub(super) fn expire_candidates(&mut self, now: Duration) {
+        const EXPIRY_CHECK: Duration = Duration::from_secs(60 * 60);
         if self.expired.is_some_and(|at| now < at + EXPIRY_CHECK) {
             return;
         }

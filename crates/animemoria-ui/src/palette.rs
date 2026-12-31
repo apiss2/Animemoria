@@ -1,8 +1,6 @@
 use animemoria_core::Appearance;
 use anti_webui::prelude::*;
 
-use crate::sync_title_bar;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
     pub theme: Theme,
@@ -108,4 +106,44 @@ impl Palette {
 pub fn apply_appearance(appearance: Appearance) {
     set_theme(Palette::of(appearance).theme);
     sync_title_bar(appearance);
+}
+
+#[cfg(windows)]
+fn colorref(color: Color) -> winsafe::COLORREF {
+    let [r, g, b] = [color.r, color.g, color.b].map(|channel| (channel * 255.0).round() as u8);
+    winsafe::COLORREF::from_rgb(r, g, b)
+}
+
+#[cfg(windows)]
+pub fn sync_title_bar(appearance: Appearance) {
+    use winsafe::{DwmAttr, EnumThreadWindows, GetCurrentThreadId};
+
+    let theme = Palette::of(appearance).theme;
+    let _ = EnumThreadWindows(GetCurrentThreadId(), |window| {
+        for attribute in [
+            DwmAttr::UseImmersiveDarkMode(appearance == Appearance::Dark),
+            DwmAttr::CaptionColor(colorref(theme.page)),
+            DwmAttr::TextColor(colorref(theme.text)),
+        ] {
+            let _ = window.DwmSetWindowAttribute(attribute);
+        }
+        true
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn sync_title_bar(appearance: Appearance) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAppearance, NSApplication};
+    use objc2_foundation::NSString;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let name = NSString::from_str(match appearance {
+        Appearance::Light => "NSAppearanceNameAqua",
+        Appearance::Dark => "NSAppearanceNameDarkAqua",
+    });
+    let named = NSAppearance::appearanceNamed(&name);
+    NSApplication::sharedApplication(main_thread).setAppearance(named.as_deref());
 }

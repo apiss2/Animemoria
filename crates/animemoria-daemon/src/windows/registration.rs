@@ -5,9 +5,8 @@ use animemoria_daemon::Browser;
 use winsafe as w;
 use winsafe::co;
 
-const HOST_PROGRAM: &str = "animemoria-native-host.exe";
-
 pub fn register(manifests: &Path) -> io::Result<()> {
+    const HOST_PROGRAM: &str = "animemoria-native-host.exe";
     let host = std::env::current_exe()?.with_file_name(HOST_PROGRAM);
     if !host.is_file() {
         return Ok(());

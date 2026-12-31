@@ -3,8 +3,6 @@ use rayon::prelude::*;
 use crate::frame::same_size;
 use crate::{Frame, Placement, StitchError};
 
-const LARGEST_SIDE: usize = 60_000;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Background,
@@ -49,6 +47,7 @@ impl Canvas {
         placements: &[Placement],
         mode: &Mode,
     ) -> Result<Self, StitchError> {
+        const LARGEST_SIDE: usize = 60_000;
         same_size(frames)?;
         let valid = !placements.is_empty()
             && placements

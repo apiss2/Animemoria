@@ -4,7 +4,7 @@ use std::thread;
 use wasapi::{Device, DeviceCollection, DeviceEnumerator, Direction, SessionState};
 use winsafe as w;
 
-use super::platform;
+use super::{keep_multithreaded_apartment, platform};
 use crate::{CaptureError, Process, owners_of};
 
 pub fn audible_processes() -> Result<HashSet<u32>, CaptureError> {
@@ -15,7 +15,7 @@ pub fn audible_processes() -> Result<HashSet<u32>, CaptureError> {
 }
 
 fn playing_processes() -> Result<Vec<u32>, CaptureError> {
-    windows_core::init_mta().map_err(platform)?;
+    keep_multithreaded_apartment()?;
     active_sessions(&render_devices()?)
 }
 

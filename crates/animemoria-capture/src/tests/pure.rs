@@ -2,11 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::Duration;
 
-use animemoria_capture::{
-    CaptureEvent, EventSink, FrameLimiter, FramePlanner, LayoutError, Plane, Process, SizeTracker,
-    WindowInfo, counter_to_time, interleave, owners_of, pack_nv12, pack_rows, ticks_to_time,
-};
 use animemoria_core::{Playback, Reason, resolve_target};
+
+use crate::audio::interleave;
+use crate::frame::{
+    FrameLimiter, FramePlanner, LayoutError, Plane, SizeTracker, counter_to_time, pack_nv12,
+    pack_rows, ticks_to_time,
+};
+use crate::processes::{Process, owners_of};
+use crate::{CaptureEvent, EventSink, WindowInfo};
 
 fn packed(bytes: &[u8], row: usize, height: usize, stride: usize) -> Result<Vec<u8>, LayoutError> {
     let mut packed = Vec::new();

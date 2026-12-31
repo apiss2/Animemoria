@@ -8,8 +8,6 @@ use animemoria_media::VideoFormat;
 
 use crate::CaptureError;
 
-const FULL_QUEUE_PAUSE: Duration = Duration::from_millis(1);
-
 #[derive(Debug, PartialEq, Eq)]
 pub enum CaptureEvent {
     Video {
@@ -37,6 +35,8 @@ pub struct EventSink {
 }
 
 impl EventSink {
+    const FULL_QUEUE_PAUSE: Duration = Duration::from_millis(1);
+
     pub fn channel(capacity: usize) -> (Self, Receiver<CaptureEvent>) {
         let (events, queue) = sync_channel(capacity);
         let sink = Self {
@@ -53,7 +53,7 @@ impl EventSink {
                 Err(TrySendError::Disconnected(_)) => return false,
                 Err(TrySendError::Full(refused)) => event = refused,
             }
-            thread::sleep(FULL_QUEUE_PAUSE);
+            thread::sleep(Self::FULL_QUEUE_PAUSE);
         }
         false
     }
@@ -71,36 +71,5 @@ impl EventSink {
 
     pub fn stopped(&self) -> bool {
         self.stopped.load(Ordering::Relaxed)
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct SizeTracker(Option<(u32, u32)>);
-
-impl SizeTracker {
-    pub fn changed(&mut self, width: u32, height: u32) -> bool {
-        self.0
-            .replace((width, height))
-            .is_some_and(|previous| previous != (width, height))
-    }
-}
-
-const FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
-const FRAME_JITTER: Duration = Duration::from_millis(2);
-
-#[derive(Debug, Default)]
-pub struct FrameLimiter {
-    due: Duration,
-}
-
-impl FrameLimiter {
-    pub fn admits(&mut self, at: Duration) -> bool {
-        let earliest = at + FRAME_JITTER;
-        if earliest < self.due {
-            return false;
-        }
-        let idle = at > self.due + FRAME_INTERVAL;
-        self.due = if idle { at } else { self.due } + FRAME_INTERVAL;
-        true
     }
 }

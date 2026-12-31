@@ -6,10 +6,9 @@ use animemoria_ipc::{Endpoint, IpcError, Server};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
-use crate::{Layout, resolve_ffmpeg, show_running_instance};
-
-const APPLICATION: &str = "Animemoria";
-const KEPT_LOGS: usize = 7;
+use crate::Layout;
+use crate::paths::resolve_ffmpeg;
+use crate::server::show_running_instance;
 
 pub struct Startup {
     pub layout: Layout,
@@ -72,6 +71,7 @@ fn ffmpeg() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 fn layout(home: Option<&Path>) -> Result<Layout, &'static str> {
+    const APPLICATION: &str = "Animemoria";
     if let Some(home) = home {
         let at = |name| home.join(name);
         return Ok(Layout::new(&at("config"), &at("data"), &at("pictures")));
@@ -87,6 +87,7 @@ fn layout(home: Option<&Path>) -> Result<Layout, &'static str> {
 }
 
 fn logging(layout: &Layout) -> Result<WorkerGuard, Box<dyn Error>> {
+    const KEPT_LOGS: usize = 7;
     let files = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("daemon")

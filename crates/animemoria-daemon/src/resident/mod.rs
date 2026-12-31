@@ -21,15 +21,15 @@ use animemoria_media::{MediaError, VideoEncoder};
 use chrono::{DateTime, Local};
 use thiserror::Error;
 
-use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu, capture_path};
+use crate::paths::capture_path;
+use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu};
 
 use recording::Recording;
 use screenshot::Screenshots;
 use viewing::Windows;
 use watch::Capturing;
-
-const ACTIVE_WAIT: Duration = Duration::from_millis(5);
-const IDLE_WAIT: Duration = Duration::from_millis(100);
+#[cfg(test)]
+pub(crate) use watch::choose_target;
 
 #[derive(Debug, Error)]
 pub enum ResidentError {
@@ -325,6 +325,8 @@ impl Resident {
 }
 
 pub fn run(mut resident: Resident, events: &Receiver<Event>) {
+    const ACTIVE_WAIT: Duration = Duration::from_millis(5);
+    const IDLE_WAIT: Duration = Duration::from_millis(100);
     loop {
         let wait = if resident.live.active.is_some() {
             ACTIVE_WAIT

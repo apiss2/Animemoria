@@ -7,11 +7,9 @@ use crate::Recent;
 
 use super::Resident;
 
-const LISTED: usize = 200;
-const IN_TRAY: usize = 8;
-
 impl Resident {
     pub(super) fn list_recent(&mut self) {
+        const IN_TRAY: usize = 8;
         let root = self.save_root();
         match self.history.recent(IN_TRAY) {
             Ok(captures) => {
@@ -26,6 +24,7 @@ impl Resident {
     }
 
     pub(super) fn captures(&self) -> Result<Message, String> {
+        const LISTED: usize = 200;
         let captures = self.history.recent(LISTED).map_err(|e| e.to_string())?;
         Ok(Message::Captures {
             captures: captures.into_iter().map(summary).collect(),

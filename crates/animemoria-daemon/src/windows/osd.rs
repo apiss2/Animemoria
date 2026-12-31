@@ -6,13 +6,6 @@ use winsafe::co;
 use winsafe::prelude::*;
 use winsafe::{self as w, gui};
 
-const WIDTH: i32 = 640;
-const HEIGHT: i32 = 72;
-const TOP: i32 = 48;
-const OPACITY: u8 = 220;
-const FONT_HEIGHT: i32 = 30;
-const SHOWN: Duration = Duration::from_millis(1500);
-
 pub struct Osd {
     window: gui::WindowMain,
     text: Rc<RefCell<String>>,
@@ -20,6 +13,13 @@ pub struct Osd {
 }
 
 impl Osd {
+    const WIDTH: i32 = 640;
+    const HEIGHT: i32 = 72;
+    const TOP: i32 = 48;
+    const OPACITY: u8 = 220;
+    const FONT_HEIGHT: i32 = 30;
+    const SHOWN: Duration = Duration::from_millis(1500);
+
     pub fn new(window: &gui::WindowMain) -> Self {
         let text = Rc::new(RefCell::new(String::new()));
         let (painted, shown) = (window.clone(), text.clone());
@@ -40,7 +40,7 @@ impl Osd {
             tracing::warn!(%error, "overlay cannot be shown");
             return;
         }
-        self.until = Some(Instant::now() + SHOWN);
+        self.until = Some(Instant::now() + Osd::SHOWN);
     }
 
     pub fn expire(&mut self) {
@@ -52,14 +52,21 @@ impl Osd {
 }
 
 fn place(window: &w::HWND) -> w::SysResult<()> {
-    window.SetLayeredWindowAttributes(w::COLORREF::from_rgb(0, 0, 0), OPACITY, co::LWA::ALPHA)?;
-    let left = (w::GetSystemMetrics(co::SM::CXSCREEN) - WIDTH) / 2;
+    window.SetLayeredWindowAttributes(
+        w::COLORREF::from_rgb(0, 0, 0),
+        Osd::OPACITY,
+        co::LWA::ALPHA,
+    )?;
+    let left = (w::GetSystemMetrics(co::SM::CXSCREEN) - Osd::WIDTH) / 2;
     window.SetWindowPos(
         w::HwndPlace::Place(co::HWND_PLACE::TOPMOST),
-        w::POINT { x: left, y: TOP },
+        w::POINT {
+            x: left,
+            y: Osd::TOP,
+        },
         w::SIZE {
-            cx: WIDTH,
-            cy: HEIGHT,
+            cx: Osd::WIDTH,
+            cy: Osd::HEIGHT,
         },
         co::SWP::NOACTIVATE,
     )?;
@@ -89,7 +96,7 @@ fn font() -> w::SysResult<w::guard::DeleteObjectGuard<w::HFONT>> {
     w::HFONT::CreateFont(
         w::SIZE {
             cx: 0,
-            cy: FONT_HEIGHT,
+            cy: Osd::FONT_HEIGHT,
         },
         0,
         0,

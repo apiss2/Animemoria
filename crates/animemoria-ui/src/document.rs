@@ -7,9 +7,6 @@ use thiserror::Error;
 
 use crate::{Still, Video};
 
-const PICTURES: [&str; 3] = ["png", "jpg", "jpeg"];
-const VIDEOS: [&str; 5] = ["mp4", "mkv", "webm", "mov", "gif"];
-
 #[derive(Debug, Error)]
 pub enum EditError {
     #[error("ファイルを扱えません: {0}")]
@@ -36,6 +33,8 @@ pub enum Kind {
 
 impl Kind {
     pub fn of(path: &Path) -> Result<Self, EditError> {
+        const PICTURES: [&str; 3] = ["png", "jpg", "jpeg"];
+        const VIDEOS: [&str; 5] = ["mp4", "mkv", "webm", "mov", "gif"];
         let extension = path
             .extension()
             .map(|e| e.to_string_lossy().to_ascii_lowercase())

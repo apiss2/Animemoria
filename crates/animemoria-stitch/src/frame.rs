@@ -2,9 +2,6 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-const SMALLEST: usize = 32;
-const DUPLICATE_DIFFERENCE_MAX: f32 = 1.0;
-
 #[derive(Debug, Error, Clone, Copy, PartialEq)]
 pub enum StitchError {
     #[error("RGB buffer does not match a frame of at least 32x32")]
@@ -28,6 +25,7 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(width: usize, height: usize, rgb: Vec<u8>) -> Result<Self, StitchError> {
+        const SMALLEST: usize = 32;
         if width < SMALLEST || height < SMALLEST || rgb.len() != width * height * 3 {
             return Err(StitchError::InvalidFrame);
         }
@@ -79,6 +77,7 @@ impl Frame {
     }
 
     pub fn differs_from(&self, other: &Self) -> bool {
+        const DUPLICATE_DIFFERENCE_MAX: f32 = 1.0;
         let total: u64 = self
             .rgb
             .iter()

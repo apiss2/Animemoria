@@ -1,10 +1,5 @@
 use thiserror::Error;
 
-const BLACK_LUMA_MAX: u8 = 20;
-const SNAP_TOLERANCE: f64 = 0.02;
-const WIDE: f64 = 16.0 / 9.0;
-const STANDARD: f64 = 4.0 / 3.0;
-
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum FramingError {
     #[error("size must be non-zero")]
@@ -102,6 +97,11 @@ pub enum AspectMode {
     Uncropped,
 }
 
+impl AspectMode {
+    const WIDE: f64 = 16.0 / 9.0;
+    const STANDARD: f64 = 4.0 / 3.0;
+}
+
 pub fn crop(window: Size, video: PixelRect, mode: AspectMode) -> Result<PixelRect, FramingError> {
     if window.width == 0 || window.height == 0 {
         return Err(FramingError::EmptySize);
@@ -111,16 +111,17 @@ pub fn crop(window: Size, video: PixelRect, mode: AspectMode) -> Result<PixelRec
     }
     Ok(match mode {
         AspectMode::Auto => snap(video),
-        AspectMode::Wide => inscribe(video, WIDE),
-        AspectMode::Standard => inscribe(video, STANDARD),
+        AspectMode::Wide => inscribe(video, AspectMode::WIDE),
+        AspectMode::Standard => inscribe(video, AspectMode::STANDARD),
         AspectMode::Free(rect) => rect.within(video),
         AspectMode::Uncropped => PixelRect::whole(window),
     })
 }
 
 fn snap(video: PixelRect) -> PixelRect {
+    const SNAP_TOLERANCE: f64 = 0.02;
     let aspect = f64::from(video.width) / f64::from(video.height);
-    [WIDE, STANDARD]
+    [AspectMode::WIDE, AspectMode::STANDARD]
         .into_iter()
         .find(|target| (aspect / target - 1.0).abs() <= SNAP_TOLERANCE)
         .map_or(video, |target| inscribe(video, target))
@@ -227,6 +228,7 @@ pub fn viewport_origin(
 }
 
 pub fn detect_content(luma: &[u8], size: Size) -> Result<Option<PixelRect>, FramingError> {
+    const BLACK_LUMA_MAX: u8 = 20;
     let (width, height) = (size.width as usize, size.height as usize);
     if width == 0 || height == 0 {
         return Err(FramingError::EmptySize);

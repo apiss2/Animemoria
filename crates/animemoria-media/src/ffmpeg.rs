@@ -7,9 +7,6 @@ use std::thread::{self, JoinHandle};
 use crate::{MediaError, PixelLayout};
 
 const ERROR_TAIL_BYTES: usize = 2000;
-#[cfg(windows)]
-const NO_CONSOLE_WINDOW: u32 = 0x0800_0000;
-const BT709_TAGS: &str = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoEncoder {
@@ -80,6 +77,7 @@ impl VideoEncoder {
     }
 
     fn video_args(self, bitrate_mbps: u32, options: &[&str]) -> Vec<String> {
+        const BT709_TAGS: &str = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0";
         let bitrate = format!("{bitrate_mbps}M");
         let fixed = [
             "-c:v",
@@ -146,6 +144,8 @@ pub fn detect_encoder(
 }
 
 pub fn command(ffmpeg: &Path) -> Command {
+    #[cfg(windows)]
+    const NO_CONSOLE_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new(ffmpeg);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, NO_CONSOLE_WINDOW);

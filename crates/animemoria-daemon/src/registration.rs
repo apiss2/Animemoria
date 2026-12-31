@@ -2,8 +2,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub const HOST_NAME: &str = "dev.animemoria.host";
-const EXTENSION_ORIGIN: &str = "chrome-extension://pmikcdncoklnheachgjnipahahdnjcfp/";
-const GECKO_ID: &str = "extension@animemoria";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Browser {
@@ -58,6 +56,8 @@ impl Browser {
     }
 
     pub fn manifest(self, host: &Path) -> String {
+        const EXTENSION_ORIGIN: &str = "chrome-extension://pmikcdncoklnheachgjnipahahdnjcfp/";
+        const GECKO_ID: &str = "extension@animemoria";
         let (key, allowed) = match self {
             Self::Chrome | Self::Edge => ("allowed_origins", EXTENSION_ORIGIN),
             Self::Firefox => ("allowed_extensions", GECKO_ID),

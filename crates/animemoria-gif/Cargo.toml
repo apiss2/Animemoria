@@ -10,8 +10,8 @@ workspace = true
 
 [dependencies]
 animemoria-media = { path = "../animemoria-media" }
-thiserror = "2"
+thiserror = { workspace = true }
 
 [dev-dependencies]
 gif = "0.13"
-tempfile = "3"
+tempfile = { workspace = true }

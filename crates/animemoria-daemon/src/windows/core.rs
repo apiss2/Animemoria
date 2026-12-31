@@ -9,10 +9,9 @@ use animemoria_daemon::{
 use animemoria_media::{VideoEncoder, detect_encoder};
 use chrono::Local;
 
-use super::files::WindowsFiles;
 use super::host::UiCommand;
 use super::media::SystemMedia;
-use super::shell::{HostProxy, ToastNotifier, WindowsClipboard};
+use super::shell::{HostProxy, ToastNotifier, WindowsClipboard, WindowsFiles};
 
 pub fn run(
     layout: Layout,

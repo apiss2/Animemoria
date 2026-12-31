@@ -1,7 +1,5 @@
 use animemoria_core::PixelRect;
 
-const TOLERANCE: u32 = 2;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Content {
     pub width: f64,
@@ -24,6 +22,7 @@ fn even_pixels(length: f64) -> Option<u32> {
 }
 
 pub fn resize_target(surface: (u32, u32), content: Content) -> Option<(u32, u32)> {
+    const TOLERANCE: u32 = 2;
     let (width, height) = content.native()?;
     let differs = width.abs_diff(surface.0) > TOLERANCE || height.abs_diff(surface.1) > TOLERANCE;
     differs.then_some((width, height))

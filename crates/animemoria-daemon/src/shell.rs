@@ -3,11 +3,24 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
+use std::time::Duration;
 
 use animemoria_core::Action;
 use animemoria_ipc::Screen;
 
 use crate::TrayMenu;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaSession {
+    pub title: String,
+    pub artist: String,
+    pub position: Option<Duration>,
+    pub playing: bool,
+}
+
+pub trait MediaSessions: Send {
+    fn sessions(&self) -> Vec<MediaSession>;
+}
 
 pub trait Notifier: Send + Sync {
     fn notify(&self, title: &str, body: &str, capture: Option<i64>);

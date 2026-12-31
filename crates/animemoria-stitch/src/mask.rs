@@ -1,10 +1,8 @@
 use crate::Frame;
 
-const FIXED_RANGE_MAX: u8 = 10;
-const BORDER_LEVEL_MAX: u8 = 24;
-const FRINGE: usize = 3;
-
 pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
+    const FIXED_RANGE_MAX: u8 = 10;
+    const BORDER_LEVEL_MAX: u8 = 24;
     let (width, height) = (frames[0].width(), frames[0].height());
     let mut low = frames[0].rgb().to_vec();
     let mut high = low.clone();
@@ -44,6 +42,7 @@ pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
 }
 
 fn grown(still: &[bool], width: usize) -> Vec<bool> {
+    const FRINGE: usize = 3;
     let along = |marked: &[bool], step: usize, length: usize| -> Vec<bool> {
         (0..marked.len())
             .map(|at| {

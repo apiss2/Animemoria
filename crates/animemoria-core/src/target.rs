@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-const RECENTLY: Duration = Duration::from_secs(5 * 60);
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Playback {
     Unknown,
@@ -30,6 +28,7 @@ pub fn resolve_target(
     locked: Option<u64>,
     now: Duration,
 ) -> Option<(u64, Reason)> {
+    const RECENTLY: Duration = Duration::from_secs(5 * 60);
     let locked = windows.iter().find(|w| Some(w.id) == locked);
     let played = windows
         .iter()

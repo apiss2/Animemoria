@@ -1,8 +1,75 @@
 use std::time::Duration;
 
-use crate::{FrameLimiter, LayoutError, Plane, SizeTracker, pack_rows};
+use thiserror::Error;
 
-const TICK_NANOS: u64 = 100;
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutError {
+    #[cfg(any(target_os = "macos", test))]
+    #[error("audio buffers do not match the channel layout")]
+    Audio,
+    #[error("plane does not match its row layout")]
+    Plane,
+}
+
+#[derive(Debug, Default)]
+pub struct SizeTracker(Option<(u32, u32)>);
+
+impl SizeTracker {
+    pub fn changed(&mut self, width: u32, height: u32) -> bool {
+        self.0
+            .replace((width, height))
+            .is_some_and(|previous| previous != (width, height))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct FrameLimiter {
+    due: Duration,
+}
+
+impl FrameLimiter {
+    const INTERVAL: Duration = Duration::from_nanos(16_666_667);
+    const JITTER: Duration = Duration::from_millis(2);
+
+    pub fn admits(&mut self, at: Duration) -> bool {
+        let earliest = at + Self::JITTER;
+        if earliest < self.due {
+            return false;
+        }
+        let idle = at > self.due + Self::INTERVAL;
+        self.due = if idle { at } else { self.due } + Self::INTERVAL;
+        true
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Plane<'a> {
+    pub bytes: &'a [u8],
+    pub row: usize,
+    pub height: usize,
+    pub stride: usize,
+}
+
+pub fn pack_rows(packed: &mut Vec<u8>, plane: Plane<'_>) -> Result<(), LayoutError> {
+    let Plane {
+        bytes,
+        row,
+        height,
+        stride,
+    } = plane;
+    let length = stride
+        .checked_mul(height)
+        .filter(|&length| length <= bytes.len())
+        .ok_or(LayoutError::Plane)?;
+    if row == 0 || height == 0 || stride < row {
+        return Err(LayoutError::Plane);
+    }
+    packed.reserve(row * height);
+    for line in bytes[..length].chunks_exact(stride) {
+        packed.extend_from_slice(&line[..row]);
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FramePlan {
@@ -35,6 +102,7 @@ impl FramePlanner {
 }
 
 pub fn ticks_to_time(ticks: u64) -> Duration {
+    const TICK_NANOS: u64 = 100;
     Duration::from_nanos(ticks.saturating_mul(TICK_NANOS))
 }
 
@@ -46,6 +114,7 @@ pub fn counter_to_time(counter: i64, per_second: i64) -> Option<Duration> {
     Some(Duration::from_nanos(u64::try_from(nanos).ok()?))
 }
 
+#[cfg(any(windows, test))]
 pub fn pack_nv12(
     mapped: &[u8],
     pitch: usize,

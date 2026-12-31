@@ -7,9 +7,6 @@ use super::platform;
 use super::sessions::audible_processes;
 use crate::{CaptureError, Desktop, WindowGeometry, WindowInfo, counter_to_time};
 
-const VIEWPORT_CLASS: &str = "Chrome_RenderWidgetHostHWND";
-const BROWSER_CLASSES: [&str; 2] = ["Chrome_WidgetWin_1", "MozillaWindowClass"];
-
 pub struct WindowsDesktop;
 
 impl WindowsDesktop {
@@ -75,6 +72,7 @@ fn describe(window: &w::HWND, foreground: Option<u64>) -> Option<WindowInfo> {
 }
 
 fn browser(window: &w::HWND) -> bool {
+    const BROWSER_CLASSES: [&str; 2] = ["Chrome_WidgetWin_1", "MozillaWindowClass"];
     window
         .GetClassName()
         .is_ok_and(|name| BROWSER_CLASSES.contains(&name.as_str()))
@@ -106,6 +104,7 @@ fn inspect(window: &w::HWND) -> Result<WindowGeometry, CaptureError> {
 }
 
 fn drawing_area(child: &w::HWND, frame: w::RECT) -> Option<PixelRect> {
+    const VIEWPORT_CLASS: &str = "Chrome_RenderWidgetHostHWND";
     let drawing = child
         .GetClassName()
         .is_ok_and(|name| name == VIEWPORT_CLASS);

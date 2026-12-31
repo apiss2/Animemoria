@@ -7,7 +7,7 @@ use wasapi::{
     AudioCaptureClient, AudioClient, Direction, Handle, SampleType, StreamMode, WaveFormat,
 };
 
-use super::platform;
+use super::{keep_multithreaded_apartment, platform};
 use crate::{AudioSource, CaptureError, CaptureEvent, CaptureSession, EventSink, ticks_to_time};
 
 pub const APPLICATION_AUDIO: AudioFormat = AudioFormat {
@@ -70,7 +70,7 @@ struct Stream {
 }
 
 fn open(process_id: u32) -> Result<Stream, CaptureError> {
-    windows_core::init_mta().map_err(platform)?;
+    keep_multithreaded_apartment()?;
     let client = loopback(process_id)?;
     let (event, capture) = handles(&client)?;
     client.start_stream().map_err(platform)?;

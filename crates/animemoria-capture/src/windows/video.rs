@@ -16,12 +16,11 @@ use crate::{
     CaptureError, CaptureEvent, CaptureSession, EventSink, FramePlan, FramePlanner, VideoSource,
 };
 
-const DELIVERY_INTERVAL: Duration = Duration::from_millis(1);
-
 pub struct WindowsVideo;
 
 impl VideoSource for WindowsVideo {
     fn start(&self, window: u64, sink: EventSink) -> Result<Box<dyn CaptureSession>, CaptureError> {
+        const DELIVERY_INTERVAL: Duration = Duration::from_millis(1);
         let sink = sink.session();
         let settings = Settings::new(
             find(window)?,

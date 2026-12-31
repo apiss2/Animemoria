@@ -9,24 +9,24 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-arboard = { version = "3", default-features = false, features = ["image-data"] }
+arboard = { workspace = true, features = ["image-data"] }
 animemoria-gif = { path = "../animemoria-gif" }
 animemoria-stitch = { path = "../animemoria-stitch" }
 animemoria-media = { path = "../animemoria-media" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 anti-webui = { git = "https://github.com/bea4dev/AntiWebUI", rev = "6289c7501cb13982efa2d55f3791657b3e3eecc2" }
-thiserror = "2"
+thiserror = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-winsafe = { version = "0.0.29", features = ["dwm", "kernel", "user"] }
+winsafe = { workspace = true, features = ["dwm", "kernel", "user"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6.3"
-objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSAppearance"] }
-objc2-foundation = "0.3.2"
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSAppearance"] }
+objc2-foundation = { workspace = true }
 
 [dev-dependencies]
 proc-macro2 = "1"
 syn = "2"
-tempfile = "3"
+tempfile = { workspace = true }
