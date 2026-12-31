@@ -48,7 +48,8 @@ try {
         }
         Copy-Item 'extension/adapters/*.js' "$root/extension/adapters"
         Copy-Item 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md' $root
-        Copy-Item 'docs/usage.md', 'docs/settings.md', 'docs/extension.md' "$root/docs"
+        Copy-Item 'docs/usage.md', 'docs/settings.md', 'docs/extension.md', 'docs/development.md' "$root/docs"
+        node packaging/third-party-licenses.mjs $target "$root/THIRD-PARTY-LICENSES.txt"
 
         $archive = Join-Path $output "Animemoria-v$version-windows-x64.zip"
         Compress-Archive -Path $root -DestinationPath $archive -Force

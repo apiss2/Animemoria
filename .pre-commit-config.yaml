@@ -44,6 +44,13 @@ repos:
         files: ^server/
         pass_filenames: false
         stages: [pre-commit]
+      - id: packaging
+        name: packaging tests
+        entry: node --test packaging/third-party-licenses.test.mjs
+        language: system
+        files: ^packaging/
+        pass_filenames: false
+        stages: [pre-commit]
       - id: coverage
         name: tests with coverage
         entry: cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info

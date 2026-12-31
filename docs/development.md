@@ -19,7 +19,7 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 ## 検査
 | 段階 | 内容 |
 | --- | --- |
-| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト、集計サーバーのテスト |
+| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト、集計サーバーのテスト、ライセンス一覧生成のテスト |
 | プッシュ時 (`pre-push`) | 全テストとカバレッジ、CRAP 60 未満 |
 
 手動で実行するときは次の 2 つです。
@@ -43,6 +43,10 @@ npm --prefix extension test
 
 ```powershell
 npm --prefix server test
+```
+
+```powershell
+node --test packaging/third-party-licenses.test.mjs
 ```
 
 ## 統計の送り先
@@ -71,6 +75,24 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 
 ```powershell
 ./packaging/windows/package.ps1 -TelemetryEndpoint "https://<送り先のホスト>"
+```
+
+## macOS の配布パッケージ
+実行すると、`dist` に `Animemoria-v<バージョン>-macos-<arch>.dmg` ができます。`<arch>` は実行した Mac の `arm64` か `x64` です。
+
+```bash
+./packaging/macos/package.sh
+```
+
+| 引数 | 内容 |
+| --- | --- |
+| `--out-dir <dir>` | 出力先 |
+| `--telemetry-endpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
+| `--ffmpeg <file>` | 同梱する `ffmpeg`。単体で動く静的リンク版を指定します |
+| `--sign <identity>` | 署名に使う Developer ID。指定しないときは ad-hoc 署名になります |
+
+```bash
+./packaging/macos/package.sh --telemetry-endpoint "https://<送り先のホスト>"
 ```
 
 ## 集計サーバー

@@ -24,6 +24,16 @@
 
 `ffmpeg.exe` が入っていないアーカイブでは、[動作環境](#動作環境)の `ffmpeg` を用意します。
 
+### 配布イメージ (macOS)
+1. `Animemoria-v<バージョン>-macos-<arch>.dmg` を開きます。
+2. `Animemoria.app` を `Applications` へコピーして起動します。
+
+`ffmpeg` が入っていないイメージでは、[動作環境](#動作環境)の `ffmpeg` を用意して、ターミナルから起動します。
+
+```bash
+/Applications/Animemoria.app/Contents/MacOS/animemoria-daemon
+```
+
 ### ソースからビルド
 ```powershell
 cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native-host
