@@ -16,13 +16,22 @@
   2. 環境変数 `ANIMEMORIA_FFMPEG`
   3. `PATH`
 
-## ビルドと起動
+## 使い始める
+
+### 配布アーカイブ (Windows)
+1. `Animemoria-v<バージョン>-windows-x64.zip` を展開します。
+2. `Animemoria` フォルダの `animemoria-daemon.exe` を起動します。
+
+`ffmpeg.exe` が入っていないアーカイブでは、[動作環境](#動作環境)の `ffmpeg` を用意します。
+
+### ソースからビルド
 ```powershell
 cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native-host
 ```
 
 `target/release` にできる次の 3 つを、同じフォルダに置いて使います。
 
+## 起動
 | 実行ファイル | 役割 |
 | --- | --- |
 | `animemoria-daemon` | 常駐して撮影する本体。これを起動します |

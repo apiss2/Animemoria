@@ -56,6 +56,23 @@ $env:ANIMEMORIA_TELEMETRY_ENDPOINT = "https://<送り先のホスト>"
 cargo build --release
 ```
 
+## Windows の配布パッケージ
+PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-windows-x64.zip` ができます。
+
+```powershell
+./packaging/windows/package.ps1
+```
+
+| 引数 | 内容 |
+| --- | --- |
+| `-OutDir <dir>` | 出力先 |
+| `-TelemetryEndpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
+| `-FfmpegPath <file>` | 同梱する `ffmpeg.exe`。単体で動く静的リンク版を指定します |
+
+```powershell
+./packaging/windows/package.ps1 -TelemetryEndpoint "https://<送り先のホスト>"
+```
+
 ## 集計サーバー
 `server/` は Cloudflare Workers と D1 で動きます。以下は `server` フォルダで実行します。
 
