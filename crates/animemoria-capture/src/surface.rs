@@ -1,4 +1,8 @@
+use std::collections::HashSet;
+
 use animemoria_core::PixelRect;
+
+use crate::WindowInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Content {
@@ -37,9 +41,13 @@ pub fn full_rect(width: f64, height: f64, scale: f64) -> Option<PixelRect> {
     })
 }
 
-pub fn frontmost(front_to_back: &[u32], candidates: &[u32]) -> Option<u32> {
-    front_to_back
+pub fn mark(windows: &mut [WindowInfo], front_to_back: &[u32], audible: &HashSet<u32>) {
+    let active = front_to_back
         .iter()
-        .copied()
-        .find(|id| candidates.contains(id))
+        .map(|&id| u64::from(id))
+        .find(|&id| windows.iter().any(|window| window.id == id));
+    for window in windows {
+        window.active = active == Some(window.id);
+        window.audible = audible.contains(&window.process_id);
+    }
 }

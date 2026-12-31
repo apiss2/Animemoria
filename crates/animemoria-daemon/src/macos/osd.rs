@@ -8,13 +8,6 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 
-const WIDTH: f64 = 420.0;
-const HEIGHT: f64 = 48.0;
-const TOP: f64 = 32.0;
-const FONT_SIZE: f64 = 18.0;
-const LINE_HEIGHT: f64 = 24.0;
-const SHOWN: Duration = Duration::from_millis(1500);
-
 pub struct Osd {
     marker: MainThreadMarker,
     panel: Retained<NSPanel>,
@@ -23,8 +16,12 @@ pub struct Osd {
 }
 
 impl Osd {
+    const WIDTH: f64 = 420.0;
+    const HEIGHT: f64 = 48.0;
+    const SHOWN: Duration = Duration::from_millis(1500);
+
     pub fn new(marker: MainThreadMarker) -> Self {
-        let panel = panel(marker, NSSize::new(WIDTH, HEIGHT));
+        let panel = panel(marker, NSSize::new(Self::WIDTH, Self::HEIGHT));
         panel.setIgnoresMouseEvents(true);
         let label = label(marker);
         if let Some(content) = panel.contentView() {
@@ -42,7 +39,7 @@ impl Osd {
         self.label.setStringValue(&NSString::from_str(text));
         self.place();
         self.panel.orderFrontRegardless();
-        self.until = Some(Instant::now() + SHOWN);
+        self.until = Some(Instant::now() + Self::SHOWN);
     }
 
     pub fn expire(&mut self) {
@@ -53,13 +50,14 @@ impl Osd {
     }
 
     fn place(&self) {
+        const TOP: f64 = 32.0;
         let Some(screen) = NSScreen::mainScreen(self.marker) else {
             return;
         };
         let area = screen.visibleFrame();
         let origin = NSPoint::new(
-            area.origin.x + (area.size.width - WIDTH) / 2.0,
-            area.origin.y + area.size.height - TOP - HEIGHT,
+            area.origin.x + (area.size.width - Self::WIDTH) / 2.0,
+            area.origin.y + area.size.height - TOP - Self::HEIGHT,
         );
         self.panel.setFrameOrigin(origin);
     }
@@ -88,10 +86,12 @@ pub(super) fn panel(marker: MainThreadMarker, size: NSSize) -> Retained<NSPanel>
 }
 
 fn label(marker: MainThreadMarker) -> Retained<NSTextField> {
+    const FONT_SIZE: f64 = 18.0;
+    const LINE_HEIGHT: f64 = 24.0;
     let label = NSTextField::labelWithString(&NSString::new(), marker);
     label.setFrame(NSRect::new(
-        NSPoint::new(12.0, (HEIGHT - LINE_HEIGHT) / 2.0),
-        NSSize::new(WIDTH - 24.0, LINE_HEIGHT),
+        NSPoint::new(12.0, (Osd::HEIGHT - LINE_HEIGHT) / 2.0),
+        NSSize::new(Osd::WIDTH - 24.0, LINE_HEIGHT),
     ));
     label.setAlignment(NSTextAlignment::Center);
     label.setFont(Some(&NSFont::systemFontOfSize(FONT_SIZE)));

@@ -1,7 +1,6 @@
 mod banner;
 mod core;
 mod host;
-mod media;
 mod osd;
 mod shell;
 

@@ -37,4 +37,4 @@ pub(crate) use playing::{RecentPids, application_processes, audio_output_pids};
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) use processes::{Process, owners_of};
 #[cfg(target_os = "macos")]
-pub(crate) use surface::{Content, frontmost, full_rect, resize_target};
+pub(crate) use surface::{Content, full_rect, mark, resize_target};

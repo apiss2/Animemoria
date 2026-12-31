@@ -8,13 +8,6 @@ use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 
 use super::osd::panel;
 
-const WIDTH: f64 = 360.0;
-const HEIGHT: f64 = 64.0;
-const MARGIN: f64 = 16.0;
-const PADDING: f64 = 14.0;
-const LINE_HEIGHT: f64 = 20.0;
-const SHOWN: Duration = Duration::from_secs(5);
-
 pub struct Notice {
     pub title: String,
     pub body: String,
@@ -31,12 +24,22 @@ pub struct Banner {
 }
 
 impl Banner {
+    const WIDTH: f64 = 360.0;
+    const HEIGHT: f64 = 64.0;
+    const MARGIN: f64 = 16.0;
+    const LINE_HEIGHT: f64 = 20.0;
+    const SHOWN: Duration = Duration::from_secs(5);
+
     pub fn new(marker: MainThreadMarker) -> Self {
-        let panel = panel(marker, NSSize::new(WIDTH, HEIGHT));
-        let title = line(marker, HEIGHT / 2.0, &NSFont::boldSystemFontOfSize(14.0));
+        let panel = panel(marker, NSSize::new(Self::WIDTH, Self::HEIGHT));
+        let title = line(
+            marker,
+            Self::HEIGHT / 2.0,
+            &NSFont::boldSystemFontOfSize(14.0),
+        );
         let body = line(
             marker,
-            HEIGHT / 2.0 - LINE_HEIGHT,
+            Self::HEIGHT / 2.0 - Self::LINE_HEIGHT,
             &NSFont::systemFontOfSize(12.0),
         );
         if let Some(content) = panel.contentView() {
@@ -60,7 +63,7 @@ impl Banner {
         self.capture = notice.capture;
         self.place();
         self.panel.orderFrontRegardless();
-        self.until = Some(Instant::now() + SHOWN);
+        self.until = Some(Instant::now() + Self::SHOWN);
     }
 
     pub fn shown(&self) -> bool {
@@ -94,18 +97,19 @@ impl Banner {
         };
         let area = screen.visibleFrame();
         let origin = NSPoint::new(
-            area.origin.x + area.size.width - WIDTH - MARGIN,
-            area.origin.y + area.size.height - HEIGHT - MARGIN,
+            area.origin.x + area.size.width - Self::WIDTH - Self::MARGIN,
+            area.origin.y + area.size.height - Self::HEIGHT - Self::MARGIN,
         );
         self.panel.setFrameOrigin(origin);
     }
 }
 
 fn line(marker: MainThreadMarker, y: f64, font: &NSFont) -> Retained<NSTextField> {
+    const PADDING: f64 = 14.0;
     let label = NSTextField::labelWithString(&NSString::new(), marker);
     label.setFrame(NSRect::new(
         NSPoint::new(PADDING, y),
-        NSSize::new(WIDTH - 2.0 * PADDING, LINE_HEIGHT),
+        NSSize::new(Banner::WIDTH - 2.0 * PADDING, Banner::LINE_HEIGHT),
     ));
     label.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     label.setFont(Some(font));

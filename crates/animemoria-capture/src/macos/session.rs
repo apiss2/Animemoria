@@ -9,8 +9,6 @@ use screencapturekit::stream::delegate_trait::StreamCallbacks;
 use super::platform;
 use crate::{CaptureError, CaptureEvent, CaptureSession, EventSink};
 
-const EXISTENCE_CHECK: Duration = Duration::from_millis(500);
-
 pub enum Command {
     Resize((u32, u32)),
     Ended(String),
@@ -77,6 +75,7 @@ struct Worker<R> {
 
 impl<R: Fn(&SCStream, (u32, u32)) -> Result<SCStreamConfiguration, CaptureError>> Worker<R> {
     fn run(mut self, commands: &Receiver<Command>) -> Result<(), CaptureError> {
+        const EXISTENCE_CHECK: Duration = Duration::from_millis(500);
         while self.handle(commands.recv_timeout(EXISTENCE_CHECK)) {}
         let stopped = self.stream.stop_capture().map_err(platform);
         drop(self.applied);
