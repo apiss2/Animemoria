@@ -42,7 +42,7 @@ try {
     $staging = Join-Path $output "staging-$PID"
     $root = Join-Path $staging 'Animemoria'
     try {
-        New-Item -ItemType Directory -Force "$root/extension/adapters", "$root/docs" | Out-Null
+        New-Item -ItemType Directory -Force "$root/extension/adapters", "$root/extension/icons", "$root/docs" | Out-Null
         $built = Join-Path $metadata.target_directory "$target/release"
         foreach ($program in $programs) { Copy-Item "$built/$program.exe" $root }
         if ($ffmpeg) { Copy-Item -LiteralPath $ffmpeg "$root/ffmpeg.exe" }
@@ -50,6 +50,7 @@ try {
             Copy-Item "extension/$file" "$root/extension"
         }
         Copy-Item 'extension/adapters/*.js' "$root/extension/adapters"
+        Copy-Item 'extension/icons/*.png' "$root/extension/icons"
         Copy-Item 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md' $root
         if ($license) { Copy-Item -LiteralPath $license "$root/FFMPEG-LICENSE.txt" }
         Copy-Item 'docs/usage.md', 'docs/settings.md', 'docs/extension.md', 'docs/development.md' "$root/docs"

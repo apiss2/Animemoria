@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "description": "再生中の作品と映像の位置を Animemoria に伝えます",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8cZD5jXyalb8Y58VRGfGZJtCA1J9NmXUlxbczfdR28LLpVggv4kAoIsnyI14Ei+vWqs2nf3w2uHIT0443rlSIOE61PhL1J6qAvUiN4dt2e48hkqQ3e9+9GPRdrN84Fei0Faui6qvBmnF79FFdYazTsOdVkhe9a9aDlYVttL8zm1LsLUFndq1P/ojCT0a45BCVkVLKj4GindFwKkA8rYGnTniuMhRpi5VEijawY/8p+NkQng4HDiUoRIVNIgFodHzmvazbqoVY3r9oOZnqh+9jMz5lUc5X2qZYt8wxND5lgwaR18z95BFTP8b3zUodYH56gQu+tsQ+uo4NREC2HPt+QIDAQAB",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["nativeMessaging"],
   "background": {
     "service_worker": "background.js",

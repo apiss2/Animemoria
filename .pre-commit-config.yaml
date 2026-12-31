@@ -46,9 +46,9 @@ repos:
         stages: [pre-commit]
       - id: packaging
         name: packaging tests
-        entry: node --test packaging/third-party-licenses.test.mjs
+        entry: node --test packaging/third-party-licenses.test.mjs packaging/icons.test.mjs
         language: system
-        files: ^packaging/
+        files: ^(packaging|assets|extension/icons)/|^extension/manifest\.json$
         pass_filenames: false
         stages: [pre-commit]
       - id: coverage

@@ -26,6 +26,7 @@ tracing-appender = "0.2.6"
 tracing-subscriber = { version = "0.3.24", features = ["json"] }
 native-tls = "0.2.18"
 ureq = { version = "2.12", default-features = false, features = ["native-tls"] }
+png = { workspace = true }
 
 [target."cfg(windows)".dependencies]
 tauri-winrt-notification = "0.9.0"
@@ -43,6 +44,5 @@ harness = false
 
 [dev-dependencies]
 ed25519-dalek = "3"
-png = { workspace = true }
 sha2 = "0.11"
 tempfile = { workspace = true }

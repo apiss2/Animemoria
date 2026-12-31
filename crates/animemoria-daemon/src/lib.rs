@@ -20,4 +20,4 @@ pub use shell::{
 };
 pub use startup::{Command, InvalidArguments, Startup, command, delete_telemetry, prepare};
 pub use telemetry::{Sent, Telemetry, TelemetryError};
-pub use tray::{Recent, TrayItem, TrayMenu};
+pub use tray::{Recent, TrayItem, TrayMenu, TrayPicture};

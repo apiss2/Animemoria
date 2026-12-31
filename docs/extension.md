@@ -7,11 +7,12 @@
 2. 拡張機能を読み込みます。
    - Chrome / Edge: 拡張機能の管理画面で「デベロッパーモード」を有効にし、「パッケージ化されていない拡張機能を読み込む」で `extension` フォルダを指定します。
    - Firefox: `about:debugging` の「一時的なアドオンを読み込む」で `extension/manifest.json` を指定します。Firefox を終了すると外れます。
+   - macOS の配布イメージから導入した場合、`extension` フォルダは `/Applications/Animemoria.app/Contents/Resources/extension` です。フォルダを選ぶ画面で `Command + Shift + G` を押すと、このパスを入力できます。
 3. Firefox では、拡張機能の権限画面で対象サイトへのアクセスを許可します。
 
 ## 更新
 1. 常駐を終了します。
-2. 実行ファイルと `extension` フォルダを新しいものに置き換えます。
+2. 実行ファイルと `extension` フォルダを新しいものに置き換えます。macOS の配布イメージでは、`Applications` の `Animemoria.app` を置き換えます。
 3. 常駐を起動し、ブラウザの拡張機能の管理画面で再読み込みします。
 
 ## 拡張機能があるとき

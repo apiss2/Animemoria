@@ -83,6 +83,16 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 ## macOS の配布パッケージ
 実行すると、`dist` に `Animemoria-v<バージョン>-macos-<arch>.dmg` ができます。`<arch>` は実行した Mac の `arm64` か `x64` です。
 
+イメージを開くと `Animemoria.app` と `Applications` が並び、`Animemoria.app` を `Applications` へドラッグして導入します。拡張機能、文書、ライセンスは `Animemoria.app/Contents/Resources` に入ります。
+
+作成中は Finder がウィンドウを開きます。実行するターミナルに Finder の操作を許可し、`Animemoria` という名前のボリュームは取り出しておきます。
+
+アイコンとイメージの背景は、SVG を変更したあとに次のコマンドで作り直します。`rsvg-convert` が必要です。
+
+```bash
+./packaging/render-icons.sh
+```
+
 `ffmpeg` を同梱するには、LGPL 版の `ffmpeg` を作ってから指定します。`dist/ffmpeg` に `ffmpeg` と `FFMPEG-LICENSE.txt` ができます。Intel の Mac では `nasm` が必要です。
 
 ```bash
@@ -100,7 +110,7 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 | `--out-dir <dir>` | 出力先 |
 | `--telemetry-endpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
 | `--ffmpeg <file>` | 同梱する `ffmpeg`。単体で動く静的リンク版を指定します |
-| `--ffmpeg-license <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
+| `--ffmpeg-license <file>` | `legal/FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
 | `--sign <identity>` | 署名に使う Developer ID。指定しないときは ad-hoc 署名になります |
 
 ```bash

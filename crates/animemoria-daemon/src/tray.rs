@@ -1,3 +1,29 @@
+use std::io::Cursor;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayPicture {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl TrayPicture {
+    pub fn decode(png: &[u8]) -> Result<Self, png::DecodingError> {
+        let mut reader = png::Decoder::new(Cursor::new(png)).read_info()?;
+        let length = reader
+            .output_buffer_size()
+            .ok_or(png::DecodingError::LimitsExceeded)?;
+        let mut rgba = vec![0; length];
+        let frame = reader.next_frame(&mut rgba)?;
+        rgba.truncate(frame.buffer_size());
+        Ok(Self {
+            rgba,
+            width: frame.width,
+            height: frame.height,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recent {
     pub capture: i64,

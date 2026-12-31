@@ -27,11 +27,12 @@
 
 ### 配布イメージ (macOS)
 1. `Animemoria-v<バージョン>-macos-<arch>.dmg` を開きます。
-2. `Animemoria.app` を `Applications` へコピーして起動します。
+2. 開いたウィンドウで `Animemoria.app` を `Applications` へドラッグします。
+3. `Applications` の `Animemoria.app` を起動します。
 
 開発元を確認できないという警告で開けないときは、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を押します。
 
-`FFMPEG-LICENSE.txt` が入っているイメージは `ffmpeg` を同梱しているので、別に用意する必要はありません。
+`Animemoria.app/Contents/Resources/legal` に `FFMPEG-LICENSE.txt` があるアプリは `ffmpeg` を同梱しているので、別に用意する必要はありません。
 
 ### ソースからビルド
 ```powershell

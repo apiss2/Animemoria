@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use animemoria_core::Action;
-use animemoria_daemon::{Event, Input, TrayItem, TrayMenu, shortcut_conflict};
+use animemoria_daemon::{Event, Input, TrayItem, TrayMenu, TrayPicture, shortcut_conflict};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -142,17 +142,12 @@ impl Host {
 }
 
 fn icon() -> Result<Icon, Box<dyn Error>> {
-    const ICON_SIZE: u32 = 32;
-    let centre = f64::from(ICON_SIZE - 1) / 2.0;
-    let pixels = (0..ICON_SIZE * ICON_SIZE)
-        .flat_map(|index| {
-            let x = f64::from(index % ICON_SIZE) - centre;
-            let y = f64::from(index / ICON_SIZE) - centre;
-            let inside = x.hypot(y) <= centre;
-            [235, 90, 140, if inside { 255 } else { 0 }]
-        })
-        .collect();
-    Ok(Icon::from_rgba(pixels, ICON_SIZE, ICON_SIZE)?)
+    let picture = TrayPicture::decode(include_bytes!("../../../../assets/tray-windows.png"))?;
+    Ok(Icon::from_rgba(
+        picture.rgba,
+        picture.width,
+        picture.height,
+    )?)
 }
 
 struct Items {
