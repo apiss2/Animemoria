@@ -88,7 +88,7 @@ save_replay = "Ctrl+Shift+R"
 ## 起動オプション
 | コマンド | 動作 |
 | --- | --- |
-| `animemoria-daemon --home <dir>` | 設定・データ・画像をすべて `<dir>` の中の `config`・`data`・`pictures` に置く |
+| `animemoria-daemon --home <dir>` | 設定・データ・画像をすべて `<dir>` の中の `config`・`data`・`pictures` に置く (ブラウザ拡張機能との接続は登録しません) |
 | `animemoria-daemon --delete-telemetry` | 送った統計データを消す (`--home <dir>` を併用できます) |
 | `animemoria-ui --settings` | 設定画面を開く |
 | `animemoria-ui --edit <id\|path>` | 撮影の番号かファイルを指定して、編集画面を開く |
