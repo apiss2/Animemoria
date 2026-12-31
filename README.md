@@ -19,11 +19,24 @@
 
 ## 使い始める
 
+### インストーラ (Windows)
+1. `Animemoria-v<バージョン>-windows-x64-setup.exe` を実行します。管理者権限は要りません。
+2. インストール先の既定は `%LOCALAPPDATA%\Programs\Animemoria` です。Windows の起動時に自動で開始するときは、「Windows の起動時に自動で開始する」を選びます。
+3. 完了画面かスタートメニューの `Animemoria` から起動します。
+
+更新するときは、新しいインストーラを実行します。
+
+アンインストールは、「設定」の「アプリ」の「インストールされているアプリ」で `Animemoria` を選んで行います。起動中の Animemoria は終了し、ブラウザとの接続と自動開始の登録も削除します。設定、履歴、撮影したファイルは残ります。
+
+ブラウザ拡張機能は、インストール先の `extension` フォルダを読み込みます。
+
 ### 配布アーカイブ (Windows)
 1. `Animemoria-v<バージョン>-windows-x64.zip` を展開します。
 2. `Animemoria` フォルダの `animemoria-daemon.exe` を起動します。
 
-`ffmpeg.exe` が入っていないアーカイブでは、[動作環境](#動作環境)の `ffmpeg` を用意します。
+アンインストールは、常駐を終了して `Animemoria` フォルダを削除します。
+
+`ffmpeg.exe` が入っていないインストーラとアーカイブでは、[動作環境](#動作環境)の `ffmpeg` を用意します。
 
 ### 配布イメージ (macOS)
 1. `Animemoria-v<バージョン>-macos-<arch>.dmg` を開きます。

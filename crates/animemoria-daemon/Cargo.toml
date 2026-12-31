@@ -33,6 +33,9 @@ tauri-winrt-notification = "0.9.0"
 windows = { workspace = true, features = ["Foundation", "Foundation_Collections", "Media_Control"] }
 winsafe = { workspace = true, features = ["gui", "user", "gdi", "advapi", "kernel"] }
 
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.34"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true }

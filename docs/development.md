@@ -61,7 +61,16 @@ cargo build --release
 ```
 
 ## Windows の配布パッケージ
-PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-windows-x64.zip` ができます。
+インストーラの作成には Inno Setup 6 が必要です。
+
+```powershell
+winget install --id JRSoftware.InnoSetup -e
+```
+
+PowerShell 7 で実行すると、`dist` に次の 2 つができます。
+
+- `Animemoria-v<バージョン>-windows-x64.zip` (ポータブル版)
+- `Animemoria-v<バージョン>-windows-x64-setup.exe` (インストーラ)
 
 ```powershell
 ./packaging/windows/package.ps1
@@ -73,6 +82,8 @@ PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-wind
 | `-TelemetryEndpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
 | `-FfmpegPath <file>` | 同梱する `ffmpeg.exe`。単体で動く静的リンク版を指定します |
 | `-FfmpegLicense <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
+| `-IsccPath <file>` | 使う `ISCC.exe`。指定しないときは `PATH` と Inno Setup 6 の既定のインストール先から探し、見つからなければ止まります |
+| `-SkipInstaller` | ポータブル版だけを作ります |
 
 `-FfmpegLicense` のファイルには、LGPL の本文に加えて、同梱する FFmpeg のバージョン、入手元、公式ソースの URL を書きます。
 

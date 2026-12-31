@@ -232,6 +232,15 @@ fn attach(window: &gui::WindowMain, host: &Rc<RefCell<Host>>) {
         created.hwnd().SetTimer(TIMER, INTERVAL_MILLIS, None)?;
         Ok(0)
     });
+    let ending = host.clone();
+    window.on().wm_end_session(move |session| {
+        if session.is_session_being_ended
+            && let Ok(host) = ending.try_borrow()
+        {
+            host.send(Input::Tray(TrayItem::Quit));
+        }
+        Ok(())
+    });
     let stepping = host.clone();
     window.on().wm_timer(TIMER, move || {
         if let Ok(mut host) = stepping.try_borrow_mut() {

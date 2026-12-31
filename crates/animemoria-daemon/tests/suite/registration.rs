@@ -78,3 +78,18 @@ fn each_browser_reads_the_connection_from_its_own_registry_key() {
         ]
     );
 }
+
+#[test]
+fn the_windows_uninstaller_removes_every_key_the_browsers_read() {
+    let installer = include_str!("../../../../packaging/windows/installer.iss")
+        .replace("{#HostName}", "dev.animemoria.host");
+    for browser in Browser::ALL {
+        let removed = format!(r#"Subkey: "{}""#, browser.registry_key());
+        assert!(
+            installer
+                .lines()
+                .any(|line| line.contains(&removed) && line.contains("uninsdeletekey")),
+            "{removed}"
+        );
+    }
+}

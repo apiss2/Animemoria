@@ -13,7 +13,7 @@ repos:
         name: cargo clippy
         entry: cargo clippy --workspace --all-targets --locked -- -D warnings
         language: system
-        files: (\.rs|Cargo\.(toml|lock))$
+        files: (\.rs|\.iss|Cargo\.(toml|lock))$
         pass_filenames: false
         stages: [pre-commit]
       - id: ui-slop
@@ -55,13 +55,13 @@ repos:
         name: tests with coverage
         entry: cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
         language: system
-        files: (\.rs|Cargo\.(toml|lock))$
+        files: (\.rs|\.iss|Cargo\.(toml|lock))$
         pass_filenames: false
         stages: [pre-push]
       - id: crap
         name: crap below 60
         entry: cargo crap --workspace --lcov target/lcov.info --threshold 60 --fail-above
         language: system
-        files: (\.rs|Cargo\.(toml|lock))$
+        files: (\.rs|\.iss|Cargo\.(toml|lock))$
         pass_filenames: false
         stages: [pre-push]
