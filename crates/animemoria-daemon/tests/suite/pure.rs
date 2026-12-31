@@ -88,10 +88,6 @@ fn keeps_the_shown_area_when_the_picture_is_mostly_dark() {
         region(&frame, None, None, AspectSetting::Standard),
         rect(40, 0, 240, 180)
     );
-    assert_eq!(
-        region(&frame, None, None, AspectSetting::Free),
-        rect(0, 0, 320, 180)
-    );
 }
 
 #[test]

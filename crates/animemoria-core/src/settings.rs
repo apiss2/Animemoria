@@ -31,7 +31,6 @@ pub enum AspectSetting {
     Auto,
     Wide,
     Standard,
-    Free,
     Uncropped,
 }
 
