@@ -8,14 +8,13 @@ use std::time::Duration;
 use animemoria_media::{AudioFormat, MatroskaWriter, PixelLayout, Track, VideoFormat, command};
 
 use crate::frames::{DELAY_UNIT, Frame, delays};
-use crate::{GifError, Looping};
+use crate::{GifError, GifQuality, Looping};
 
 pub(crate) fn gif(
     ffmpeg: &Path,
     frames: Vec<Frame>,
-    width: u32,
-    height: u32,
-    colors: u16,
+    (width, height): (u32, u32),
+    quality: GifQuality,
     looping: Looping,
 ) -> Result<Vec<u8>, GifError> {
     let shown: Vec<Duration> = frames.iter().map(|frame| frame.shown).collect();
@@ -23,9 +22,10 @@ pub(crate) fn gif(
     let Some(last) = delays.last() else {
         return Err(GifError::Empty);
     };
+    let (colors, dither) = (quality.colors(), quality.dither());
     let filter = format!(
         "split[a][b];[a]palettegen=max_colors={colors}:stats_mode=diff[p];\
-         [b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle"
+         [b][p]paletteuse=dither={dither}:diff_mode=rectangle"
     );
     let repeat = match looping {
         Looping::Once => "-1",

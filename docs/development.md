@@ -19,7 +19,7 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 ## 検査
 | 段階 | 内容 |
 | --- | --- |
-| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト、集計サーバーのテスト |
+| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト、集計サーバーのテスト、ライセンス一覧生成のテスト |
 | プッシュ時 (`pre-push`) | 全テストとカバレッジ、CRAP 60 未満 |
 
 手動で実行するときは次の 2 つです。
@@ -45,6 +45,10 @@ npm --prefix extension test
 npm --prefix server test
 ```
 
+```powershell
+node --test packaging/third-party-licenses.test.mjs
+```
+
 ## 統計の送り先
 配布用のビルドでは、ビルド時の環境変数で既定の送り先を組み込みます。指定しないビルドは、`telemetry_endpoint` を設定しない限り通信しません。
 
@@ -54,6 +58,53 @@ $env:ANIMEMORIA_TELEMETRY_ENDPOINT = "https://<送り先のホスト>"
 
 ```powershell
 cargo build --release
+```
+
+## Windows の配布パッケージ
+PowerShell 7 で実行すると、`dist` に `Animemoria-v<バージョン>-windows-x64.zip` ができます。
+
+```powershell
+./packaging/windows/package.ps1
+```
+
+| 引数 | 内容 |
+| --- | --- |
+| `-OutDir <dir>` | 出力先 |
+| `-TelemetryEndpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
+| `-FfmpegPath <file>` | 同梱する `ffmpeg.exe`。単体で動く静的リンク版を指定します |
+| `-FfmpegLicense <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
+
+`-FfmpegLicense` のファイルには、LGPL の本文に加えて、同梱する FFmpeg のバージョン、入手元、公式ソースの URL を書きます。
+
+```powershell
+./packaging/windows/package.ps1 -TelemetryEndpoint "https://<送り先のホスト>"
+```
+
+## macOS の配布パッケージ
+実行すると、`dist` に `Animemoria-v<バージョン>-macos-<arch>.dmg` ができます。`<arch>` は実行した Mac の `arm64` か `x64` です。
+
+`ffmpeg` を同梱するには、LGPL 版の `ffmpeg` を作ってから指定します。`dist/ffmpeg` に `ffmpeg` と `FFMPEG-LICENSE.txt` ができます。Intel の Mac では `nasm` が必要です。
+
+```bash
+./packaging/macos/build-ffmpeg.sh
+```
+
+```bash
+./packaging/macos/package.sh --ffmpeg dist/ffmpeg/ffmpeg --ffmpeg-license dist/ffmpeg/FFMPEG-LICENSE.txt
+```
+
+同梱版の `ffmpeg` は AV1 の動画を読めません。
+
+| 引数 | 内容 |
+| --- | --- |
+| `--out-dir <dir>` | 出力先 |
+| `--telemetry-endpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
+| `--ffmpeg <file>` | 同梱する `ffmpeg`。単体で動く静的リンク版を指定します |
+| `--ffmpeg-license <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
+| `--sign <identity>` | 署名に使う Developer ID。指定しないときは ad-hoc 署名になります |
+
+```bash
+./packaging/macos/package.sh --telemetry-endpoint "https://<送り先のホスト>"
 ```
 
 ## 集計サーバー

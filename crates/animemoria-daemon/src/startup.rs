@@ -6,7 +6,7 @@ use animemoria_ipc::{Endpoint, IpcError, Server};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 
-use crate::paths::resolve_ffmpeg;
+use crate::paths::{ffmpeg_directories, resolve_ffmpeg};
 use crate::server::show_running_instance;
 use crate::{Layout, Telemetry};
 
@@ -81,10 +81,16 @@ fn ffmpeg() -> Result<PathBuf, Box<dyn Error>> {
     let directory = program.parent().ok_or("program has no directory")?;
     let executable = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
     let configured = std::env::var_os("ANIMEMORIA_FFMPEG").map(PathBuf::from);
+    let searched = if cfg!(target_os = "macos") {
+        ffmpeg_directories(std::env::var_os("PATH").as_deref())
+    } else {
+        Vec::new()
+    };
     Ok(resolve_ffmpeg(
         directory,
         &executable,
         configured,
+        &searched,
         Path::is_file,
     ))
 }

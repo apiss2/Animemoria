@@ -1,10 +1,11 @@
+use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use animemoria_gif::{GifError, GifRequest, Looping, export};
+use animemoria_gif::{GifError, GifQuality, GifRequest, Looping, export};
 use animemoria_media::CropRatio;
 
 fn video(directory: &Path, rate: &str, seconds: u32) -> PathBuf {
@@ -47,6 +48,7 @@ struct Shown {
     height: u16,
     delays: Vec<u16>,
     repeat: Option<gif::Repeat>,
+    colors: usize,
 }
 
 fn read(path: &Path) -> Shown {
@@ -54,8 +56,11 @@ fn read(path: &Path) -> Shown {
     options.set_color_output(gif::ColorOutput::RGBA);
     let mut decoder = options.read_info(File::open(path).unwrap()).unwrap();
     let mut delays = Vec::new();
+    let mut colors = HashSet::new();
     while let Some(frame) = decoder.read_next_frame().unwrap() {
         delays.push(frame.delay);
+        let pixels = frame.buffer.as_chunks::<4>().0;
+        colors.extend(pixels.iter().filter(|pixel| pixel[3] != 0).copied());
     }
     let bytes = std::fs::read(path).unwrap();
     let repeat = bytes
@@ -67,6 +72,7 @@ fn read(path: &Path) -> Shown {
         height: decoder.height(),
         delays,
         repeat,
+        colors: colors.len(),
     }
 }
 
@@ -81,7 +87,7 @@ fn keeps_the_playing_speed_of_common_frame_rates() {
         let input = video(directory.path(), rate, 2);
         let output = directory.path().join("out.gif");
         let request = GifRequest {
-            width: 320,
+            width: Some(320),
             ..GifRequest::new("ffmpeg".into(), input)
         };
         let report = export(&request, &output).unwrap();
@@ -100,7 +106,7 @@ fn keeps_the_playing_speed_of_common_frame_rates() {
 }
 
 #[test]
-fn trims_crops_loops_and_fits_the_size_limit() {
+fn trims_crops_and_loops() {
     let directory = tempfile::tempdir().unwrap();
     let input = source();
     let output = directory.path().join("out.gif");
@@ -133,30 +139,64 @@ fn trims_crops_loops_and_fits_the_size_limit() {
     let back_and_forth = read(&output);
     assert!(back_and_forth.delays.len() > shown.delays.len());
     assert!(length(&back_and_forth) > 1.8);
+}
 
-    let wide = GifRequest {
-        crop: None,
-        ..base.clone()
+#[test]
+fn keeps_the_cut_size_unless_a_narrower_width_is_asked_for() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = video_of(directory.path(), "800x450", "24", 1);
+    let output = directory.path().join("out.gif");
+    let half = CropRatio {
+        x: 0.25,
+        y: 0.0,
+        width: 0.5,
+        height: 1.0,
     };
-    let full = export(&wide, &output).unwrap();
-    assert_eq!((full.width, full.height), (320, 180));
-    let limited = GifRequest {
-        max_bytes: Some(full.bytes / 3),
-        ..wide
-    };
-    let small = export(&limited, &output).unwrap();
-    assert!(small.bytes <= full.bytes / 3);
-    assert!(small.width < 320);
-    assert!((length(&read(&output)) - 1.0).abs() <= 0.02);
+    for (crop, width, expected) in [
+        (None, None, (800, 450)),
+        (Some(half), None, (400, 450)),
+        (None, Some(640), (640, 360)),
+        (Some(half), Some(640), (400, 450)),
+    ] {
+        let request = GifRequest {
+            crop,
+            width,
+            ..GifRequest::new("ffmpeg".into(), input.clone())
+        };
+        let report = export(&request, &output).unwrap();
+        assert_eq!((report.width, report.height), expected, "{width:?}");
+        let shown = read(&output);
+        assert_eq!((u32::from(shown.width), u32::from(shown.height)), expected);
+    }
+}
 
-    let impossible = GifRequest {
-        max_bytes: Some(10),
-        ..base
-    };
-    assert!(matches!(
-        export(&impossible, &output),
-        Err(GifError::TooLarge)
-    ));
+#[test]
+fn each_quality_caps_the_frame_rate_and_the_colors() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = video(directory.path(), "30", 2);
+    let output = directory.path().join("out.gif");
+    let sizes: Vec<u64> = [
+        (GifQuality::Low, 20, 64),
+        (GifQuality::Medium, 30, 128),
+        (GifQuality::High, 48, 256),
+        (GifQuality::Best, 60, 256),
+    ]
+    .into_iter()
+    .map(|(quality, frames, colors)| {
+        let request = GifRequest {
+            quality,
+            ..GifRequest::new("ffmpeg".into(), input.clone())
+        };
+        let report = export(&request, &output).unwrap();
+        let shown = read(&output);
+        assert_eq!(shown.delays.len(), frames, "{quality:?}");
+        assert!(shown.colors <= colors, "{quality:?} {}", shown.colors);
+        assert!((length(&shown) - 2.0).abs() <= 0.01, "{quality:?}");
+        report.bytes
+    })
+    .collect();
+    assert!(sizes[0] < sizes[3], "{sizes:?}");
+    assert_eq!(GifQuality::default(), GifQuality::High);
 }
 
 #[test]
@@ -175,32 +215,4 @@ fn reports_input_that_has_no_picture() {
     };
     assert!(matches!(export(&beyond, &output), Err(GifError::Empty)));
     assert!(!output.exists());
-}
-
-#[test]
-fn a_crop_is_narrowed_until_it_fits_the_size_limit() {
-    let directory = tempfile::tempdir().unwrap();
-    let input = video_of(directory.path(), "640x360", "24", 2);
-    let output = directory.path().join("out.gif");
-    let cropped = GifRequest {
-        crop: Some(CropRatio {
-            x: 0.125,
-            y: 0.0,
-            width: 0.75,
-            height: 1.0,
-        }),
-        ..GifRequest::new("ffmpeg".into(), input)
-    };
-    let full = export(&cropped, &output).unwrap();
-    assert_eq!((full.width, full.height), (480, 360));
-    let limited = GifRequest {
-        max_bytes: Some(full.bytes / 3),
-        ..cropped
-    };
-    let small = export(&limited, &output).unwrap();
-    assert!(small.bytes <= full.bytes / 3);
-    assert!(small.width < 480 && small.width >= 240, "{}", small.width);
-    let ratio = f64::from(small.width) / f64::from(small.height);
-    assert!((ratio - 4.0 / 3.0).abs() < 0.02, "{ratio}");
-    assert_eq!(read(&output).width, small.width as u16);
 }

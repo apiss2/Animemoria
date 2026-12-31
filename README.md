@@ -15,14 +15,32 @@
   1. 実行ファイルと同じ場所
   2. 環境変数 `ANIMEMORIA_FFMPEG`
   3. `PATH`
+  4. `/opt/homebrew/bin` と `/usr/local/bin` (macOS)
 
-## ビルドと起動
+## 使い始める
+
+### 配布アーカイブ (Windows)
+1. `Animemoria-v<バージョン>-windows-x64.zip` を展開します。
+2. `Animemoria` フォルダの `animemoria-daemon.exe` を起動します。
+
+`ffmpeg.exe` が入っていないアーカイブでは、[動作環境](#動作環境)の `ffmpeg` を用意します。
+
+### 配布イメージ (macOS)
+1. `Animemoria-v<バージョン>-macos-<arch>.dmg` を開きます。
+2. `Animemoria.app` を `Applications` へコピーして起動します。
+
+開発元を確認できないという警告で開けないときは、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を押します。
+
+`FFMPEG-LICENSE.txt` が入っているイメージは `ffmpeg` を同梱しているので、別に用意する必要はありません。
+
+### ソースからビルド
 ```powershell
 cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native-host
 ```
 
 `target/release` にできる次の 3 つを、同じフォルダに置いて使います。
 
+## 起動
 | 実行ファイル | 役割 |
 | --- | --- |
 | `animemoria-daemon` | 常駐して撮影する本体。これを起動します |

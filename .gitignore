@@ -294,3 +294,5 @@ out/
 
 *.dmg
 *.app/
+# Distribution packages
+/dist/

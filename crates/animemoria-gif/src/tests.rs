@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::frames::{Frame, dedupe, delays, ping_pong};
-use crate::plan::Attempt;
 
 fn picture(changed: usize) -> Frame {
     let mut rgba = vec![0; 100 * 100 * 4];
@@ -29,21 +28,6 @@ fn ping_pong_returns_without_repeating_the_ends() {
     let frames: Vec<_> = (0..4).map(picture).collect();
     assert_eq!(ping_pong(frames).len(), 6);
     assert_eq!(ping_pong((0..2).map(picture).collect()).len(), 2);
-}
-
-#[test]
-fn each_smaller_attempt_gives_up_one_thing_until_nothing_is_left() {
-    let mut attempt = Attempt::first(640);
-    let mut steps = vec![attempt];
-    while let Some(next) = attempt.smaller(10_000_000, 1_000_000) {
-        attempt = next;
-        steps.push(attempt);
-    }
-    assert_eq!(steps[1].colors, 128);
-    assert!(steps[2].width < 640);
-    let last = steps.last().unwrap();
-    assert_eq!((last.width, last.fps, last.colors), (240, 8, 64));
-    assert!(steps.len() <= 8);
 }
 
 fn spans(numerator: u64, denominator: u64, count: u64) -> Vec<Duration> {

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use animemoria_gif::Looping;
-use animemoria_ui::{Document, GifChoice, Hold, Palette, Timeline, Video, output_path};
+use animemoria_gif::{GifQuality, Looping};
+use animemoria_ui::{Document, GifChoice, GifSize, Hold, Palette, Timeline, Video, output_path};
 use anti_webui::prelude::*;
 
 use super::chrome::{
@@ -13,38 +13,58 @@ use super::{anchored, icons, line, pan};
 
 #[derive(Clone, Copy)]
 struct GifFields {
-    looping: Signal<usize>,
-    width: Signal<u32>,
-    megabytes: Signal<u64>,
+    looping: Signal<Looping>,
+    size: Signal<GifSize>,
+    quality: Signal<GifQuality>,
 }
 
 impl GifFields {
+    fn new(choice: GifChoice) -> Self {
+        Self {
+            looping: signal(choice.looping),
+            size: signal(choice.size),
+            quality: signal(choice.quality),
+        }
+    }
+
     fn choice(self) -> GifChoice {
-        let looping = [Looping::Forever, Looping::Once, Looping::PingPong];
-        let megabytes = self.megabytes.get_untracked();
         GifChoice {
-            looping: looping[self.looping.get_untracked()],
-            width: self.width.get_untracked(),
-            max_bytes: (megabytes > 0).then(|| megabytes * 1_000_000),
+            looping: self.looping.get_untracked(),
+            size: self.size.get_untracked(),
+            quality: self.quality.get_untracked(),
         }
     }
 }
 
+fn choices<T: Copy + PartialEq + 'static>(
+    label: &'static str,
+    chosen: Signal<T>,
+    options: impl IntoIterator<Item = (T, &'static str)>,
+) -> Div {
+    let named = line().child(div().w(48.0).flex_none().child(text(label)));
+    options.into_iter().fold(named, |row, (value, name)| {
+        row.child(radio(chosen, value, name))
+    })
+}
+
 fn gif_options(fields: GifFields) -> Div {
-    let looping = ["無限ループ", "1回再生", "往復"]
-        .into_iter()
-        .enumerate()
-        .fold(line(), |row, (index, label)| {
-            row.child(radio(fields.looping, index, label))
-        });
-    let width = [320, 480, 640].into_iter().fold(line(), |row, width| {
-        row.child(radio(fields.width, width, format!("横{width}px")))
-    });
-    let size = [(0, "上限なし"), (5, "5MB"), (10, "10MB"), (15, "15MB")]
-        .into_iter()
-        .fold(line(), |row, (megabytes, label)| {
-            row.child(radio(fields.megabytes, megabytes, label))
-        });
+    let looping = [
+        (Looping::Forever, "無限ループ"),
+        (Looping::Once, "1回再生"),
+        (Looping::PingPong, "往復"),
+    ];
+    let size = [
+        (GifSize::Small, "小"),
+        (GifSize::Medium, "中"),
+        (GifSize::Large, "大"),
+        (GifSize::Original, "元サイズ"),
+    ];
+    let quality = [
+        (GifQuality::Low, "低"),
+        (GifQuality::Medium, "中"),
+        (GifQuality::High, "高"),
+        (GifQuality::Best, "最高"),
+    ];
     div()
         .flex()
         .flex_col()
@@ -55,9 +75,9 @@ fn gif_options(fields: GifFields) -> Div {
         .shadow_md()
         .pointer_events_auto()
         .dyn_style(|s| s.bg(theme().overlay).border_color(theme().border))
-        .child(looping)
-        .child(width)
-        .child(size)
+        .child(choices("再生", fields.looping, looping))
+        .child(choices("サイズ", fields.size, size))
+        .child(choices("品質", fields.quality, quality))
 }
 
 fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
@@ -94,11 +114,7 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
 }
 
 fn gif_popover(workspace: &Workspace, open: Signal<bool>) -> Div {
-    let fields = GifFields {
-        looping: signal(0),
-        width: signal(640),
-        megabytes: signal(0),
-    };
+    let fields = GifFields::new(GifChoice::default());
     let workspace = workspace.clone();
     anchored()
         .top(52.0_f32)
