@@ -27,7 +27,7 @@ repos:
         name: no comments
         entry: cargo test -p animemoria-core --test no_comments --locked
         language: system
-        files: ^crates/.*/src/.*\.rs$|^extension/.*\.js$
+        files: ^crates/.*/src/.*\.rs$|^extension/.*\.js$|^server/src/.*\.(js|ts)$
         pass_filenames: false
         stages: [pre-commit]
       - id: extension
@@ -35,6 +35,13 @@ repos:
         entry: node --test extension/test/adapters.test.js
         language: system
         files: ^extension/
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: server
+        name: server tests
+        entry: npm --prefix server test
+        language: system
+        files: ^server/
         pass_filenames: false
         stages: [pre-commit]
       - id: coverage

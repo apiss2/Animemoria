@@ -136,6 +136,7 @@ fn the_editor_reads_and_adds_captures_through_requests() {
     let added = rig.ask(Message::AddCapture {
         kind: "gif".into(),
         path: "made.gif".into(),
+        source: None,
     });
     assert_eq!(added, Message::Accepted);
     let Message::Captures { captures } = rig.ask(Message::GetCaptures) else {
@@ -152,6 +153,7 @@ fn the_editor_reads_and_adds_captures_through_requests() {
         Message::AddCapture {
             kind: "film".into(),
             path: "x".into(),
+            source: None,
         },
     ] {
         assert!(matches!(rig.ask(refused), Message::Rejected { .. }));

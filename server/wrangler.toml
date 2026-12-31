@@ -1,0 +1,16 @@
+name = "animemoria-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "animemoria-telemetry"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+EVENTS_PER_ID_PER_HOUR = "200"
+EVENTS_PER_IP_PER_HOUR = "1000"

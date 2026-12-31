@@ -2,28 +2,46 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 4;
+pub const PROTOCOL_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Message {
-    ShowEditor { capture: Option<i64> },
+    ShowEditor {
+        capture: Option<i64>,
+    },
     SettingsChanged,
     GetSettings,
-    CurrentSettings { toml: String },
-    UpdateSettings { toml: String },
+    CurrentSettings {
+        toml: String,
+    },
+    UpdateSettings {
+        toml: String,
+    },
     GetState,
     GetCaptures,
-    Captures { captures: Vec<CaptureSummary> },
-    GetCapture { id: i64 },
-    CaptureFound { capture: CaptureSummary },
-    AddCapture { kind: String, path: PathBuf },
+    Captures {
+        captures: Vec<CaptureSummary>,
+    },
+    GetCapture {
+        id: i64,
+    },
+    CaptureFound {
+        capture: CaptureSummary,
+    },
+    AddCapture {
+        kind: String,
+        path: PathBuf,
+        source: Option<i64>,
+    },
     GetTools,
     Tools(Tools),
     State(ResidentState),
     Playback(PlaybackReport),
     Accepted,
-    Rejected { reason: String },
+    Rejected {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

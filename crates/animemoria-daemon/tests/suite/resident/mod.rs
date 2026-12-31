@@ -3,6 +3,7 @@ mod playback;
 mod recording;
 mod screenshot;
 mod settings;
+mod statistics;
 mod tray;
 
 use std::collections::BTreeMap;

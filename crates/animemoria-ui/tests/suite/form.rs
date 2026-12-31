@@ -85,3 +85,18 @@ fn only_the_listed_bitrates_can_be_applied() {
         );
     }
 }
+
+#[test]
+fn the_statistics_switch_keeps_the_configured_endpoint() {
+    let current = Settings {
+        telemetry_endpoint: Some("http://localhost:8787".into()),
+        ..Settings::default()
+    };
+    let edited = Form {
+        telemetry_enabled: true,
+        ..Form::new(&current)
+    };
+    let applied = edited.apply(&current).unwrap();
+    assert!(applied.telemetry_enabled);
+    assert_eq!(applied.telemetry_endpoint, current.telemetry_endpoint);
+}

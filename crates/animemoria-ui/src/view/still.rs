@@ -38,6 +38,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
     };
     let client = workspace.client.clone();
     let name = output_path(&workspace.source.get_untracked(), "png");
+    let origin = workspace.origin.get_untracked();
     let waiting = if copy_only {
         "コピー中"
     } else {
@@ -55,7 +56,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
             return Ok("コピーしました".to_owned());
         }
         client
-            .add_capture("screenshot", &name)
+            .add_capture("screenshot", &name, origin)
             .map_err(|e| e.to_string())?;
         Ok("保存しました".to_owned())
     });

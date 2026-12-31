@@ -11,11 +11,30 @@ use macos as platform;
 use windows as platform;
 
 #[cfg(any(windows, target_os = "macos"))]
+use animemoria_daemon::Command;
+
+#[cfg(any(windows, target_os = "macos"))]
 fn main() -> std::process::ExitCode {
-    let Ok(home) = animemoria_daemon::home_argument(std::env::args_os().skip(1)) else {
-        return std::process::ExitCode::from(2);
-    };
-    finished(platform::start(home))
+    match animemoria_daemon::command(std::env::args_os().skip(1)) {
+        Ok(Command::Resident { home }) => finished(platform::start(home)),
+        Ok(Command::DeleteTelemetry { home }) => delete(home.as_deref()),
+        Err(_) => std::process::ExitCode::from(2),
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn delete(home: Option<&std::path::Path>) -> std::process::ExitCode {
+    platform::attach_console();
+    match animemoria_daemon::delete_telemetry(home) {
+        Ok(()) => {
+            println!("統計データを削除しました");
+            std::process::ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("統計データを削除できません: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(any(windows, target_os = "macos"))]
