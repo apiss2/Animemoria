@@ -22,6 +22,7 @@ struct Fields {
     aspect: Signal<usize>,
     immediately: Signal<bool>,
     theme: Signal<usize>,
+    statistics: Signal<bool>,
     shortcuts: [Signal<String>; 2],
 }
 
@@ -52,6 +53,7 @@ impl Fields {
             aspect: signal(aspect_of(form)),
             immediately: signal(form.edit_immediately),
             theme: signal(theme_of(form)),
+            statistics: signal(form.telemetry_enabled),
             shortcuts: Form::SHORTCUTS.map(|(action, _)| signal(keys_of(form, action))),
         }
     }
@@ -63,6 +65,7 @@ impl Fields {
         self.aspect.set(aspect_of(form));
         self.immediately.set(form.edit_immediately);
         self.theme.set(theme_of(form));
+        self.statistics.set(form.telemetry_enabled);
         for ((action, _), keys) in Form::SHORTCUTS.iter().zip(self.shortcuts) {
             keys.set(keys_of(form, *action));
         }
@@ -76,6 +79,7 @@ impl Fields {
             aspect: Form::ASPECTS[self.aspect.get_untracked()].0,
             edit_immediately: self.immediately.get_untracked(),
             theme: Form::APPEARANCES[self.theme.get_untracked()].0,
+            telemetry_enabled: self.statistics.get_untracked(),
             shortcuts: Form::SHORTCUTS
                 .iter()
                 .zip(self.shortcuts)
@@ -128,6 +132,7 @@ fn saving(fields: Fields) -> Div {
         .child(labelled("比率", aspects))
         .child(labelled("外観", themes))
         .child(labelled("撮影後に編集", switch(fields.immediately)))
+        .child(labelled("統計の送信", switch(fields.statistics)))
 }
 
 fn keys(fields: Fields) -> Div {

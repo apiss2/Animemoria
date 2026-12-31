@@ -10,6 +10,7 @@ use chrono::{Local, TimeZone};
 use crate::paths::{capture_path, resolve_ffmpeg};
 use crate::region::{crop_ratio, region};
 use crate::resident::choose_target;
+use crate::telemetry::{Sent, pause};
 
 fn window(id: u64, audible: bool, active: bool) -> WindowState {
     WindowState {
@@ -215,4 +216,16 @@ fn a_window_that_stopped_playing_does_not_outrank_the_front_window() {
         choose_target(&[stopped, front], None, None, Some(1)),
         Some(2)
     );
+}
+
+#[test]
+fn delivery_waits_longer_after_every_failure() {
+    let seconds = |failures, sent| pause(failures, sent).as_secs();
+    assert_eq!(seconds(0, Some(Sent::Part)), 0);
+    assert_eq!(seconds(0, Some(Sent::Everything)), 60);
+    assert_eq!(seconds(1, None), 30);
+    assert_eq!(seconds(2, None), 60);
+    assert_eq!(seconds(7, None), 1920);
+    assert_eq!(seconds(8, None), 3600);
+    assert_eq!(seconds(u32::MAX, None), 3600);
 }

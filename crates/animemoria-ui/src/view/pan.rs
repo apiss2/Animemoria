@@ -220,6 +220,7 @@ fn save(workspace: &Workspace) {
     busy.set(true);
     let client = workspace.client.clone();
     let path = output_path(video.path(), "png");
+    let origin = workspace.origin.get_untracked();
     let report = ui_channel(move |(text, done): (String, bool)| {
         message.set(text);
         busy.set(!done);
@@ -233,7 +234,7 @@ fn save(workspace: &Workspace) {
             .map_err(|e| e.to_string())
             .and_then(|()| {
                 client
-                    .add_capture("screenshot", &path)
+                    .add_capture("pan", &path, origin)
                     .map_err(|e| e.to_string())
             })
             .and_then(|()| {

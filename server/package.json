@@ -1,0 +1,17 @@
+{
+  "name": "animemoria-telemetry",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/server.test.js",
+    "test:e2e": "node --test test/e2e.test.js",
+    "dev": "wrangler dev",
+    "migrate": "wrangler d1 migrations apply animemoria-telemetry"
+  },
+  "devDependencies": {
+    "miniflare": "^5.20261217.1",
+    "wrangler": "^4.177.0"
+  }
+}

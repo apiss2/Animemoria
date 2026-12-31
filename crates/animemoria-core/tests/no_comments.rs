@@ -223,12 +223,15 @@ fn production() -> Vec<PathBuf> {
     }
     let skipped = ["test", "node_modules"];
     sources(&root.join("extension"), "js", &skipped, &mut found);
+    for extension in ["js", "ts"] {
+        sources(&root.join("server/src"), extension, &[], &mut found);
+    }
     found
 }
 
 fn comments_in(path: &Path) -> Vec<usize> {
     let scanner = Scanner::new(&std::fs::read_to_string(path).unwrap());
-    if path.extension().is_some_and(|e| e == "js") {
+    if path.extension().is_some_and(|e| e == "js" || e == "ts") {
         scanner.javascript()
     } else {
         scanner.rust()

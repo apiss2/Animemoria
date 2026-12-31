@@ -24,6 +24,7 @@ pub struct Form {
     pub aspect: AspectSetting,
     pub edit_immediately: bool,
     pub theme: Appearance,
+    pub telemetry_enabled: bool,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -51,6 +52,7 @@ impl Form {
             aspect: settings.aspect,
             edit_immediately: settings.edit_mode == EditMode::Immediately,
             theme: settings.theme,
+            telemetry_enabled: settings.telemetry_enabled,
             shortcuts: settings.shortcuts.clone(),
         }
     }
@@ -80,6 +82,7 @@ impl Form {
             aspect: self.aspect,
             edit_mode,
             theme: self.theme,
+            telemetry_enabled: self.telemetry_enabled,
             shortcuts,
             ..current.clone()
         };

@@ -67,6 +67,7 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
     let client = workspace.client.clone();
     let extension = if gif.is_some() { "gif" } else { "mp4" };
     let name = output_path(video.path(), extension);
+    let origin = workspace.origin.get_untracked();
     in_background(workspace, "書き出し中", move || {
         let (kind, done) = match gif {
             Some(choice) => {
@@ -85,7 +86,9 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
                 ("replay", "保存しました".to_owned())
             }
         };
-        client.add_capture(kind, &name).map_err(|e| e.to_string())?;
+        client
+            .add_capture(kind, &name, origin)
+            .map_err(|e| e.to_string())?;
         Ok(done)
     });
 }

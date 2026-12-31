@@ -9,13 +9,17 @@ npm --prefix extension ci
 ```
 
 ```powershell
+npm --prefix server ci
+```
+
+```powershell
 pre-commit install --hook-type pre-commit --hook-type pre-push
 ```
 
 ## 検査
 | 段階 | 内容 |
 | --- | --- |
-| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト |
+| コミット時 (`pre-commit`) | `cargo fmt`、`cargo clippy`、UI の文言 (`ui_slop`)、コメント禁止 (`no_comments`)、拡張機能のテスト、集計サーバーのテスト |
 | プッシュ時 (`pre-push`) | 全テストとカバレッジ、CRAP 60 未満 |
 
 手動で実行するときは次の 2 つです。
@@ -35,6 +39,76 @@ cargo test --workspace
 
 ```powershell
 npm --prefix extension test
+```
+
+```powershell
+npm --prefix server test
+```
+
+## 統計の送り先
+配布用のビルドでは、ビルド時の環境変数で既定の送り先を組み込みます。指定しないビルドは、`telemetry_endpoint` を設定しない限り通信しません。
+
+```powershell
+$env:ANIMEMORIA_TELEMETRY_ENDPOINT = "https://<送り先のホスト>"
+```
+
+```powershell
+cargo build --release
+```
+
+## 集計サーバー
+`server/` は Cloudflare Workers と D1 で動きます。以下は `server` フォルダで実行します。
+
+### ローカルで起動
+```powershell
+npx wrangler d1 migrations apply animemoria-telemetry --local
+```
+
+```powershell
+npx wrangler dev --var IP_HASH_SALT:local
+```
+
+アプリの `telemetry_endpoint` に、表示された `http://127.0.0.1:<ポート>` を指定します。
+
+アプリからの送信、記録、削除をまとめて確かめるには、リリースビルドの後に実行します。
+
+```powershell
+npm run test:e2e
+```
+
+### 公開
+1. データベースを作ります。
+
+```powershell
+npx wrangler d1 create animemoria-telemetry
+```
+
+2. `wrangler.toml` を `wrangler.production.toml` にコピーし、表示された `database_id` を書きます。このファイルはコミットしません。
+3. 表の作成、秘密の値の登録、公開の順に実行します。
+
+```powershell
+npx wrangler d1 migrations apply animemoria-telemetry --remote --config wrangler.production.toml
+```
+
+```powershell
+npx wrangler secret put IP_HASH_SALT --config wrangler.production.toml
+```
+
+```powershell
+npx wrangler deploy --config wrangler.production.toml
+```
+
+受け付ける件数の上限は `EVENTS_PER_ID_PER_HOUR` と `EVENTS_PER_IP_PER_HOUR` で変えます。90 日を超えた記録は、毎日の定時実行で件数にまとめてから消します。
+
+### 集計
+10 人未満の作品と場面は出ません。
+
+```powershell
+npx wrangler d1 execute animemoria-telemetry --remote --config wrangler.production.toml --file queries/top_works.sql
+```
+
+```powershell
+npx wrangler d1 execute animemoria-telemetry --remote --config wrangler.production.toml --file queries/top_scenes.sql
 ```
 
 ## 実機テスト

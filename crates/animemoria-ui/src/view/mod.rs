@@ -26,7 +26,7 @@ fn anchored() -> Div {
 
 pub fn size(screen: &Screen) -> (i32, i32) {
     match screen {
-        Screen::Settings => (440, 350),
+        Screen::Settings => (440, 380),
         Screen::Capture(_) | Screen::File(_) => (960, 600),
     }
 }

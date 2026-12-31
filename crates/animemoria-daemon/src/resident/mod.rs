@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use animemoria_capture::{AudioSource, CaptureError, Desktop, VideoSource};
 use animemoria_core::{
     Action, CaptureKind, DEFAULT_HOLD, EditMode, History, HistoryError, Replay, ReplayState,
-    Settings, SettingsError, Viewing,
+    Settings, SettingsError, TelemetryEvent, Viewing,
 };
 use animemoria_ipc::{Message, Screen};
 use animemoria_media::{MediaError, VideoEncoder};
@@ -22,7 +22,7 @@ use chrono::{DateTime, Local};
 use thiserror::Error;
 
 use crate::paths::capture_path;
-use crate::{Layout, MediaSessions, Shell, TrayItem, TrayMenu};
+use crate::{Layout, MediaSessions, Shell, Telemetry, TrayItem, TrayMenu};
 
 use recording::Recording;
 use screenshot::Screenshots;
@@ -123,6 +123,7 @@ pub struct Resident {
     problem: Option<String>,
     reserved: BTreeMap<PathBuf, Viewing>,
     expired: Option<Duration>,
+    _uploader: Sender<()>,
 }
 
 impl Resident {
@@ -130,6 +131,7 @@ impl Resident {
         setup.layout.create()?;
         let settings = Settings::load(&setup.layout.settings)?;
         let history = History::open(&setup.layout.history)?;
+        let uploader = Telemetry::built(setup.layout.clone()).run_in_background();
         let mut resident = Self {
             platform: setup.platform,
             shell: setup.shell,
@@ -152,6 +154,7 @@ impl Resident {
             problem: None,
             reserved: BTreeMap::new(),
             expired: None,
+            _uploader: uploader,
         };
         if let Err(error) = resident
             .shell
@@ -280,6 +283,7 @@ impl Resident {
         let viewing = self.reserved.get(path).cloned().unwrap_or_default();
         match self.history.record(kind, path, created, &viewing) {
             Ok(id) => {
+                self.queue_statistics(kind, &viewing, created);
                 self.list_recent();
                 Some(id)
             }
@@ -287,6 +291,18 @@ impl Resident {
                 self.report("履歴を記録できません", &error.to_string());
                 None
             }
+        }
+    }
+
+    fn queue_statistics(&self, kind: CaptureKind, viewing: &Viewing, created: i64) {
+        if !self.settings.telemetry_enabled {
+            return;
+        }
+        let Some(event) = TelemetryEvent::from_capture(kind, viewing, created) else {
+            return;
+        };
+        if let Err(error) = self.history.queue_telemetry(&event, created) {
+            tracing::warn!(%error, "statistics cannot be queued");
         }
     }
 

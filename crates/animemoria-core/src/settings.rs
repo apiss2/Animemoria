@@ -6,6 +6,8 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::telemetry::is_telemetry_endpoint;
+
 #[derive(Debug, Error)]
 pub enum SettingsError {
     #[error(transparent)]
@@ -16,6 +18,8 @@ pub enum SettingsError {
     Unwritable(#[from] toml::ser::Error),
     #[error("{0} is out of range")]
     OutOfRange(&'static str),
+    #[error("telemetry_endpoint is not an accepted address")]
+    Endpoint,
     #[error("shortcut {0} is assigned twice")]
     DuplicateShortcut(String),
 }
@@ -62,6 +66,8 @@ pub struct Settings {
     pub aspect: AspectSetting,
     pub edit_mode: EditMode,
     pub theme: Appearance,
+    pub telemetry_enabled: bool,
+    pub telemetry_endpoint: Option<String>,
     pub shortcuts: BTreeMap<Action, String>,
 }
 
@@ -83,6 +89,8 @@ impl Default for Settings {
             aspect: AspectSetting::Auto,
             edit_mode: EditMode::Later,
             theme: Appearance::Light,
+            telemetry_enabled: false,
+            telemetry_endpoint: None,
             shortcuts,
         }
     }
@@ -145,6 +153,10 @@ impl Settings {
         ];
         if let Some((name, _)) = checks.into_iter().find(|(_, valid)| !valid) {
             return Err(SettingsError::OutOfRange(name));
+        }
+        let endpoint = self.telemetry_endpoint.as_deref();
+        if endpoint.is_some_and(|url| !is_telemetry_endpoint(url)) {
+            return Err(SettingsError::Endpoint);
         }
         let mut used = BTreeSet::new();
         match self

@@ -48,8 +48,14 @@ impl Resident {
         &mut self,
         kind: &str,
         path: &std::path::Path,
+        source: Option<i64>,
     ) -> Result<Message, String> {
         let kind = CaptureKind::named(kind).ok_or("unknown kind of capture")?;
+        if let Some(source) = source
+            && let Some(found) = self.history.get(source).map_err(|e| e.to_string())?
+        {
+            self.reserved.insert(path.to_owned(), found.viewing);
+        }
         self.record(kind, path).ok_or("history cannot be written")?;
         Ok(Message::Accepted)
     }

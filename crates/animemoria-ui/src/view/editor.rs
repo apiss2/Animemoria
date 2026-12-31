@@ -19,6 +19,7 @@ pub(super) struct Workspace {
     pub document: Signal<Option<Document>>,
     pub tools: Signal<Option<Tools>>,
     pub source: Signal<PathBuf>,
+    pub origin: Signal<Option<i64>>,
     pub opened: Signal<u64>,
     pub message: Signal<String>,
     pub cropping: Signal<bool>,
@@ -32,6 +33,7 @@ impl Workspace {
             document: signal(None),
             tools: signal(None),
             source: signal(PathBuf::new()),
+            origin: signal(None),
             opened: signal(0),
             message: signal(String::new()),
             cropping: signal(false),
@@ -51,6 +53,7 @@ impl Workspace {
         let document = open(&tools, path, capture).map_err(|e| e.to_string())?;
         self.tools.set(Some(tools));
         self.source.set(path.to_owned());
+        self.origin.set(capture.map(|capture| capture.id));
         self.document.set(Some(document));
         self.cropping.set(false);
         self.pan.clear();

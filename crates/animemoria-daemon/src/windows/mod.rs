@@ -12,6 +12,12 @@ use std::thread;
 
 use animemoria_daemon::{prepare, serve};
 
+pub fn attach_console() {
+    if let Err(error) = winsafe::AttachConsole(winsafe::PidParent::Parent) {
+        tracing::debug!(%error, "no console to write to");
+    }
+}
+
 pub fn start(home: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     let Some(startup) = prepare(home.as_deref())? else {
         return Ok(());

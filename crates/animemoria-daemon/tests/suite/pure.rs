@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use animemoria_core::Action;
 use animemoria_daemon::{
-    Browser, InvalidArguments, Layout, TrayItem, home_argument, shortcut_conflict,
+    Browser, Command, InvalidArguments, Layout, TrayItem, command, shortcut_conflict,
 };
 
 #[test]
@@ -47,15 +47,34 @@ fn tray_items_survive_their_menu_ids() {
 }
 
 #[test]
-fn reads_the_home_directory_from_the_arguments() {
-    let parse = |words: &[&str]| home_argument(words.iter().map(OsString::from));
-    assert_eq!(parse(&[]), Ok(None));
-    assert_eq!(parse(&["--home", "dir"]), Ok(Some(PathBuf::from("dir"))));
+fn reads_the_command_from_the_arguments() {
+    let parse = |words: &[&str]| command(words.iter().map(OsString::from));
+    let home = Some(PathBuf::from("dir"));
+    assert_eq!(parse(&[]), Ok(Command::Resident { home: None }));
     assert_eq!(
-        parse(&["--home", "dir", "more"]),
-        Ok(Some(PathBuf::from("dir")))
+        parse(&["--home", "dir"]),
+        Ok(Command::Resident { home: home.clone() })
     );
-    for words in [&["--home"][..], &["dir"], &["--other", "dir"], &[""]] {
+    assert_eq!(
+        parse(&["--delete-telemetry"]),
+        Ok(Command::DeleteTelemetry { home: None })
+    );
+    for words in [
+        ["--delete-telemetry", "--home", "dir"],
+        ["--home", "dir", "--delete-telemetry"],
+    ] {
+        let delete = Command::DeleteTelemetry { home: home.clone() };
+        assert_eq!(parse(&words), Ok(delete), "{words:?}");
+    }
+    for words in [
+        &["--home"][..],
+        &["dir"],
+        &["--other", "dir"],
+        &[""],
+        &["--home", "dir", "more"],
+        &["--home", "dir", "--home", "dir"],
+        &["--delete-telemetry", "--delete-telemetry"],
+    ] {
         assert_eq!(parse(words), Err(InvalidArguments), "{words:?}");
     }
 }

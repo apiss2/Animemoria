@@ -4,7 +4,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use thiserror::Error;
 
-use crate::{Episode, Work};
+use crate::{Episode, TelemetryEvent, Work};
 
 #[derive(Debug, Error)]
 pub enum HistoryError {
@@ -14,6 +14,8 @@ pub enum HistoryError {
     Version(i64),
     #[error("path is not valid UTF-8")]
     Path,
+    #[error(transparent)]
+    Payload(#[from] serde_json::Error),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,10 +24,17 @@ pub enum CaptureKind {
     Replay,
     Recording,
     Gif,
+    Pan,
 }
 
 impl CaptureKind {
-    const ALL: [Self; 4] = [Self::Screenshot, Self::Replay, Self::Recording, Self::Gif];
+    const ALL: [Self; 5] = [
+        Self::Screenshot,
+        Self::Replay,
+        Self::Recording,
+        Self::Gif,
+        Self::Pan,
+    ];
 
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
@@ -37,6 +46,7 @@ impl CaptureKind {
             Self::Replay => "replay",
             Self::Recording => "recording",
             Self::Gif => "gif",
+            Self::Pan => "pan",
         }
     }
 }
@@ -103,7 +113,15 @@ ALTER TABLE captures ADD COLUMN service TEXT;
 ALTER TABLE captures ADD COLUMN confidence REAL;
 PRAGMA user_version = 2;
 ";
-    const MIGRATIONS: [&str; 2] = [Self::SCHEMA, Self::WORKS];
+    const TELEMETRY: &str = "
+CREATE TABLE telemetry_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payload TEXT NOT NULL,
+    created_unix_ms INTEGER NOT NULL
+);
+PRAGMA user_version = 3;
+";
+    const MIGRATIONS: [&str; 3] = [Self::SCHEMA, Self::WORKS, Self::TELEMETRY];
     const COLUMNS: &str = "SELECT id, kind, saved_path, created_unix_ms, directory,
     work_title, episode, position_seconds, service, confidence FROM captures
     LEFT JOIN candidate_cache ON capture_id = id";
@@ -197,6 +215,56 @@ PRAGMA user_version = 2;
             )
             .optional()?;
         Ok(found.map(PathBuf::from))
+    }
+
+    pub fn queue_telemetry(
+        &self,
+        event: &TelemetryEvent,
+        created_unix_ms: i64,
+    ) -> Result<(), HistoryError> {
+        let payload = serde_json::to_string(event)?;
+        self.database.execute(
+            "INSERT INTO telemetry_queue (payload, created_unix_ms) VALUES (?1, ?2)",
+            params![payload, created_unix_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn queued_telemetry(
+        &self,
+        limit: usize,
+        now_unix_ms: i64,
+    ) -> Result<Vec<(i64, TelemetryEvent)>, HistoryError> {
+        const KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+        self.database.execute(
+            "DELETE FROM telemetry_queue WHERE created_unix_ms < ?1",
+            [now_unix_ms.saturating_sub(KEPT_MS)],
+        )?;
+        let mut query = self
+            .database
+            .prepare("SELECT id, payload FROM telemetry_queue ORDER BY id LIMIT ?1")?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = query
+            .query_map([limit], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(id, payload)| Ok((id, serde_json::from_str(&payload)?)))
+            .collect()
+    }
+
+    pub fn forget_telemetry(&self, ids: &[i64]) -> Result<(), HistoryError> {
+        for id in ids {
+            self.database
+                .execute("DELETE FROM telemetry_queue WHERE id = ?1", [id])?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_telemetry(&self) -> Result<(), HistoryError> {
+        self.database.execute("DELETE FROM telemetry_queue", [])?;
+        Ok(())
     }
 
     pub fn evict_candidates(

@@ -46,10 +46,16 @@ impl Client {
         }
     }
 
-    pub fn add_capture(&self, kind: &str, path: &Path) -> Result<(), ClientError> {
+    pub fn add_capture(
+        &self,
+        kind: &str,
+        path: &Path,
+        source: Option<i64>,
+    ) -> Result<(), ClientError> {
         let request = Message::AddCapture {
             kind: kind.to_owned(),
             path: path.to_owned(),
+            source,
         };
         match self.ask(&request)? {
             Message::Accepted => Ok(()),

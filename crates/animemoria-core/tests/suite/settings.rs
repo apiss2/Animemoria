@@ -104,3 +104,44 @@ fn saves_and_loads_the_same_settings() {
     assert_eq!(Settings::load(&path).unwrap().replay_seconds, 15);
     assert!(Settings::load(folder.path()).is_err());
 }
+
+#[test]
+fn statistics_are_off_and_unaddressed_by_default() {
+    let settings = parse("").unwrap();
+    assert!(!settings.telemetry_enabled);
+    assert_eq!(settings.telemetry_endpoint, None);
+}
+
+#[test]
+fn only_secure_or_local_endpoints_are_accepted() {
+    for valid in [
+        "https://stats.example.com",
+        "https://stats.example.com:8443/",
+        "http://127.0.0.1:8787",
+        "http://localhost",
+    ] {
+        let text = format!("telemetry_endpoint = \"{valid}\"");
+        assert!(parse(&text).is_ok(), "{valid}");
+    }
+    for invalid in [
+        "",
+        "https://",
+        "stats.example.com",
+        "http://stats.example.com",
+        "http://127.0.0.1.example.com",
+        "http://localhost@example.com",
+        "https://user@example.com",
+        "https://example.com/path",
+        "https://example.com?key=1",
+        "https://example.com:0",
+        "https://example.com:+80",
+        "https://example.com:65536",
+        "ftp://example.com",
+    ] {
+        let text = format!("telemetry_endpoint = \"{invalid}\"");
+        assert!(
+            matches!(parse(&text), Err(SettingsError::Endpoint)),
+            "{invalid}"
+        );
+    }
+}

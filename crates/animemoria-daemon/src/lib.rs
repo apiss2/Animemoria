@@ -5,6 +5,7 @@ mod resident;
 mod server;
 mod shell;
 mod startup;
+mod telemetry;
 #[cfg(test)]
 mod tests;
 mod tray;
@@ -17,5 +18,6 @@ pub use shell::{
     Clipboard, Files, MediaSession, MediaSessions, Notifier, Osd, Shell, Shortcuts, Tray, Ui,
     UiProcess, shortcut_conflict,
 };
-pub use startup::{InvalidArguments, Startup, home_argument, prepare};
+pub use startup::{Command, InvalidArguments, Startup, command, delete_telemetry, prepare};
+pub use telemetry::{Sent, Telemetry, TelemetryError};
 pub use tray::{Recent, TrayItem, TrayMenu};

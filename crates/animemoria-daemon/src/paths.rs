@@ -9,6 +9,7 @@ pub struct Layout {
     pub history: PathBuf,
     pub cache: PathBuf,
     pub logs: PathBuf,
+    pub telemetry_key: PathBuf,
     pub pictures: PathBuf,
 }
 
@@ -19,6 +20,7 @@ impl Layout {
             history: data.join("history.db"),
             cache: data.join("cache"),
             logs: data.join("logs"),
+            telemetry_key: data.join("telemetry.key"),
             pictures: pictures.to_owned(),
         }
     }

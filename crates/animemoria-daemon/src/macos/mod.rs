@@ -11,6 +11,8 @@ use std::thread;
 
 use animemoria_daemon::{Browser, Layout, prepare, serve};
 
+pub fn attach_console() {}
+
 pub fn start(home: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     let Some(startup) = prepare(home.as_deref())? else {
         return Ok(());

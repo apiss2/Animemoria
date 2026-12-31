@@ -72,10 +72,10 @@ fn rejects_damaged_or_foreign_frames() {
     let huge = Cursor::new(u32::MAX.to_le_bytes().to_vec());
     assert!(matches!(read(huge), Err(IpcError::TooLarge(_))));
     assert!(matches!(read(framed(b"nope")), Err(IpcError::Invalid(_))));
-    let unknown = framed(br#"{"version":4,"body":{"type":"reboot"}}"#);
+    let unknown = framed(br#"{"version":5,"body":{"type":"reboot"}}"#);
     assert!(matches!(read(unknown), Err(IpcError::Invalid(_))));
-    let newer = framed(br#"{"version":5,"body":{"type":"reboot"}}"#);
-    assert!(matches!(read(newer), Err(IpcError::Version(5))));
+    let newer = framed(br#"{"version":6,"body":{"type":"reboot"}}"#);
+    assert!(matches!(read(newer), Err(IpcError::Version(6))));
 }
 
 #[test]

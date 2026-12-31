@@ -11,7 +11,7 @@ impl Resident {
             Message::GetTools => return self.tools(),
             Message::GetCaptures => self.captures(),
             Message::GetCapture { id } => self.capture(id),
-            Message::AddCapture { kind, path } => self.add_capture(&kind, &path),
+            Message::AddCapture { kind, path, source } => self.add_capture(&kind, &path, source),
             Message::GetSettings => self.settings.to_toml().map_or_else(
                 |error| Err(error.to_string()),
                 |toml| Ok(Message::CurrentSettings { toml }),

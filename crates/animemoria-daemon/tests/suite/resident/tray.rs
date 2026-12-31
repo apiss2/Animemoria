@@ -63,6 +63,7 @@ fn the_tray_lists_recent_captures_and_opens_their_editor() {
         rig.ask(Message::AddCapture {
             kind: "gif".into(),
             path,
+            source: None,
         });
     }
     let recent = rig.seen().menus.last().unwrap().recent.clone();
@@ -83,6 +84,7 @@ fn a_capture_outside_the_save_folder_is_listed_by_its_name() {
     rig.ask(Message::AddCapture {
         kind: "gif".into(),
         path: "elsewhere/made.gif".into(),
+        source: None,
     });
     assert_eq!(rig.seen().menus.last().unwrap().recent[0].label, "made.gif");
 }
