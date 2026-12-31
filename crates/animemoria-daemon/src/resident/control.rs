@@ -1,0 +1,81 @@
+use animemoria_core::{ReplayState, Settings};
+use animemoria_ipc::{Message, ResidentState, Screen};
+
+use super::Resident;
+
+impl Resident {
+    pub(super) fn answer(&mut self, request: Message) -> Message {
+        let outcome = match request {
+            Message::GetState => return Message::State(self.state()),
+            Message::GetTools => return self.tools(),
+            Message::GetCaptures => self.captures(),
+            Message::GetCapture { id } => self.capture(id),
+            Message::AddCapture { kind, path } => self.add_capture(&kind, &path),
+            Message::GetSettings => self.settings.to_toml().map_or_else(
+                |error| Err(error.to_string()),
+                |toml| Ok(Message::CurrentSettings { toml }),
+            ),
+            Message::UpdateSettings { toml } => self.update(&toml).map(|()| Message::Accepted),
+            Message::SettingsChanged => self.reload().map(|()| Message::Accepted),
+            Message::ShowEditor { capture } => {
+                self.open_ui(&capture.map_or(Screen::Settings, Screen::Capture));
+                Ok(Message::Accepted)
+            }
+            Message::Playback(report) => {
+                self.played(report);
+                Ok(Message::Accepted)
+            }
+            _ => Err("unexpected message".to_owned()),
+        };
+        outcome.unwrap_or_else(|reason| Message::Rejected { reason })
+    }
+
+    fn state(&self) -> ResidentState {
+        ResidentState {
+            replaying: matches!(self.replay.state(), ReplayState::Running { .. }),
+            recording_seconds: self.recording_seconds(),
+            problem: self.problem.clone(),
+        }
+    }
+
+    fn update(&mut self, toml: &str) -> Result<(), String> {
+        let next = Settings::from_toml(toml).map_err(|e| e.to_string())?;
+        self.register(&next)?;
+        next.save(&self.layout.settings)
+            .map_err(|e| e.to_string())?;
+        self.adopt(next);
+        Ok(())
+    }
+
+    fn reload(&mut self) -> Result<(), String> {
+        let next = Settings::load(&self.layout.settings).map_err(|e| e.to_string())?;
+        self.register(&next)?;
+        self.adopt(next);
+        Ok(())
+    }
+
+    fn register(&mut self, next: &Settings) -> Result<(), String> {
+        if next.shortcuts == self.settings.shortcuts {
+            return Ok(());
+        }
+        self.shell.shortcuts.register(&next.shortcuts)?;
+        self.problem = None;
+        Ok(())
+    }
+
+    fn adopt(&mut self, next: Settings) {
+        let encoding = |s: &Settings| s.bitrate_mbps;
+        let changed = encoding(&next) != encoding(&self.settings);
+        if changed {
+            self.stop_recording();
+        }
+        self.settings = next;
+        self.list_recent();
+        if changed && self.active.is_some() {
+            let recorder = self.recorder();
+            if let Some(active) = self.active.as_mut() {
+                active.recorder = recorder;
+            }
+        }
+    }
+}

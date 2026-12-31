@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Animemoria",
+  "version": "0.1.0",
+  "description": "再生中の作品と映像の位置を Animemoria に伝えます",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8cZD5jXyalb8Y58VRGfGZJtCA1J9NmXUlxbczfdR28LLpVggv4kAoIsnyI14Ei+vWqs2nf3w2uHIT0443rlSIOE61PhL1J6qAvUiN4dt2e48hkqQ3e9+9GPRdrN84Fei0Faui6qvBmnF79FFdYazTsOdVkhe9a9aDlYVttL8zm1LsLUFndq1P/ojCT0a45BCVkVLKj4GindFwKkA8rYGnTniuMhRpi5VEijawY/8p+NkQng4HDiUoRIVNIgFodHzmvazbqoVY3r9oOZnqh+9jMz5lUc5X2qZYt8wxND5lgwaR18z95BFTP8b3zUodYH56gQu+tsQ+uo4NREC2HPt+QIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://animestore.docomo.ne.jp/*"],
+      "js": ["adapters/common.js", "adapters/danime.js", "report.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": { "id": "extension@animemoria" }
+  }
+}

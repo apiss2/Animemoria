@@ -1,0 +1,124 @@
+use super::*;
+
+#[test]
+fn a_report_is_never_taken_for_a_window_that_only_shares_the_tab_title() {
+    let folder = WindowInfo {
+        browser: false,
+        ..window(2, "動画再生 - エクスプローラー", false, true)
+    };
+    let player = window(1, "動画再生 - Google Chrome", false, false);
+    let mut rig = Rig::new(vec![folder, player]);
+    rig.at(0);
+    let report = PlaybackReport {
+        window_title: "動画再生".into(),
+        playing: true,
+        position_seconds: None,
+        video: None,
+        service: None,
+        work_title: None,
+        episode: None,
+        confidence: None,
+    };
+    rig.ask(Message::Playback(report));
+    rig.at(1100);
+    assert_eq!(
+        rig.resident.replay_state(),
+        ReplayState::Running { window: 1 }
+    );
+}
+
+#[test]
+fn a_report_from_the_browser_starts_recording_a_silent_window() {
+    let mut rig = Rig::new(anime(false));
+    rig.at(0);
+    let report = PlaybackReport {
+        window_title: "anime".into(),
+        playing: true,
+        position_seconds: None,
+        video: None,
+        service: None,
+        work_title: None,
+        episode: None,
+        confidence: None,
+    };
+    assert_eq!(
+        rig.ask(Message::Playback(report.clone())),
+        Message::Accepted
+    );
+    rig.at(1100);
+    assert!(rig.capturing());
+    let stopped = PlaybackReport {
+        playing: false,
+        ..report
+    };
+    rig.ask(Message::Playback(stopped));
+    rig.at(2200);
+    assert!(matches!(
+        rig.resident.replay_state(),
+        ReplayState::Holding { .. }
+    ));
+}
+
+#[test]
+fn a_screenshot_is_cut_to_the_video_and_filed_under_the_work() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(watching(true));
+    rig.at(1100);
+    rig.play([1200, 1300, 1400]);
+    rig.press(Action::Screenshot);
+    rig.finish();
+    let saved = rig.saved();
+    let folder = rig
+        .home
+        .path()
+        .join("pictures/Animemoria/作品_ 第2期/第3話");
+    assert_eq!(saved[0].parent(), Some(folder.as_path()));
+    let (width, height, _) = grey(&saved[0]);
+    assert_eq!((width, height), (320, 160));
+}
+
+#[test]
+fn reports_of_a_hidden_tab_are_ignored() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    for tab in ["別のタブ", ""] {
+        rig.hear(PlaybackReport {
+            window_title: tab.into(),
+            ..watching(true)
+        });
+    }
+    rig.at(1100);
+    assert!(!rig.capturing());
+}
+
+#[test]
+fn playback_that_is_no_longer_reported_counts_as_stopped() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(watching(true));
+    rig.at(1100);
+    assert!(rig.capturing());
+    rig.at(7000);
+    assert!(matches!(
+        rig.resident.replay_state(),
+        ReplayState::Holding { .. }
+    ));
+}
+
+#[test]
+fn a_capture_without_the_extension_is_filed_by_what_the_system_shows() {
+    let mut rig = Rig::new(vec![window(1, "作品M 第4話 - Player", false, true)]);
+    rig.fake.world.lock().unwrap().still = Some(126);
+    rig.fake.world.lock().unwrap().media = vec![MediaSession {
+        title: "作品M 第4話".into(),
+        artist: String::new(),
+        position: Some(ms(9000)),
+        playing: true,
+    }];
+    rig.at(0);
+    rig.press(Action::Screenshot);
+    rig.finish();
+    let folder = rig.home.path().join("pictures/Animemoria/作品M/第4話");
+    assert_eq!(rig.saved()[0].parent(), Some(folder.as_path()));
+}

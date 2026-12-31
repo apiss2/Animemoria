@@ -1,0 +1,11 @@
+{
+  "name": "animemoria-extension",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.12"
+  }
+}
