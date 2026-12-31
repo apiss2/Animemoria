@@ -1,10 +1,13 @@
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use animemoria_capture::WindowGeometry;
-use animemoria_core::{AspectSetting, Episode, PixelRect, Playback, WindowState, Work};
+use animemoria_core::{Action, AspectSetting, Episode, PixelRect, Playback, WindowState, Work};
 use animemoria_daemon::{
-    Browser, Layout, TrayItem, capture_path, choose_target, crop_ratio, region, resolve_ffmpeg,
+    Browser, InvalidArguments, Layout, TrayItem, capture_path, choose_target, crop_ratio,
+    home_argument, region, resolve_ffmpeg, shortcut_conflict, timeline_position,
 };
 use animemoria_ipc::VideoBox;
 use animemoria_media::{PixelLayout, RawFrame};
@@ -232,4 +235,49 @@ fn tray_items_survive_their_menu_ids() {
     for unknown in ["", "recent:", "recent:x", "open"] {
         assert_eq!(TrayItem::parse(unknown), None);
     }
+}
+
+#[test]
+fn reads_the_home_directory_from_the_arguments() {
+    let parse = |words: &[&str]| home_argument(words.iter().map(OsString::from));
+    assert_eq!(parse(&[]), Ok(None));
+    assert_eq!(parse(&["--home", "dir"]), Ok(Some(PathBuf::from("dir"))));
+    assert_eq!(
+        parse(&["--home", "dir", "more"]),
+        Ok(Some(PathBuf::from("dir")))
+    );
+    for words in [&["--home"][..], &["dir"], &["--other", "dir"], &[""]] {
+        assert_eq!(parse(words), Err(InvalidArguments), "{words:?}");
+    }
+}
+
+#[test]
+fn turns_timeline_ticks_into_a_position() {
+    assert_eq!(timeline_position(-1), None);
+    assert_eq!(timeline_position(0), Some(Duration::ZERO));
+    assert_eq!(
+        timeline_position(12_345_678),
+        Some(Duration::from_nanos(1_234_567_800))
+    );
+    assert_eq!(
+        timeline_position(i64::MAX),
+        Some(Duration::from_nanos(u64::MAX))
+    );
+}
+
+#[test]
+fn names_the_shortcuts_another_program_holds() {
+    let wanted = BTreeMap::from([
+        (Action::Screenshot, "Ctrl+Shift+S".to_owned()),
+        (Action::SaveReplay, "Ctrl+Shift+R".to_owned()),
+    ]);
+    let both = [Action::Screenshot, Action::SaveReplay];
+    assert_eq!(
+        shortcut_conflict(&wanted, &both),
+        "他のアプリが使用中です: Ctrl+Shift+S, Ctrl+Shift+R"
+    );
+    assert_eq!(
+        shortcut_conflict(&wanted, &[Action::SaveReplay]),
+        "他のアプリが使用中です: Ctrl+Shift+R"
+    );
 }

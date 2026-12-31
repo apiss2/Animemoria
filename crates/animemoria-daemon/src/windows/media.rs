@@ -1,14 +1,12 @@
 use std::thread;
 use std::time::Duration;
 
-use animemoria_daemon::{MediaSession, MediaSessions};
+use animemoria_daemon::{MediaSession, MediaSessions, timeline_position};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
-
-const TICKS_PER_SECOND: u64 = 10_000_000;
 
 pub struct SystemMedia;
 
@@ -34,18 +32,28 @@ fn query() -> windows::core::Result<Vec<MediaSession>> {
 }
 
 fn describe(session: &Session) -> windows::core::Result<MediaSession> {
-    let properties = session.TryGetMediaPropertiesAsync()?.join()?;
-    let status = session.GetPlaybackInfo()?.PlaybackStatus()?;
-    let position = session
-        .GetTimelineProperties()
-        .and_then(|timeline| timeline.Position())
-        .ok()
-        .and_then(|position| u64::try_from(position.Duration).ok())
-        .map(|ticks| Duration::from_nanos(ticks.saturating_mul(1_000_000_000 / TICKS_PER_SECOND)));
+    let (title, artist) = names(session)?;
     Ok(MediaSession {
-        title: properties.Title()?.to_string_lossy(),
-        artist: properties.Artist()?.to_string_lossy(),
-        position,
-        playing: status == Status::Playing,
+        title,
+        artist,
+        position: position(session),
+        playing: playing(session)?,
     })
+}
+
+fn names(session: &Session) -> windows::core::Result<(String, String)> {
+    let properties = session.TryGetMediaPropertiesAsync()?.join()?;
+    Ok((
+        properties.Title()?.to_string_lossy(),
+        properties.Artist()?.to_string_lossy(),
+    ))
+}
+
+fn playing(session: &Session) -> windows::core::Result<bool> {
+    Ok(session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing)
+}
+
+fn position(session: &Session) -> Option<Duration> {
+    let position = session.GetTimelineProperties().and_then(|t| t.Position());
+    timeline_position(position.ok()?.Duration)
 }

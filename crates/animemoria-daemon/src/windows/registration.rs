@@ -13,12 +13,15 @@ pub fn register(manifests: &Path) -> io::Result<()> {
         return Ok(());
     }
     std::fs::create_dir_all(manifests)?;
-    for browser in Browser::ALL {
-        let manifest = manifests.join(browser.manifest_name());
-        std::fs::write(&manifest, browser.manifest(&host))?;
-        point(&browser.registry_key(), &manifest).map_err(io::Error::other)?;
-    }
-    Ok(())
+    Browser::ALL
+        .into_iter()
+        .try_for_each(|browser| publish(browser, manifests, &host))
+}
+
+fn publish(browser: Browser, manifests: &Path, host: &Path) -> io::Result<()> {
+    let manifest = manifests.join(browser.manifest_name());
+    std::fs::write(&manifest, browser.manifest(host))?;
+    point(&browser.registry_key(), &manifest).map_err(io::Error::other)
 }
 
 fn point(key: &str, manifest: &Path) -> w::SysResult<()> {

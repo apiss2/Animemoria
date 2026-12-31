@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use animemoria_media::{PixelLayout, RawFrame, RawFrameRing};
+use animemoria_media::{PixelLayout, RawFrame, RawFrameRing, read_candidates};
 
 const PIXELS: usize = 64 * 4;
 
@@ -208,4 +208,16 @@ fn larger_pictures_are_bounded_by_their_own_limit() {
     let ring = full_of_changing_pictures(2560, 1440);
     assert!((55..=62).contains(&ring.len()), "{}", ring.len());
     assert!(ring.byte_len() <= 400_000_000);
+}
+
+#[test]
+fn refuses_candidates_whose_list_points_past_its_frames() {
+    let folder = tempfile::tempdir().unwrap();
+    let manifest = r#"{"selected":0,"region":[0,0,2,2],"frames":[]}"#;
+    std::fs::write(folder.path().join("candidates.json"), manifest).unwrap();
+    assert!(read_candidates(folder.path()).is_err());
+    let manifest = r#"{"selected":0,"region":[0,0,2,2],"frames":[
+        {"file":"gone.nv12","offset_micros":0,"width":2,"height":2}]}"#;
+    std::fs::write(folder.path().join("candidates.json"), manifest).unwrap();
+    assert!(read_candidates(folder.path()).is_err());
 }

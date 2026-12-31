@@ -292,3 +292,17 @@ fn knows_how_far_the_fragments_reach() {
     );
     assert_eq!(FragmentRing::new(seconds(1), 64).covered_until(), None);
 }
+
+#[test]
+fn reads_a_box_that_states_its_length_in_64_bits() {
+    let mut large = words(&[1]);
+    large.extend_from_slice(b"free");
+    large.extend(19_u64.to_be_bytes());
+    large.extend_from_slice(b"abc");
+    let mut ring = ring_with(15, [0]);
+    let stream = [large, fragment(1)].concat();
+    for byte in &stream {
+        ring.push(std::slice::from_ref(byte)).unwrap();
+    }
+    assert_eq!(saved(&ring), [init(), fragment(0), fragment(1)].concat());
+}

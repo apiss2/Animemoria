@@ -2,10 +2,10 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use animemoria_capture::{
-    APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink, WindowInfo,
+    APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
 use animemoria_core::{DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState};
-use animemoria_media::{EncodeSettings, MediaError, RawFrame, Recorder, VideoFormat};
+use animemoria_media::{EncodeSettings, MediaError, RawFrame, RawFrameRing, Recorder, VideoFormat};
 
 use super::Resident;
 use crate::choose_target;
@@ -15,6 +15,21 @@ const TICK: Duration = Duration::from_millis(100);
 const RETRY: Duration = Duration::from_secs(5);
 const EVENT_QUEUE: usize = 64;
 const RETAINED: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+pub(crate) struct Capturing {
+    pub active: Option<Active>,
+    pub frames: RawFrameRing,
+}
+
+impl Capturing {
+    fn stop(&mut self) {
+        self.frames = RawFrameRing::default();
+        if let Some(active) = self.active.take() {
+            stop(active.sessions);
+        }
+    }
+}
 
 pub(crate) struct Active {
     pub window: u64,
@@ -32,7 +47,7 @@ impl Resident {
         if let Err(error) = self.refresh_windows() {
             return self.report("ウィンドウを調べられません", &error.to_string());
         }
-        self.unpin_still_picture(now);
+        self.drop_unchanged_hold(now);
         for event in self.observations(now) {
             self.apply(event, now);
         }
@@ -43,23 +58,21 @@ impl Resident {
         own.push(std::process::id());
         let mut windows = self.platform.desktop.windows()?;
         windows.retain(|w| !own.contains(&w.process_id));
-        self.heard
-            .retain(|id, _| windows.iter().any(|w| w.id == *id));
-        self.pinned = self.pinned.filter(|id| windows.iter().any(|w| w.id == *id));
-        self.windows = windows;
+        self.windows.refresh(windows);
         Ok(())
     }
 
     pub(super) fn target(&self, now: Duration) -> Option<u64> {
-        choose_target(&self.states(now), self.pinned, self.replay.window(), now)
+        let held = self.windows.held_by_hand();
+        choose_target(&self.states(now), held, self.replay.window(), now)
     }
 
     fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
         let states = self.states(now);
-        let pinned = self.pinned;
+        let held = self.windows.held_by_hand();
         let playing = |id: u64| {
             states.iter().find(|w| w.id == id).map(|w| {
-                pinned == Some(id)
+                held == Some(id)
                     || match w.playback {
                         Playback::Playing => true,
                         Playback::StoppedAt(_) => false,
@@ -82,19 +95,20 @@ impl Resident {
         events
     }
 
-    pub(super) fn pin(&mut self, window: u64, now: Duration) {
-        self.pinned = Some(window);
+    pub(super) fn hold(&mut self, window: u64, now: Duration) {
+        self.windows.hold_by_hand(window);
         self.blocked_until = Duration::ZERO;
         self.apply(ReplayEvent::Playing { window }, now);
     }
 
-    fn unpin_still_picture(&mut self, now: Duration) {
+    fn drop_unchanged_hold(&mut self, now: Duration) {
         if self.recording.is_some() {
             return;
         }
-        let changed = self.raw.select(Duration::MAX, Duration::ZERO).map(|f| f.at);
+        let changed = self.live.frames.select(Duration::MAX, Duration::ZERO);
+        let changed = changed.map(|f| f.at);
         if changed.is_some_and(|at| now >= at + DEFAULT_HOLD) {
-            self.pinned = None;
+            self.windows.drop_hold();
         }
     }
 
@@ -115,7 +129,7 @@ impl Resident {
 
     fn start(&mut self, window: u64, now: Duration) {
         match self.open_capture(window) {
-            Ok(active) => self.active = Some(active),
+            Ok(active) => self.live.active = Some(active),
             Err(error) => self.fail(now, "キャプチャを開始できません", &error.to_string()),
         }
     }
@@ -123,9 +137,8 @@ impl Resident {
     fn open_capture(&self, window: u64) -> Result<Active, CaptureError> {
         let process = self
             .windows
-            .iter()
-            .find(|w| w.id == window)
-            .map(|w: &WindowInfo| w.process_id)
+            .find(window)
+            .map(|w| w.process_id)
             .ok_or(CaptureError::WindowNotFound)?;
         let (sink, events) = EventSink::channel(EVENT_QUEUE);
         let video = self.platform.video.start(window, sink.session())?;
@@ -166,6 +179,7 @@ impl Resident {
 
     pub(super) fn drain(&mut self) {
         while let Some(event) = self
+            .live
             .active
             .as_ref()
             .and_then(|active| active.events.try_recv().ok())
@@ -196,7 +210,7 @@ impl Resident {
     }
 
     fn keep(&mut self, at: Duration, format: VideoFormat, pixels: &[u8]) {
-        self.raw.push(RawFrame {
+        self.live.frames.push(RawFrame {
             at,
             width: format.width,
             height: format.height,
@@ -208,11 +222,11 @@ impl Resident {
     fn closed(&mut self) {
         self.record_with(Recorder::seal);
         self.stop_recording();
-        self.pinned = None;
+        self.windows.drop_hold();
         if let Some(window) = self.replay.window() {
             self.replay.handle(ReplayEvent::Closed { window });
         }
-        self.stop_capture();
+        self.live.stop();
     }
 
     pub(super) fn tick(&mut self, now: Duration) {
@@ -225,7 +239,7 @@ impl Resident {
     }
 
     fn record_with(&mut self, step: impl FnOnce(&mut Recorder) -> Result<(), MediaError>) {
-        let Some(active) = self.active.as_mut() else {
+        let Some(active) = self.live.active.as_mut() else {
             return;
         };
         if let Err(error) = step(&mut active.recorder) {
@@ -249,14 +263,7 @@ impl Resident {
             self.record_with(Recorder::seal);
             self.stop_recording();
         }
-        self.stop_capture();
-    }
-
-    fn stop_capture(&mut self) {
-        self.raw = Default::default();
-        if let Some(active) = self.active.take() {
-            stop(active.sessions);
-        }
+        self.live.stop();
     }
 }
 

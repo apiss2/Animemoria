@@ -4,6 +4,7 @@ mod error;
 mod export;
 mod ffmpeg;
 mod matroska;
+mod mp4;
 mod raw;
 mod recorder;
 mod ring;

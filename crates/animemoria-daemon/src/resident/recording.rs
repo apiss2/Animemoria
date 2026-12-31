@@ -13,10 +13,10 @@ impl Resident {
         if self.recording.is_some() {
             return self.stop_recording();
         }
-        if let Err(error) = self.pin_target() {
+        if let Err(error) = self.hold_target() {
             return self.report("録画を開始できません", &error.to_string());
         }
-        let Some(active) = self.active.as_ref() else {
+        let Some(active) = self.live.active.as_ref() else {
             return;
         };
         let lead = Duration::from_secs(u64::from(self.settings.record_lead_seconds));
@@ -27,7 +27,7 @@ impl Resident {
     }
 
     pub(super) fn recording_seconds(&self) -> Option<u32> {
-        let (recording, active) = (self.recording.as_ref()?, self.active.as_ref()?);
+        let (recording, active) = (self.recording.as_ref()?, self.live.active.as_ref()?);
         let length = active.recorder.position().saturating_sub(recording.from);
         Some(u32::try_from(length.as_secs()).unwrap_or(u32::MAX))
     }
@@ -45,12 +45,12 @@ impl Resident {
         let Some(recording) = self.recording.take() else {
             return;
         };
-        self.pinned = None;
-        let Some(window) = self.active.as_ref().map(|active| active.window) else {
+        self.windows.drop_hold();
+        let Some(window) = self.live.active.as_ref().map(|active| active.window) else {
             return;
         };
         let path = self.reserve("mp4", window);
-        let Some(active) = self.active.as_ref() else {
+        let Some(active) = self.live.active.as_ref() else {
             return;
         };
         let end = active.recorder.position().min(recording.from + LONGEST);

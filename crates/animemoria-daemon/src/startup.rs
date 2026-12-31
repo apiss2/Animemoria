@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use animemoria_ipc::{Endpoint, IpcError, Server};
@@ -17,19 +18,36 @@ pub struct Startup {
     pub log: WorkerGuard,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvalidArguments;
+
+pub fn home_argument(
+    arguments: impl IntoIterator<Item = OsString>,
+) -> Result<Option<PathBuf>, InvalidArguments> {
+    let mut arguments = arguments.into_iter();
+    match (arguments.next(), arguments.next()) {
+        (None, _) => Ok(None),
+        (Some(flag), Some(directory)) if flag == "--home" => Ok(Some(directory.into())),
+        _ => Err(InvalidArguments),
+    }
+}
+
 pub fn prepare(home: Option<&Path>) -> Result<Option<Startup>, Box<dyn Error>> {
-    let Some(server) = claim(&Endpoint::for_current_user())? else {
-        return Ok(None);
-    };
+    claim(&Endpoint::for_current_user())?
+        .map(|server| open(server, home))
+        .transpose()
+}
+
+fn open(server: Server, home: Option<&Path>) -> Result<Startup, Box<dyn Error>> {
     let layout = layout(home)?;
     layout.create()?;
     let log = logging(&layout)?;
-    Ok(Some(Startup {
+    Ok(Startup {
         ffmpeg: ffmpeg()?,
         layout,
         server,
         log,
-    }))
+    })
 }
 
 fn claim(endpoint: &Endpoint) -> Result<Option<Server>, IpcError> {

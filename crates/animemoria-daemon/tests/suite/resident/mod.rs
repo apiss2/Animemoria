@@ -54,6 +54,7 @@ struct Seen {
     registrations: Vec<BTreeMap<Action, String>>,
     refuse_shortcuts: bool,
     opened: Vec<Screen>,
+    refuse_screens: bool,
     menus: Vec<TrayMenu>,
     revealed: Vec<PathBuf>,
 }
@@ -182,7 +183,11 @@ impl Shortcuts for Fake {
 
 impl Ui for Fake {
     fn open(&mut self, screen: &Screen) -> io::Result<()> {
-        self.seen.lock().unwrap().opened.push(screen.clone());
+        let mut seen = self.seen.lock().unwrap();
+        if seen.refuse_screens {
+            return Err(io::Error::other("cannot start"));
+        }
+        seen.opened.push(screen.clone());
         Ok(())
     }
 

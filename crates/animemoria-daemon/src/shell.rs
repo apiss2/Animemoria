@@ -25,6 +25,14 @@ pub trait Shortcuts {
     fn register(&self, shortcuts: &BTreeMap<Action, String>) -> Result<(), String>;
 }
 
+pub fn shortcut_conflict(wanted: &BTreeMap<Action, String>, failed: &[Action]) -> String {
+    let taken: Vec<&str> = failed
+        .iter()
+        .filter_map(|action| wanted.get(action).map(String::as_str))
+        .collect();
+    format!("他のアプリが使用中です: {}", taken.join(", "))
+}
+
 pub trait Tray {
     fn show(&self, menu: &TrayMenu);
 }

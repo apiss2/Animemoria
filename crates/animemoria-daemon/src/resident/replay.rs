@@ -12,14 +12,14 @@ const COVERAGE_WAIT: Duration = Duration::from_secs(10);
 
 impl Resident {
     pub(super) fn save_replay(&mut self) {
-        if self.active.is_none() {
+        if self.live.active.is_none() {
             return self.start_holding();
         }
-        let Some(window) = self.active.as_ref().map(|active| active.window) else {
+        let Some(window) = self.live.active.as_ref().map(|active| active.window) else {
             return;
         };
         let path = self.reserve("mp4", window);
-        let Some(active) = self.active.as_ref() else {
+        let Some(active) = self.live.active.as_ref() else {
             return;
         };
         let length = Duration::from_secs(u64::from(self.settings.replay_seconds));
@@ -29,7 +29,7 @@ impl Resident {
     }
 
     fn start_holding(&mut self) {
-        match self.pin_target() {
+        match self.hold_target() {
             Ok(()) => self.notify(
                 "リプレイの保持を開始しました",
                 "もう一度押すと、ここからの映像を保存します",
@@ -39,15 +39,18 @@ impl Resident {
         }
     }
 
-    pub(super) fn pin_target(&mut self) -> Result<(), CaptureError> {
+    pub(super) fn hold_target(&mut self) -> Result<(), CaptureError> {
         let now = self.platform.desktop.now()?;
         self.refresh_windows()?;
-        let held = self.replay.window().filter(|&id| self.title(id).is_some());
+        let replaying = self
+            .replay
+            .window()
+            .filter(|&id| self.windows.find(id).is_some());
         let window = self
             .target(now)
-            .or(held)
+            .or(replaying)
             .ok_or(CaptureError::WindowNotFound)?;
-        self.pin(window, now);
+        self.hold(window, now);
         Ok(())
     }
 
@@ -76,7 +79,7 @@ impl Resident {
     }
 
     pub(super) fn replay_crop(&self, window: u64) -> Option<CropRatio> {
-        let frame = self.raw.select(Duration::MAX, Duration::ZERO)?;
+        let frame = self.live.frames.select(Duration::MAX, Duration::ZERO)?;
         let geometry = self.platform.desktop.geometry(window).ok();
         let video = self.video_box(window);
         let shown = region(frame, geometry, video.as_ref(), self.settings.aspect);

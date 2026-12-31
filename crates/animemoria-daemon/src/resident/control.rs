@@ -71,9 +71,9 @@ impl Resident {
         }
         self.settings = next;
         self.list_recent();
-        if changed && self.active.is_some() {
+        if changed && self.live.active.is_some() {
             let recorder = self.recorder();
-            if let Some(active) = self.active.as_mut() {
+            if let Some(active) = self.live.active.as_mut() {
                 active.recorder = recorder;
             }
         }

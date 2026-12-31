@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
+use animemoria_capture::WindowInfo;
 use animemoria_core::{Playback, Viewing, WindowState, Work};
 use animemoria_ipc::{PlaybackReport, VideoBox};
 
@@ -37,12 +39,52 @@ impl Heard {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Windows {
+    open: Vec<WindowInfo>,
+    heard: HashMap<u64, Heard>,
+    held_by_hand: Option<u64>,
+}
+
+impl Windows {
+    pub(super) fn refresh(&mut self, open: Vec<WindowInfo>) {
+        let shown = |id: u64| open.iter().any(|w| w.id == id);
+        self.heard.retain(|id, _| shown(*id));
+        self.held_by_hand = self.held_by_hand.filter(|id| shown(*id));
+        self.open = open;
+    }
+
+    pub(super) fn find(&self, window: u64) -> Option<&WindowInfo> {
+        self.open.iter().find(|w| w.id == window)
+    }
+
+    pub(super) fn held_by_hand(&self) -> Option<u64> {
+        self.held_by_hand
+    }
+
+    pub(super) fn hold_by_hand(&mut self, window: u64) {
+        self.held_by_hand = Some(window);
+    }
+
+    pub(super) fn drop_hold(&mut self) {
+        self.held_by_hand = None;
+    }
+
+    fn heard(&self, window: u64) -> Option<&Heard> {
+        let title = &self.find(window)?.title;
+        self.heard
+            .get(&window)
+            .filter(|heard| title.contains(&heard.report.window_title))
+    }
+}
+
 impl Resident {
     pub(super) fn played(&mut self, report: PlaybackReport) {
         let now = self.platform.desktop.now().unwrap_or_default();
         let tab = report.window_title.as_str();
         let found = self
             .windows
+            .open
             .iter()
             .filter(|w| w.browser && !tab.is_empty() && w.title.contains(tab))
             .max_by_key(|w| (w.title.starts_with(tab), w.active))
@@ -51,11 +93,12 @@ impl Resident {
             return;
         };
         let stopped_since = self
+            .windows
             .heard
             .get(&window)
             .filter(|heard| !heard.report.playing)
             .map_or(now, |heard| heard.stopped_since);
-        self.heard.insert(
+        self.windows.heard.insert(
             window,
             Heard {
                 report,
@@ -65,30 +108,24 @@ impl Resident {
         );
     }
 
-    fn heard(&self, window: u64) -> Option<&Heard> {
-        let title = &self.windows.iter().find(|w| w.id == window)?.title;
-        self.heard
-            .get(&window)
-            .filter(|heard| title.contains(&heard.report.window_title))
-    }
-
     pub(super) fn states(&self, now: Duration) -> Vec<WindowState> {
         self.windows
+            .open
             .iter()
             .map(|w| {
-                let playback = self.heard(w.id).map(|heard| heard.playback(now));
+                let playback = self.windows.heard(w.id).map(|heard| heard.playback(now));
                 w.state(playback.unwrap_or(Playback::Unknown))
             })
             .collect()
     }
 
     pub(super) fn video_box(&self, window: u64) -> Option<VideoBox> {
-        self.heard(window)?.report.video
+        self.windows.heard(window)?.report.video
     }
 
     pub(super) fn viewing(&self, window: u64) -> Viewing {
         let now = self.platform.desktop.now().unwrap_or_default();
-        let heard = self.heard(window);
+        let heard = self.windows.heard(window);
         let mut viewing = Viewing {
             work: heard.and_then(|heard| {
                 Work::from_extension(
@@ -107,7 +144,7 @@ impl Resident {
     }
 
     fn fill_from_system(&self, window: u64, viewing: &mut Viewing) {
-        let Some(title) = self.title(window) else {
+        let Some(title) = self.windows.find(window).map(|w| w.title.as_str()) else {
             return;
         };
         let shown = self
@@ -123,7 +160,7 @@ impl Resident {
                 .or(session.position.map(|position| position.as_secs_f64()));
         }
         if viewing.work.is_none() {
-            viewing.work = Work::from_window(&title);
+            viewing.work = Work::from_window(title);
         }
     }
 }

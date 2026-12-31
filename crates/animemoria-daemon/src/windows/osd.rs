@@ -69,12 +69,20 @@ fn place(window: &w::HWND) -> w::SysResult<()> {
 
 fn paint(window: &w::HWND, text: &str) -> w::SysResult<()> {
     let painting = window.BeginPaint()?;
-    let mut area = window.GetClientRect()?;
+    let area = window.GetClientRect()?;
+    fill(&painting, area)?;
+    label(&painting, text, area)
+}
+
+fn fill(painting: &w::HDC, area: w::RECT) -> w::SysResult<()> {
     let background = w::HBRUSH::CreateSolidBrush(w::COLORREF::from_rgb(24, 24, 32))?;
-    painting.FillRect(area, &background)?;
+    painting.FillRect(area, &background)
+}
+
+fn label(painting: &w::HDC, text: &str, mut area: w::RECT) -> w::SysResult<()> {
     let font = font()?;
     let _selected = painting.SelectObject(&*font)?;
-    write(&painting, text, &mut area)
+    write(painting, text, &mut area)
 }
 
 fn font() -> w::SysResult<w::guard::DeleteObjectGuard<w::HFONT>> {

@@ -15,11 +15,11 @@ impl Resident {
         let root = self.save_root();
         match self.history.recent(IN_TRAY) {
             Ok(captures) => {
-                self.menu.recent = captures
+                self.menu.shown.recent = captures
                     .into_iter()
                     .map(|capture| recent(&capture, &root))
                     .collect();
-                self.menu_changed = true;
+                self.menu.published = false;
             }
             Err(error) => self.report("履歴を読めません", &error.to_string()),
         }

@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use animemoria_core::Action;
-use animemoria_daemon::{Event, Input, TrayItem, TrayMenu};
+use animemoria_daemon::{Event, Input, TrayItem, TrayMenu, shortcut_conflict};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -36,25 +36,28 @@ struct Shortcuts {
 impl Shortcuts {
     fn replace(&mut self, wanted: &BTreeMap<Action, String>) -> Result<(), String> {
         let parsed = parse(wanted)?;
-        let previous = std::mem::take(&mut self.keys);
-        for (key, _) in &previous {
-            self.manager.unregister(*key).ok();
-        }
+        let previous = self.release();
         let failed = self.add(parsed);
         if failed.is_empty() {
             return Ok(());
         }
-        let taken: Vec<&str> = failed
-            .iter()
-            .filter_map(|action| wanted.get(action).map(String::as_str))
-            .collect();
+        self.restore(previous);
+        Err(shortcut_conflict(wanted, &failed))
+    }
+
+    fn release(&mut self) -> Vec<(HotKey, Action)> {
+        let released = std::mem::take(&mut self.keys);
+        for (key, _) in &released {
+            self.manager.unregister(*key).ok();
+        }
+        released
+    }
+
+    fn restore(&mut self, previous: Vec<(HotKey, Action)>) {
         if !previous.is_empty() {
-            for (key, _) in std::mem::take(&mut self.keys) {
-                self.manager.unregister(key).ok();
-            }
+            self.release();
             self.add(previous);
         }
-        Err(format!("他のアプリが使用中です: {}", taken.join(", ")))
     }
 
     fn add(&mut self, keys: Vec<(HotKey, Action)>) -> Vec<Action> {
@@ -126,17 +129,19 @@ impl Host {
             UiCommand::Register(wanted, reply) => {
                 reply.send(self.shortcuts.replace(&wanted)).ok();
             }
-            UiCommand::Menu(menu) => {
-                if let Err(error) = self.items.show(&menu) {
-                    tracing::warn!(%error, "the tray menu cannot be updated");
-                }
-                self.tray
-                    .set_tooltip(Some(format!("Animemoria - {}", menu.status)))
-                    .ok();
-            }
+            UiCommand::Menu(menu) => self.show_menu(&menu),
             UiCommand::Osd(text) => self.osd.show(text),
             UiCommand::Quit => w::PostQuitMessage(0),
         }
+    }
+
+    fn show_menu(&mut self, menu: &TrayMenu) {
+        if let Err(error) = self.items.show(menu) {
+            tracing::warn!(%error, "the tray menu cannot be updated");
+        }
+        self.tray
+            .set_tooltip(Some(format!("Animemoria - {}", menu.status)))
+            .ok();
     }
 }
 
@@ -173,7 +178,7 @@ impl Items {
     }
 }
 
-fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
+fn menu(items: &Items) -> Result<Menu, tray_icon::menu::Error> {
     let menu = Menu::new();
     menu.append_items(&[
         &items.status,
@@ -183,8 +188,12 @@ fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
     for (item, label) in TrayItem::COMMANDS {
         menu.append(&MenuItem::with_id(item.id(), label, true, None))?;
     }
+    Ok(menu)
+}
+
+fn tray(items: &Items) -> Result<TrayIcon, Box<dyn Error>> {
     Ok(TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
+        .with_menu(Box::new(menu(items)?))
         .with_tooltip("Animemoria")
         .with_icon(icon()?)
         .build()?)

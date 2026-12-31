@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use animemoria_core::PixelRect;
 use animemoria_media::{
-    AudioFormat, CropRatio, EncodeSettings, MediaError, Monotonic, PixelLayout, Recorder,
-    RingError, VideoEncoder, VideoFormat, detect_encoder, export, first_usable,
+    AudioFormat, CropRatio, Cut, EncodeSettings, MediaError, Monotonic, PixelLayout, Recorder,
+    RingError, VideoEncoder, VideoFormat, detect_encoder, export, first_usable, picture_at,
+    read_pictures,
 };
 
 const RATE: u32 = 48_000;
@@ -451,4 +453,37 @@ fn a_crop_removes_the_cut_picture_from_the_stream_and_keeps_the_sound() {
     );
     assert_eq!(coded_bytes(&cropped), 304 * 160 * 3 / 2);
     assert_eq!(audio_packets(&cropped), audio_packets(&whole));
+}
+
+#[test]
+fn refuses_to_take_pictures_from_what_is_not_a_movie_or_from_nothing() {
+    let folder = Folder::new("pictures");
+    let file = folder.0.join("broken.mp4");
+    std::fs::write(&file, "not a movie").unwrap();
+    let ffmpeg = settings().ffmpeg;
+    let taken = picture_at(&ffmpeg, &file, Duration::ZERO, (64, 64));
+    assert!(matches!(taken, Err(MediaError::Encoder(message)) if !message.is_empty()));
+    let nothing = Cut {
+        range: Duration::ZERO..Duration::from_secs(1),
+        area: PixelRect {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 64,
+        },
+        size: (64, 64),
+        rate: None,
+    };
+    let read = read_pictures(&ffmpeg, &file, &nothing);
+    assert!(matches!(read, Err(MediaError::EmptyClip)));
+    let whole = Cut {
+        area: PixelRect {
+            width: 64,
+            ..nothing.area
+        },
+        ..nothing
+    };
+    let mut read = read_pictures(&ffmpeg, &file, &whole).unwrap();
+    assert!(matches!(read.next(), Some(Err(MediaError::Encoder(_)))));
+    assert!(read.next().is_none());
 }

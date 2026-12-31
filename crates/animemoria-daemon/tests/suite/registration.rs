@@ -62,3 +62,16 @@ fn a_browser_that_refuses_does_not_keep_the_others_unregistered() {
         assert_eq!(manifest(&at("support"), browser)["name"], HOST_NAME);
     }
 }
+
+#[test]
+fn each_browser_reads_the_connection_from_its_own_registry_key() {
+    let keys = Browser::ALL.map(Browser::registry_key);
+    assert_eq!(
+        keys,
+        [
+            r"Software\Google\Chrome\NativeMessagingHosts\dev.animemoria.host",
+            r"Software\Microsoft\Edge\NativeMessagingHosts\dev.animemoria.host",
+            r"Software\Mozilla\NativeMessagingHosts\dev.animemoria.host",
+        ]
+    );
+}

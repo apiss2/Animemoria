@@ -1,9 +1,11 @@
 mod canvas;
 mod chrome;
+mod crop_bar;
 mod editor;
 mod icons;
 mod pan;
 mod settings;
+mod still;
 mod video;
 
 use animemoria_ipc::Screen;
