@@ -31,6 +31,9 @@ fn accepts_the_limits_and_rejects_values_beyond_them() {
         "replay_seconds = 5",
         "replay_seconds = 60",
         "bitrate_mbps = 12",
+        "bitrate_mbps = 16",
+        "bitrate_mbps = 24",
+        "bitrate_mbps = 36",
         "bitrate_mbps = 50",
     ] {
         assert!(parse(valid).is_ok(), "{valid}");
@@ -42,6 +45,9 @@ fn accepts_the_limits_and_rejects_values_beyond_them() {
         "replay_seconds = 4",
         "replay_seconds = 61",
         "bitrate_mbps = 11",
+        "bitrate_mbps = 13",
+        "bitrate_mbps = 20",
+        "bitrate_mbps = 49",
         "bitrate_mbps = 51",
     ] {
         assert!(

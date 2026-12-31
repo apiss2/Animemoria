@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::Duration;
 
-use animemoria_core::{Playback, Reason, resolve_target};
+use animemoria_core::{Playback, WindowState};
 
 use crate::audio::interleave;
 use crate::frame::{
@@ -192,7 +192,7 @@ fn a_loop_in_the_process_table_ends() {
 }
 
 #[test]
-fn window_information_feeds_target_resolution() {
+fn window_information_becomes_a_window_state() {
     let window = WindowInfo {
         id: 7,
         title: "player".into(),
@@ -201,10 +201,14 @@ fn window_information_feeds_target_resolution() {
         active: false,
         audible: true,
     };
-    let windows = [window.state(Playback::Unknown)];
     assert_eq!(
-        resolve_target(&windows, None, Duration::ZERO),
-        Some((7, Reason::Audio))
+        window.state(Playback::Playing),
+        WindowState {
+            id: 7,
+            playback: Playback::Playing,
+            audible: true,
+            active: false,
+        }
     );
 }
 

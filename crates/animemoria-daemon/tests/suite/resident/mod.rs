@@ -1,3 +1,4 @@
+mod holding;
 mod playback;
 mod recording;
 mod screenshot;

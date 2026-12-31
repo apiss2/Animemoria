@@ -84,7 +84,7 @@ fn an_unrelated_change_is_accepted_while_a_shortcut_is_taken() {
     let mut rig = Rig::new(Vec::new());
     rig.seen().refuse_shortcuts = true;
     let next = Settings {
-        bitrate_mbps: 20,
+        bitrate_mbps: 24,
         ..Settings::default()
     };
     let toml = next.to_toml().unwrap();

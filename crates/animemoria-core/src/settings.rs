@@ -92,7 +92,7 @@ impl Settings {
     const MAX_DELAY_SECONDS: f64 = 0.5;
     const REPLAY_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
     const RECORD_LEAD_SECONDS: std::ops::RangeInclusive<u32> = 0..=10;
-    const BITRATE_MBPS: std::ops::RangeInclusive<u32> = 12..=50;
+    pub const BITRATES_MBPS: [u32; 5] = [12, 16, 24, 36, 50];
 
     pub fn from_toml(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text)?;
@@ -140,7 +140,7 @@ impl Settings {
             ),
             (
                 "bitrate_mbps",
-                Self::BITRATE_MBPS.contains(&self.bitrate_mbps),
+                Self::BITRATES_MBPS.contains(&self.bitrate_mbps),
             ),
         ];
         if let Some((name, _)) = checks.into_iter().find(|(_, valid)| !valid) {

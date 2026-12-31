@@ -5,7 +5,7 @@ use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
 use animemoria_core::{
-    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState, resolve_target,
+    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
 };
 use animemoria_media::{EncodeSettings, MediaError, RawFrame, RawFrameRing, Recorder, VideoFormat};
 
@@ -44,6 +44,7 @@ impl Resident {
             return self.report("ウィンドウを調べられません", &error.to_string());
         }
         self.drop_unchanged_hold(now);
+        self.drop_outranked_hold(now);
         for event in self.observations(now) {
             self.apply(event, now);
         }
@@ -59,8 +60,20 @@ impl Resident {
     }
 
     pub(super) fn target(&self, now: Duration) -> Option<u64> {
-        let held = self.windows.held_by_hand();
-        choose_target(&self.states(now), held, self.replay.window(), now)
+        self.ranked(now, self.windows.held_by_hand())
+    }
+
+    pub(super) fn shown_target(&self, now: Duration) -> Option<u64> {
+        self.ranked(now, None)
+    }
+
+    fn ranked(&self, now: Duration, held: Option<u64>) -> Option<u64> {
+        let recorded = self
+            .recording
+            .as_ref()
+            .and(self.live.active.as_ref())
+            .map(|active| active.window);
+        choose_target(&self.states(now), recorded, held, self.replay.window())
     }
 
     fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
@@ -104,6 +117,19 @@ impl Resident {
         let changed = self.live.frames.select(Duration::MAX, Duration::ZERO);
         let changed = changed.map(|f| f.at);
         if changed.is_some_and(|at| now >= at + DEFAULT_HOLD) {
+            self.windows.drop_hold();
+        }
+    }
+
+    fn drop_outranked_hold(&mut self, now: Duration) {
+        let Some(held) = self.windows.held_by_hand() else {
+            return;
+        };
+        let outranked = self
+            .states(now)
+            .iter()
+            .any(|w| w.id != held && (w.playback == Playback::Playing || w.audible));
+        if self.recording.is_none() && outranked {
             self.windows.drop_hold();
         }
     }
@@ -280,17 +306,21 @@ pub(super) fn stop(sessions: Vec<Box<dyn CaptureSession>>) {
 
 pub(crate) fn choose_target(
     windows: &[WindowState],
-    locked: Option<u64>,
+    recorded: Option<u64>,
+    held: Option<u64>,
     current: Option<u64>,
-    now: Duration,
 ) -> Option<u64> {
-    let find = |id: Option<u64>| windows.iter().find(|window| Some(window.id) == id);
-    let reported = windows.iter().any(|w| w.playback == Playback::Playing);
-    let kept =
-        find(current).filter(|w| w.playback == Playback::Playing || (w.audible && !reported));
-    if let Some(window) = find(locked).or(kept) {
-        return Some(window.id);
-    }
-    let topmost_last: Vec<WindowState> = windows.iter().rev().copied().collect();
-    resolve_target(&topmost_last, None, now).map(|(id, _)| id)
+    let find = |id: Option<u64>| windows.iter().find(|w| Some(w.id) == id);
+    let best = |wanted: fn(&WindowState) -> bool| {
+        windows
+            .iter()
+            .filter(|w| wanted(w))
+            .min_by_key(|w| (Some(w.id) != current, !w.active))
+    };
+    find(recorded)
+        .or_else(|| best(|w| w.playback == Playback::Playing))
+        .or_else(|| best(|w| w.audible))
+        .or_else(|| find(held))
+        .or_else(|| windows.iter().find(|w| w.active))
+        .map(|w| w.id)
 }

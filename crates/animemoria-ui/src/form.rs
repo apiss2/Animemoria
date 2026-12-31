@@ -14,15 +14,13 @@ pub enum FormError {
     DuplicateShortcut(String),
     #[error("値が範囲外です: {0}")]
     OutOfRange(&'static str),
-    #[error("ビットレートは12〜50です")]
-    Bitrate,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Form {
     pub save_root: String,
     pub replay_seconds: f32,
-    pub bitrate_mbps: String,
+    pub bitrate_mbps: u32,
     pub aspect: AspectSetting,
     pub edit_immediately: bool,
     pub theme: Appearance,
@@ -34,8 +32,6 @@ impl Form {
         (Action::Screenshot, "スクショ"),
         (Action::SaveReplay, "リプレイ保存"),
     ];
-
-    pub const BITRATES: [u32; 5] = [12, 16, 24, 36, 50];
 
     pub const ASPECTS: [(AspectSetting, &'static str); 4] = [
         (AspectSetting::Auto, "自動"),
@@ -51,7 +47,7 @@ impl Form {
         Self {
             save_root: settings.save_root.to_string_lossy().into_owned(),
             replay_seconds: settings.replay_seconds as f32,
-            bitrate_mbps: settings.bitrate_mbps.to_string(),
+            bitrate_mbps: settings.bitrate_mbps,
             aspect: settings.aspect,
             edit_immediately: settings.edit_mode == EditMode::Immediately,
             theme: settings.theme,
@@ -77,15 +73,10 @@ impl Form {
         } else {
             EditMode::Later
         };
-        let bitrate_mbps = self
-            .bitrate_mbps
-            .trim()
-            .parse()
-            .map_err(|_| FormError::Bitrate)?;
         let settings = Settings {
             save_root: PathBuf::from(folder),
             replay_seconds: self.replay_seconds.round() as u32,
-            bitrate_mbps,
+            bitrate_mbps: self.bitrate_mbps,
             aspect: self.aspect,
             edit_mode,
             theme: self.theme,
@@ -95,7 +86,6 @@ impl Form {
         match settings.to_toml() {
             Ok(_) => Ok(settings),
             Err(SettingsError::DuplicateShortcut(keys)) => Err(FormError::DuplicateShortcut(keys)),
-            Err(SettingsError::OutOfRange("bitrate_mbps")) => Err(FormError::Bitrate),
             Err(SettingsError::OutOfRange(name)) => Err(FormError::OutOfRange(name)),
             Err(_) => Err(FormError::OutOfRange("settings")),
         }

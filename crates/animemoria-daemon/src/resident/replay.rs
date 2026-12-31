@@ -24,6 +24,9 @@ impl Resident {
         let snapshot = active.recorder.tail(length);
         let crop = self.replay_crop(active.window);
         self.write_video(snapshot, crop, path, Outcome::Replay);
+        if self.recording.is_none() {
+            self.windows.drop_hold();
+        }
     }
 
     fn start_holding(&mut self) {

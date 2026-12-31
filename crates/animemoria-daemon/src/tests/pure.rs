@@ -46,23 +46,19 @@ fn picture(width: u32, height: u32, lit: PixelRect) -> RawFrame {
 }
 
 #[test]
-fn keeps_following_the_playing_window_while_another_gains_focus() {
-    let now = Duration::ZERO;
+fn keeps_following_the_audible_window_while_another_gains_focus() {
     let windows = [window(1, true, false), window(2, true, true)];
-    assert_eq!(choose_target(&windows, None, Some(1), now), Some(1));
-    assert_eq!(choose_target(&windows, None, None, now), Some(2));
-    assert_eq!(choose_target(&windows, Some(2), Some(1), now), Some(2));
-    assert_eq!(choose_target(&windows, Some(9), Some(1), now), Some(1));
+    assert_eq!(choose_target(&windows, None, None, Some(1)), Some(1));
+    assert_eq!(choose_target(&windows, None, None, None), Some(2));
 }
 
 #[test]
 fn moves_on_when_the_followed_window_falls_silent() {
-    let now = Duration::ZERO;
     let windows = [window(1, false, false), window(2, true, false)];
-    assert_eq!(choose_target(&windows, None, Some(1), now), Some(2));
+    assert_eq!(choose_target(&windows, None, None, Some(1)), Some(2));
     let silent = [window(1, true, false), window(2, true, false)];
-    assert_eq!(choose_target(&silent, None, None, now), Some(1));
-    assert_eq!(choose_target(&[], None, Some(1), now), None);
+    assert_eq!(choose_target(&silent, None, None, None), Some(1));
+    assert_eq!(choose_target(&[], Some(1), Some(1), Some(1)), None);
 }
 
 #[test]
@@ -183,15 +179,40 @@ fn files_captures_under_the_work_and_episode() {
 }
 
 #[test]
-fn reported_playback_takes_over_from_a_window_that_is_only_audible() {
-    let now = Duration::from_secs(10);
-    let music = window(1, true, true);
-    let mut player = window(2, false, false);
-    assert_eq!(choose_target(&[music, player], None, Some(1), now), Some(1));
-    player.playback = Playback::Playing;
-    assert_eq!(choose_target(&[music, player], None, Some(1), now), Some(2));
+fn ranks_recording_then_playback_then_sound_then_the_held_then_the_front_window() {
+    let mut windows = vec![
+        window(1, false, true),
+        window(2, false, false),
+        window(3, true, false),
+        WindowState {
+            playback: Playback::Playing,
+            ..window(4, false, false)
+        },
+        window(5, false, false),
+    ];
+    let pick =
+        |windows: &[WindowState], recorded| choose_target(windows, recorded, Some(2), Some(3));
+    assert_eq!(pick(&windows, Some(5)), Some(5));
+    assert_eq!(pick(&windows, Some(9)), Some(4));
+    windows.remove(3);
+    assert_eq!(pick(&windows, None), Some(3));
+    windows.remove(2);
+    assert_eq!(pick(&windows, None), Some(2));
+    windows.remove(1);
+    assert_eq!(pick(&windows, None), Some(1));
+    windows[0].active = false;
+    assert_eq!(pick(&windows, None), None);
+}
+
+#[test]
+fn a_window_that_stopped_playing_does_not_outrank_the_front_window() {
+    let stopped = WindowState {
+        playback: Playback::StoppedAt(Duration::ZERO),
+        ..window(1, false, false)
+    };
+    let front = window(2, false, true);
     assert_eq!(
-        choose_target(&[music, player], Some(1), Some(1), now),
-        Some(1)
+        choose_target(&[stopped, front], None, None, Some(1)),
+        Some(2)
     );
 }
