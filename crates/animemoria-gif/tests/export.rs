@@ -4,12 +4,18 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use animemoria_gif::{Attempt, Frame, GifError, GifRequest, Looping, dedupe, export, ping_pong};
+use animemoria_gif::{
+    Attempt, Frame, GifError, GifRequest, Looping, dedupe, delays, export, ping_pong,
+};
 use animemoria_media::CropRatio;
 
 fn video(directory: &Path, rate: &str, seconds: u32) -> PathBuf {
+    video_of(directory, "320x180", rate, seconds)
+}
+
+fn video_of(directory: &Path, size: &str, rate: &str, seconds: u32) -> PathBuf {
     let path = directory.join("source.mp4");
-    let source = format!("testsrc2=size=320x180:rate={rate}:duration={seconds}");
+    let source = format!("testsrc2=size={size}:rate={rate}:duration={seconds}");
     let status = Command::new("ffmpeg")
         .args(["-v", "error", "-y", "-f", "lavfi", "-i", &source])
         .args([
@@ -209,9 +215,67 @@ fn each_smaller_attempt_gives_up_one_thing_until_nothing_is_left() {
         attempt = next;
         steps.push(attempt);
     }
-    assert_eq!(steps[1].quality, 70);
+    assert_eq!(steps[1].colors, 128);
     assert!(steps[2].width < 640);
     let last = steps.last().unwrap();
-    assert_eq!((last.width, last.fps, last.quality), (240, 8, 30));
+    assert_eq!((last.width, last.fps, last.colors), (240, 8, 64));
     assert!(steps.len() <= 8);
+}
+
+#[test]
+fn a_crop_is_narrowed_until_it_fits_the_size_limit() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = video_of(directory.path(), "640x360", "24", 2);
+    let output = directory.path().join("out.gif");
+    let cropped = GifRequest {
+        crop: Some(CropRatio {
+            x: 0.125,
+            y: 0.0,
+            width: 0.75,
+            height: 1.0,
+        }),
+        ..GifRequest::new("ffmpeg".into(), input)
+    };
+    let full = export(&cropped, &output).unwrap();
+    assert_eq!((full.width, full.height), (480, 360));
+    let limited = GifRequest {
+        max_bytes: Some(full.bytes / 3),
+        ..cropped
+    };
+    let small = export(&limited, &output).unwrap();
+    assert!(small.bytes <= full.bytes / 3);
+    assert!(small.width < 480 && small.width >= 240, "{}", small.width);
+    let ratio = f64::from(small.width) / f64::from(small.height);
+    assert!((ratio - 4.0 / 3.0).abs() < 0.02, "{ratio}");
+    assert_eq!(read(&output).width, small.width as u16);
+}
+
+fn spans(numerator: u64, denominator: u64, count: u64) -> Vec<Duration> {
+    let at = |index: u64| Duration::from_nanos(index * 1_000_000_000 * denominator / numerator);
+    (0..count).map(|index| at(index + 1) - at(index)).collect()
+}
+
+#[test]
+fn delays_carry_the_rounding_error_to_keep_the_speed() {
+    for (numerator, denominator) in [(24, 1), (24_000, 1001), (30, 1)] {
+        let shown = spans(numerator, denominator, 360);
+        let wanted: f64 = shown.iter().map(Duration::as_secs_f64).sum();
+        let delays = delays(&shown);
+        let given = delays.iter().map(|d| f64::from(*d)).sum::<f64>() / 100.0;
+        assert!(
+            (given - wanted).abs() / wanted < 0.001,
+            "{numerator}/{denominator} {given} {wanted}"
+        );
+        assert!(delays.iter().all(|delay| (3..=5).contains(delay)));
+    }
+}
+
+#[test]
+fn delays_are_never_shorter_than_two_hundredths() {
+    let short = [Duration::from_millis(5); 4];
+    assert_eq!(delays(&short), [2, 2, 2, 2]);
+    let mixed = [5, 5, 100].map(Duration::from_millis);
+    assert_eq!(delays(&mixed), [2, 2, 7]);
+    assert_eq!(delays(&[Duration::from_secs(1000)]), [u16::MAX]);
+    assert!(delays(&[]).is_empty());
 }

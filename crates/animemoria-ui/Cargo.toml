@@ -1,6 +1,6 @@
 [package]
 name = "animemoria-ui"
-version = "0.0.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -10,9 +10,9 @@ workspace = true
 
 [dependencies]
 arboard = { version = "3", default-features = false, features = ["image-data"] }
-animemoria-gif = { version = "0.0.0", path = "../animemoria-gif" }
-animemoria-stitch = { version = "0.0.0", path = "../animemoria-stitch" }
-animemoria-media = { version = "0.0.0", path = "../animemoria-media" }
+animemoria-gif = { path = "../animemoria-gif" }
+animemoria-stitch = { path = "../animemoria-stitch" }
+animemoria-media = { path = "../animemoria-media" }
 animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 anti-webui = { git = "https://github.com/bea4dev/AntiWebUI", rev = "6289c7501cb13982efa2d55f3791657b3e3eecc2" }

@@ -11,7 +11,7 @@ pub enum GifError {
     #[error("video cannot be read: {0}")]
     Decode(String),
     #[error("GIF cannot be made: {0}")]
-    Encode(#[from] gifski::Error),
+    Encode(String),
     #[error("no picture in the chosen range")]
     Empty,
     #[error("GIF does not fit in the size limit")]

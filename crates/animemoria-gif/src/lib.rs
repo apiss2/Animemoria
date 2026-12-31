@@ -1,4 +1,5 @@
 mod decode;
+mod delay;
 mod encode;
 mod error;
 mod frames;
@@ -9,6 +10,7 @@ use std::time::Duration;
 
 use animemoria_media::CropRatio;
 
+pub use delay::delays;
 pub use error::GifError;
 pub use frames::{Frame, dedupe, ping_pong};
 pub use plan::Attempt;
@@ -67,7 +69,14 @@ pub fn export(request: &GifRequest, output: &Path) -> Result<GifReport, GifError
             Looping::PingPong => ping_pong(animation.frames),
             Looping::Forever | Looping::Once => animation.frames,
         };
-        let data = encode::gif(frames, width, height, attempt.quality, request.looping)?;
+        let data = encode::gif(
+            &request.ffmpeg,
+            frames,
+            width,
+            height,
+            attempt.colors,
+            request.looping,
+        )?;
         let bytes = data.len() as u64;
         match request.max_bytes.filter(|limit| bytes > *limit) {
             None => {

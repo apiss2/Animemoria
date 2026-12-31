@@ -15,8 +15,6 @@ impl Snapshot {
         Self { shared, start, end }
     }
 
-    /// Blocks until the encoder has delivered everything up to the requested end.
-    /// Call it from a thread other than the one that feeds the recorder.
     pub fn wait(self, timeout: Duration) -> Result<Vec<Clip>, MediaError> {
         self.shared
             .wait_for(self.start, self.end, timeout)

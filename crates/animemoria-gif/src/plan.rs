@@ -1,6 +1,6 @@
-const QUALITY: u8 = 90;
-const LOWER_QUALITY: u8 = 70;
-const LOWEST_QUALITY: u8 = 30;
+const COLORS: u16 = 256;
+const FEWER_COLORS: u16 = 128;
+const FEWEST_COLORS: u16 = 64;
 const NARROWEST: u32 = 240;
 const FPS: u32 = 30;
 const LOWEST_FPS: u32 = 8;
@@ -9,7 +9,7 @@ const LOWEST_FPS: u32 = 8;
 pub struct Attempt {
     pub width: u32,
     pub fps: u32,
-    pub quality: u8,
+    pub colors: u16,
 }
 
 impl Attempt {
@@ -17,15 +17,15 @@ impl Attempt {
         Self {
             width,
             fps: FPS,
-            quality: QUALITY,
+            colors: COLORS,
         }
     }
 
     pub fn smaller(self, bytes: u64, limit: u64) -> Option<Self> {
         let ratio = limit as f64 / bytes.max(1) as f64;
-        if self.quality > LOWER_QUALITY {
+        if self.colors > FEWER_COLORS {
             return Some(Self {
-                quality: LOWER_QUALITY,
+                colors: FEWER_COLORS,
                 ..self
             });
         }
@@ -39,8 +39,8 @@ impl Attempt {
             let fps = (scaled as u32).max(LOWEST_FPS);
             return Some(Self { fps, ..self });
         }
-        (self.quality > LOWEST_QUALITY).then_some(Self {
-            quality: LOWEST_QUALITY,
+        (self.colors > FEWEST_COLORS).then_some(Self {
+            colors: FEWEST_COLORS,
             ..self
         })
     }

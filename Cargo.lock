@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-capture"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-core",
  "animemoria-media",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "regex",
  "rusqlite",
@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-daemon"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-capture",
  "animemoria-core",
@@ -121,20 +121,17 @@ dependencies = [
 
 [[package]]
 name = "animemoria-gif"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-media",
  "gif 0.13.3",
- "gifski",
- "imgref",
- "rgb",
  "tempfile",
  "thiserror",
 ]
 
 [[package]]
 name = "animemoria-ipc"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "interprocess",
  "serde",
@@ -146,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-media"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-core",
  "png",
@@ -158,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-native-host"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-ipc",
  "serde",
@@ -168,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-stitch"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "png",
  "rayon",
@@ -179,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "animemoria-ui"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "animemoria-core",
  "animemoria-gif",
@@ -1226,37 +1223,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gif-dispose"
-version = "5.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e1aa07391f3d9c279f388cea6faf291555dd891df59bed01d4378583df946ac"
-dependencies = [
- "gif 0.13.3",
- "imgref",
- "rgb",
-]
-
-[[package]]
-name = "gifski"
-version = "1.34.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c246c795a61d4a2476fb1c8ab70bedfaa825c734882adc40e117fc837df81190"
-dependencies = [
- "crossbeam-channel",
- "crossbeam-utils",
- "gif 0.13.3",
- "gif-dispose",
- "imagequant",
- "imgref",
- "loop9",
- "num-traits",
- "ordered-channel",
- "quick-error",
- "resize",
- "rgb",
-]
-
-[[package]]
 name = "gio"
 version = "0.22.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1698,29 +1664,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "imagequant"
-version = "4.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caf5d73b959dfbe5d6b5cd3ca8de5265c7bc58297f20560a60a1d2ba6a19991f"
-dependencies = [
- "arrayvec",
- "once_cell",
- "rayon",
- "rgb",
- "thread_local",
-]
-
-[[package]]
 name = "imagesize"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a"
-
-[[package]]
-name = "imgref"
-version = "1.12.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "indexmap"
@@ -1947,15 +1894,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "loop9"
-version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062"
-dependencies = [
- "imgref",
-]
 
 [[package]]
 name = "memchr"
@@ -2326,15 +2264,6 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
-
-[[package]]
-name = "ordered-channel"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95be4d57809897b5a7539fc15a7dfe0e84141bc3dfaa2e9b1b27caa90acf61ab"
-dependencies = [
- "crossbeam-channel",
-]
 
 [[package]]
 name = "ordered-float"
@@ -2735,16 +2664,6 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
-
-[[package]]
-name = "resize"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71725ecd5e0197b54fe859055b108688472ab6a358f8fbe5cee4a556b1b5bfea"
-dependencies = [
- "rayon",
- "rgb",
-]
 
 [[package]]
 name = "resvg"
