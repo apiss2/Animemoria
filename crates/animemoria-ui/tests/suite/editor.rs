@@ -4,12 +4,12 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use animemoria_core::{PixelRect, Size};
-use animemoria_gif::Looping;
+use animemoria_gif::{GifQuality, Looping};
 use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::{PixelLayout, RawFrame, probe, write_candidates};
 use animemoria_ui::{
-    Crop, CropDrag, Document, EditError, Fit, GifChoice, Grip, Hold, Kind, Shape, Still, Timeline,
-    Video, open, output_path,
+    Crop, CropDrag, Document, EditError, Fit, GifChoice, GifSize, Grip, Hold, Kind, Shape, Still,
+    Timeline, Video, open, output_path,
 };
 
 const BOUNDS: Size = Size {
@@ -252,8 +252,8 @@ fn a_video_is_trimmed_and_cropped_into_mp4_and_gif() {
     let gif = output_path(edit.path(), "gif");
     let choice = GifChoice {
         looping: Looping::Once,
-        width: 320,
-        max_bytes: None,
+        size: GifSize::Small,
+        quality: GifQuality::Low,
     };
     let report = edit.save_gif(&tools, choice, &gif).unwrap();
     assert_eq!((report.width, report.height), (320, 240));
@@ -366,4 +366,21 @@ fn places_on_the_bar_stand_for_times_within_the_video() {
         ..line
     };
     assert_eq!(empty.fraction(Duration::from_secs(1)), 0.0);
+}
+
+#[test]
+fn a_new_gif_choice_is_looping_large_and_high() {
+    let choice = GifChoice::default();
+    assert_eq!(
+        (choice.looping, choice.size, choice.quality),
+        (Looping::Forever, GifSize::Large, GifQuality::High)
+    );
+    let widths = [
+        GifSize::Small,
+        GifSize::Medium,
+        GifSize::Large,
+        GifSize::Original,
+    ]
+    .map(GifSize::width);
+    assert_eq!(widths, [Some(320), Some(480), Some(640), None]);
 }

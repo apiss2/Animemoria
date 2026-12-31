@@ -7,7 +7,6 @@ use std::time::Duration;
 use animemoria_media::{CropRatio, command};
 
 use crate::frames::{Frame, dedupe};
-use crate::plan::Attempt;
 use crate::{GifError, GifRequest, LONGEST};
 
 pub(crate) struct Animation {
@@ -23,15 +22,15 @@ struct Shown {
     height: u32,
 }
 
-pub(crate) fn read(request: &GifRequest, attempt: Attempt) -> Result<Animation, GifError> {
+pub(crate) fn read(request: &GifRequest) -> Result<Animation, GifError> {
     let mut filters = Vec::new();
     if let Some(crop) = request.crop.map(CropRatio::filter).transpose()? {
         filters.push(crop);
     }
-    filters.push(format!(
-        "scale='min({},iw)':-2:flags=lanczos,format=rgba,showinfo",
-        attempt.width
-    ));
+    if let Some(width) = request.width {
+        filters.push(format!("scale='min({width},iw)':-2:flags=lanczos"));
+    }
+    filters.push("format=rgba,showinfo".to_owned());
     let mut child = command(&request.ffmpeg)
         .args(["-v", "info", "-nostats", "-ss"])
         .arg(format!("{:.6}", request.start.as_secs_f64()))
@@ -50,7 +49,7 @@ pub(crate) fn read(request: &GifRequest, attempt: Attempt) -> Result<Animation, 
     let (shown, errors) = watch(log);
     let animation = pictures
         .as_mut()
-        .map(|pictures| collect(pictures, &shown, attempt.fps));
+        .map(|pictures| collect(pictures, &shown, request.quality.frames_per_second()));
     drop(pictures);
     let status = child.wait()?;
     let errors = errors.join().unwrap_or_default();
@@ -119,7 +118,7 @@ fn collect(
         if next.at + step / 4 < due {
             continue;
         }
-        while due <= next.at {
+        while due <= next.at + step / 4 {
             due += step;
         }
         let before = frames.len();

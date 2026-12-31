@@ -1,7 +1,6 @@
 mod decode;
 mod encode;
 mod frames;
-mod plan;
 #[cfg(test)]
 mod tests;
 
@@ -12,7 +11,6 @@ use std::time::Duration;
 use animemoria_media::{CropRatio, MediaError};
 
 use crate::frames::ping_pong;
-use crate::plan::Attempt;
 
 pub const LONGEST: Duration = Duration::from_secs(15);
 
@@ -24,6 +22,42 @@ pub enum Looping {
     PingPong,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GifQuality {
+    Low,
+    Medium,
+    #[default]
+    High,
+    Best,
+}
+
+impl GifQuality {
+    fn frames_per_second(self) -> u32 {
+        match self {
+            Self::Low => 10,
+            Self::Medium => 15,
+            Self::High => 24,
+            Self::Best => 30,
+        }
+    }
+
+    fn colors(self) -> u16 {
+        match self {
+            Self::Low => 64,
+            Self::Medium => 128,
+            Self::High | Self::Best => 256,
+        }
+    }
+
+    fn dither(self) -> &'static str {
+        match self {
+            Self::Low => "bayer:bayer_scale=5",
+            Self::Medium | Self::High => "bayer:bayer_scale=3",
+            Self::Best => "floyd_steinberg",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GifRequest {
     pub ffmpeg: PathBuf,
@@ -31,9 +65,9 @@ pub struct GifRequest {
     pub start: Duration,
     pub length: Duration,
     pub crop: Option<CropRatio>,
-    pub width: u32,
+    pub width: Option<u32>,
     pub looping: Looping,
-    pub max_bytes: Option<u64>,
+    pub quality: GifQuality,
 }
 
 impl GifRequest {
@@ -44,9 +78,9 @@ impl GifRequest {
             start: Duration::ZERO,
             length: LONGEST,
             crop: None,
-            width: 640,
+            width: Some(640),
             looping: Looping::Forever,
-            max_bytes: None,
+            quality: GifQuality::default(),
         }
     }
 }
@@ -70,39 +104,26 @@ pub enum GifError {
     Encode(String),
     #[error("no picture in the chosen range")]
     Empty,
-    #[error("GIF does not fit in the size limit")]
-    TooLarge,
 }
 
 pub fn export(request: &GifRequest, output: &Path) -> Result<GifReport, GifError> {
-    let mut attempt = Attempt::first(request.width);
-    loop {
-        let animation = decode::read(request, attempt)?;
-        let (width, height) = (animation.width, animation.height);
-        attempt.width = width;
-        let frames = match request.looping {
-            Looping::PingPong => ping_pong(animation.frames),
-            Looping::Forever | Looping::Once => animation.frames,
-        };
-        let data = encode::gif(
-            &request.ffmpeg,
-            frames,
-            width,
-            height,
-            attempt.colors,
-            request.looping,
-        )?;
-        let bytes = data.len() as u64;
-        match request.max_bytes.filter(|limit| bytes > *limit) {
-            None => {
-                encode::store(&data, output)?;
-                return Ok(GifReport {
-                    bytes,
-                    width,
-                    height,
-                });
-            }
-            Some(limit) => attempt = attempt.smaller(bytes, limit).ok_or(GifError::TooLarge)?,
-        }
-    }
+    let animation = decode::read(request)?;
+    let (width, height) = (animation.width, animation.height);
+    let frames = match request.looping {
+        Looping::PingPong => ping_pong(animation.frames),
+        Looping::Forever | Looping::Once => animation.frames,
+    };
+    let data = encode::gif(
+        &request.ffmpeg,
+        frames,
+        (width, height),
+        request.quality,
+        request.looping,
+    )?;
+    encode::store(&data, output)?;
+    Ok(GifReport {
+        bytes: data.len() as u64,
+        width,
+        height,
+    })
 }

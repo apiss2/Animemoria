@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use animemoria_core::Size;
-use animemoria_gif::{GifReport, GifRequest, LONGEST, Looping};
+use animemoria_gif::{GifQuality, GifReport, GifRequest, LONGEST, Looping};
 use animemoria_ipc::Tools;
 use animemoria_media::{
     AudioFormat, EncodeSettings, Picture, VideoEncoder, VideoInfo, picture_at, probe, trim,
@@ -10,11 +10,31 @@ use animemoria_media::{
 
 use crate::{Crop, EditError, Hold};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GifSize {
+    Small,
+    Medium,
+    #[default]
+    Large,
+    Original,
+}
+
+impl GifSize {
+    pub fn width(self) -> Option<u32> {
+        match self {
+            Self::Small => Some(320),
+            Self::Medium => Some(480),
+            Self::Large => Some(640),
+            Self::Original => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GifChoice {
     pub looping: Looping,
-    pub width: u32,
-    pub max_bytes: Option<u64>,
+    pub size: GifSize,
+    pub quality: GifQuality,
 }
 
 #[derive(Debug, Clone)]
@@ -140,9 +160,9 @@ impl Video {
             start: self.start,
             length: self.gif_length(),
             crop: (!self.crop.whole()).then(|| self.crop.ratios()),
-            width: choice.width,
+            width: choice.size.width(),
             looping: choice.looping,
-            max_bytes: choice.max_bytes,
+            quality: choice.quality,
             ..GifRequest::new(tools.ffmpeg.clone(), self.path.clone())
         };
         create_folder(output)?;
