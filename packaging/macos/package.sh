@@ -70,7 +70,7 @@ root="$staging/Animemoria"
 app="$root/Animemoria.app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/extension/adapters" "$resources/extension/icons" \
-    "$resources/docs" "$resources/legal" "$root/.background"
+    "$resources/docs" "$root/.background"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -101,9 +101,9 @@ cp extension/adapters/*.js "$resources/extension/adapters/"
 cp extension/icons/*.png "$resources/extension/icons/"
 cp README.md "$resources/"
 cp docs/{usage,settings,extension,development}.md "$resources/docs/"
-cp LICENSE-MIT LICENSE-APACHE "$resources/legal/"
-if [[ -n $ffmpeg_license ]]; then cp "$ffmpeg_license" "$resources/legal/FFMPEG-LICENSE.txt"; fi
-node packaging/third-party-licenses.mjs "$target" "$resources/legal/THIRD-PARTY-LICENSES.txt"
+cp LICENSE-MIT LICENSE-APACHE "$resources/"
+if [[ -n $ffmpeg_license ]]; then cp "$ffmpeg_license" "$resources/FFMPEG-LICENSE.txt"; fi
+node packaging/third-party-licenses.mjs "$target" "$resources/THIRD-PARTY-LICENSES.txt"
 codesign --force --deep --sign "$identity" "$app"
 
 ln -s /Applications "$root/Applications"

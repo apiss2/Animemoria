@@ -121,7 +121,7 @@ PowerShell 7 で実行すると、`dist` に次の 2 つができます。
 | `--out-dir <dir>` | 出力先 |
 | `--telemetry-endpoint <url>` | 組み込む統計の送り先。指定しないときは環境変数 `ANIMEMORIA_TELEMETRY_ENDPOINT` を使います |
 | `--ffmpeg <file>` | 同梱する `ffmpeg`。単体で動く静的リンク版を指定します |
-| `--ffmpeg-license <file>` | `legal/FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
+| `--ffmpeg-license <file>` | `FFMPEG-LICENSE.txt` として同梱する `ffmpeg` のライセンス文 |
 | `--sign <identity>` | 署名に使う Developer ID。指定しないときは ad-hoc 署名になります |
 
 ```bash

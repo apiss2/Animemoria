@@ -45,7 +45,7 @@
 
 開発元を確認できないという警告で開けないときは、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を押します。
 
-`Animemoria.app/Contents/Resources/legal` に `FFMPEG-LICENSE.txt` があるアプリは `ffmpeg` を同梱しているので、別に用意する必要はありません。
+`Animemoria.app/Contents/Resources` に `FFMPEG-LICENSE.txt` があるアプリは `ffmpeg` を同梱しているので、別に用意する必要はありません。
 
 ### ソースからビルド
 ```powershell
