@@ -14,6 +14,8 @@ fn an_untouched_form_keeps_the_settings() {
         edit_mode: EditMode::Immediately,
         aspect: AspectSetting::Standard,
         theme: Appearance::Dark,
+        candidate_seconds: 3.0,
+        delete_source_on_save: true,
         ..Settings::default()
     };
     assert_eq!(Form::new(&settings).apply(&settings), Ok(settings));
@@ -25,6 +27,8 @@ fn slider_positions_are_rounded_to_stored_values() {
         save_root: "  Captures  ".into(),
         replay_seconds: 29.6,
         bitrate_mbps: 24,
+        candidate_seconds: 2.0,
+        delete_source_on_save: true,
         theme: Appearance::Dark,
         ..form()
     };
@@ -32,6 +36,8 @@ fn slider_positions_are_rounded_to_stored_values() {
     assert_eq!(applied.save_root.to_str(), Some("Captures"));
     assert_eq!(applied.replay_seconds, 30);
     assert_eq!(applied.bitrate_mbps, 24);
+    assert_eq!(applied.candidate_seconds, 2.0);
+    assert!(applied.delete_source_on_save);
     assert_eq!(applied.theme, Appearance::Dark);
 }
 

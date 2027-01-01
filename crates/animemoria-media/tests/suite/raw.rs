@@ -3,6 +3,7 @@ use std::time::Duration;
 use animemoria_media::{PixelLayout, RawFrame, RawFrameRing, read_candidates};
 
 const PIXELS: usize = 64 * 4;
+const HALF: Duration = Duration::from_millis(500);
 
 fn ms(value: u64) -> Duration {
     Duration::from_millis(value)
@@ -36,71 +37,100 @@ fn selected(ring: &RawFrameRing, pressed: u64, delay: u64) -> u128 {
 
 #[test]
 fn keeps_one_second_plus_the_frame_on_screen_at_its_start() {
-    let ring = filled((0..30).map(|i| (i * 100, i as u8)));
+    let ring = filled((0..30).map(|i| (i * 100, (i % 2 * 100) as u8)));
     assert_eq!(ring.len(), 11);
     assert_eq!(selected(&ring, 0, 0), 1900);
 }
 
 #[test]
-fn keeps_half_the_time_for_large_frames() {
+fn keeps_as_long_as_it_is_told_to() {
     let mut ring = RawFrameRing::new();
-    for index in 0..30 {
-        ring.push(RawFrame {
-            width: 3840,
-            height: 2160,
-            ..frame(index * 100, index as u8)
-        });
+    ring.retain(ms(2_000));
+    for index in 0..60 {
+        ring.push(frame(index * 100, (index % 2 * 100) as u8));
     }
-    assert_eq!(ring.len(), 6);
+    assert_eq!(ring.len(), 21);
+    ring.retain(ms(1_000));
+    assert_eq!((ring.len(), ring.byte_len()), (11, 11 * PIXELS));
+    ring.clear();
+    assert_eq!((ring.len(), ring.byte_len()), (0, 0));
+    for index in 0..60 {
+        ring.push(frame(index * 100, (index % 2 * 100) as u8));
+    }
+    assert_eq!(ring.len(), 11);
+}
+
+#[test]
+fn spaces_frames_a_thirtieth_of_a_second_apart() {
+    let ring = filled((0..61).map(|i| (i * 1000 / 60, (i % 3 * 100) as u8)));
+    assert_eq!(ring.len(), 31);
+    assert_eq!(selected(&ring, 1_000, 0), 1_000);
+}
+
+#[test]
+fn always_holds_the_newest_picture_even_when_it_came_too_soon() {
+    let mut ring = filled([(0, 10), (100, 100), (110, 200)]);
+    assert_eq!(selected(&ring, 500, 0), 110);
+    ring.push(frame(115, 10));
+    assert_eq!((ring.len(), selected(&ring, 500, 0)), (3, 115));
+    ring.push(frame(120, 100));
+    assert_eq!((ring.len(), selected(&ring, 500, 0)), (2, 100));
 }
 
 #[test]
 fn keeps_a_still_frame_that_is_older_than_the_retention() {
-    let ring = filled([(0, 1), (5_000, 2)]);
+    let ring = filled([(0, 10), (5_000, 100)]);
     assert_eq!(ring.len(), 2);
     assert_eq!(selected(&ring, 4_000, 150), 0);
 }
 
 #[test]
 fn ignores_frames_that_go_back_in_time() {
-    let ring = filled([(100, 1), (50, 2)]);
+    let ring = filled([(100, 10), (50, 100)]);
     assert_eq!(ring.len(), 1);
 }
 
 #[test]
 fn selects_the_frame_on_screen_before_the_delay() {
-    let ring = filled([(0, 1), (100, 2), (200, 3), (300, 4)]);
+    let ring = filled([(0, 10), (100, 40), (200, 70), (300, 100)]);
     assert_eq!(selected(&ring, 350, 150), 200);
     assert_eq!(selected(&ring, 350, 50), 300);
     assert_eq!(selected(&ring, 250, 150), 100);
     assert_eq!(selected(&ring, 10, 150), 0);
     assert!(RawFrameRing::new().select(ms(0), ms(0)).is_none());
-    assert!(RawFrameRing::new().candidates(ms(0)).is_empty());
+    assert!(RawFrameRing::new().candidates(ms(0), HALF).is_empty());
     assert!(RawFrameRing::new().is_empty());
 }
 
 #[test]
 fn offers_distinct_frames_around_the_selection() {
     let ring = filled([(0, 10), (100, 10), (200, 90), (300, 93), (400, 160)]);
-    assert_eq!(times(&ring.candidates(ms(200))), [0, 200, 400]);
+    assert_eq!(times(&ring.candidates(ms(200), HALF)), [0, 200, 400]);
 }
 
 #[test]
 fn offers_only_frames_within_half_a_second() {
     let ring = filled((0..11).map(|i| (i * 100, (i * 20) as u8)));
     assert_eq!(
-        times(&ring.candidates(ms(850))),
+        times(&ring.candidates(ms(850), HALF)),
         [300, 400, 500, 600, 700, 800, 900, 1000]
     );
 }
 
 #[test]
-fn offers_at_most_fifteen_frames_closest_to_the_selection() {
-    let ring = filled((0..40).map(|i| (i * 20, (i * 20 % 250) as u8)));
-    let chosen = times(&ring.candidates(ms(400)));
-    assert_eq!(chosen.len(), 15);
-    assert!(chosen.contains(&400));
-    assert_eq!((chosen[0], chosen[14]), (260, 540));
+fn offers_more_frames_for_a_wider_window_up_to_sixty() {
+    let mut ring = RawFrameRing::new();
+    ring.retain(ms(8_000));
+    for index in 0..200 {
+        ring.push(frame(index * 40, (index % 2 * 100) as u8));
+    }
+    for (half, most) in [(500, 16), (1_000, 32), (2_000, 60), (3_000, 60)] {
+        let chosen = times(&ring.candidates(ms(4_000), ms(half)));
+        assert_eq!(chosen.len(), most, "{half}");
+        assert!(chosen.contains(&4_000));
+        let reach = u128::from(half);
+        assert!(chosen.iter().all(|at| at.abs_diff(4_000) <= reach + 40));
+    }
 }
 
 #[test]
@@ -120,7 +150,7 @@ fn a_change_in_a_tiny_part_of_the_picture_is_ignored_but_a_small_one_is_not() {
         let mut ring = RawFrameRing::new();
         ring.push(picture(0, 0));
         ring.push(picture(changed, 100));
-        ring.candidates(ms(100)).len()
+        ring.candidates(ms(100), HALF).len()
     };
     assert_eq!(count(40), 1);
     assert_eq!(count(400), 2);
@@ -134,7 +164,7 @@ fn a_new_size_is_a_distinct_frame() {
         height: 4,
         ..frame(100, 1)
     });
-    assert_eq!(ring.candidates(ms(100)).len(), 2);
+    assert_eq!(ring.candidates(ms(100), HALF).len(), 2);
 }
 
 fn nv12(at: u64, luma: u8, chroma: u8) -> RawFrame {
@@ -155,7 +185,7 @@ fn a_change_in_either_plane_of_nv12_is_a_distinct_picture() {
         let mut ring = RawFrameRing::new();
         ring.push(nv12(0, 100, 128));
         ring.push(second);
-        ring.candidates(ms(100)).len()
+        ring.candidates(ms(100), HALF).len()
     };
     assert_eq!(count(nv12(100, 103, 128)), 1);
     assert_eq!(count(nv12(100, 160, 128)), 2);
@@ -164,24 +194,25 @@ fn a_change_in_either_plane_of_nv12_is_a_distinct_picture() {
 
 #[test]
 fn stores_a_repeated_picture_once() {
-    let ring = filled([(0, 1), (16, 1), (33, 1), (50, 2), (66, 2)]);
+    let ring = filled([(0, 10), (16, 10), (33, 10), (50, 100), (66, 100)]);
     assert_eq!(ring.len(), 2);
     assert_eq!(ring.byte_len(), 2 * PIXELS);
     assert_eq!(selected(&ring, 40, 0), 0);
     assert_eq!(selected(&ring, 70, 0), 50);
 }
 
-fn full_of_changing_pictures(width: u32, height: u32) -> RawFrameRing {
+fn full_of_changing_pictures(width: u32, height: u32, seconds: u64) -> RawFrameRing {
     let size = (width * height * 3 / 2) as usize;
-    let pictures: [std::sync::Arc<[u8]>; 2] = [vec![0; size].into(), vec![1; size].into()];
+    let pictures: [std::sync::Arc<[u8]>; 3] = [0, 100, 200].map(|shade| vec![shade; size].into());
     let mut ring = RawFrameRing::new();
-    for index in 0..120_u64 {
+    ring.retain(Duration::from_secs(seconds));
+    for index in 0..seconds * 60 + 60 {
         ring.push(RawFrame {
             at: Duration::from_micros(index * 16_667),
             width,
             height,
             layout: PixelLayout::Nv12,
-            pixels: pictures[(index % 2) as usize].clone(),
+            pixels: pictures[(index % 3) as usize].clone(),
         });
     }
     ring
@@ -189,25 +220,19 @@ fn full_of_changing_pictures(width: u32, height: u32) -> RawFrameRing {
 
 #[test]
 fn a_second_of_1080p60_stays_under_200_megabytes() {
-    let ring = full_of_changing_pictures(1920, 1080);
-    assert!((60..=62).contains(&ring.len()), "{}", ring.len());
+    let ring = full_of_changing_pictures(1920, 1080, 1);
+    assert!((30..=33).contains(&ring.len()), "{}", ring.len());
     assert!(ring.byte_len() <= 200_000_000, "{}", ring.byte_len());
 }
 
 #[test]
-fn a_1080p_window_with_its_title_bar_stays_under_200_megabytes() {
-    let ring = full_of_changing_pictures(1920, 1200);
-    assert!(ring.byte_len() <= 200_000_000, "{}", ring.byte_len());
-}
-
-#[test]
-fn larger_pictures_are_bounded_by_their_own_limit() {
-    let ring = full_of_changing_pictures(3840, 2160);
-    assert_eq!(ring.len(), 31);
-    assert!(ring.byte_len() <= 400_000_000);
-    let ring = full_of_changing_pictures(2560, 1440);
-    assert!((55..=62).contains(&ring.len()), "{}", ring.len());
-    assert!(ring.byte_len() <= 400_000_000);
+fn long_windows_and_large_pictures_are_bounded_by_400_megabytes() {
+    for (width, height, seconds) in [(1920, 1080, 7), (1920, 1200, 7), (3840, 2160, 3)] {
+        let ring = full_of_changing_pictures(width, height, seconds);
+        let one = (width * height * 3 / 2) as usize;
+        assert!(ring.byte_len() <= 400_000_000, "{}", ring.byte_len());
+        assert!(ring.byte_len() + one > 400_000_000, "{}", ring.byte_len());
+    }
 }
 
 #[test]

@@ -17,6 +17,7 @@ animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 anti-webui = { git = "https://github.com/bea4dev/AntiWebUI", rev = "6289c7501cb13982efa2d55f3791657b3e3eecc2" }
 thiserror = { workspace = true }
+trash = "5.4.2"
 
 [target.'cfg(windows)'.dependencies]
 winsafe = { workspace = true, features = ["dwm", "kernel", "user"] }

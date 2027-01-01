@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use animemoria_capture::{CaptureError, CaptureEvent, EventSink};
 use animemoria_core::{CacheLimit, CaptureKind, PixelRect};
+use animemoria_ipc::Screen;
 use animemoria_media::{RawFrame, rgb, write_candidates, write_png};
 
 use super::watch::stop;
@@ -19,6 +21,7 @@ struct Shot {
 #[derive(Default)]
 pub(crate) struct Screenshots {
     pending: Vec<Pending>,
+    unfinished: BTreeMap<i64, bool>,
     taken: u64,
 }
 
@@ -140,6 +143,9 @@ impl Resident {
         let capture = self.record(CaptureKind::Screenshot, &path);
         if let Some(pending) = self.shots.pending.iter_mut().find(|p| p.ticket == ticket) {
             pending.capture = capture;
+            if let Some(capture) = capture {
+                self.shots.unfinished.insert(capture, false);
+            }
         }
         self.notify(
             "スクリーンショットを保存しました",
@@ -149,14 +155,14 @@ impl Resident {
     }
 
     pub(super) fn collect_candidates(&mut self, now: Duration) {
-        const HALF_WINDOW: Duration = Duration::from_millis(500);
+        let half_window = self.settings.candidate_window();
         for pending in &mut self.shots.pending {
             let selected = pending.shot.frame.at;
-            if pending.frames.is_none() && now >= selected + HALF_WINDOW {
+            if pending.frames.is_none() && now >= selected + half_window {
                 let found = self
                     .live
                     .frames
-                    .candidates(selected)
+                    .candidates(selected, half_window)
                     .into_iter()
                     .cloned()
                     .collect();
@@ -208,7 +214,18 @@ impl Resident {
             Ok(()) => self.evict_candidates(),
             Err(error) => self.report("候補フレームを保存できません", &error),
         }
-        self.edit_now(Some(capture));
+        if self.shots.unfinished.remove(&capture) == Some(true) {
+            self.open_ui(&Screen::Capture(capture));
+        } else {
+            self.edit_now(Some(capture));
+        }
+    }
+
+    pub(super) fn open_capture_screen(&mut self, capture: i64) {
+        match self.shots.unfinished.get_mut(&capture) {
+            Some(requested) => *requested = true,
+            None => self.open_ui(&Screen::Capture(capture)),
+        }
     }
 
     pub(super) fn expire_candidates(&mut self, now: Duration) {
@@ -228,7 +245,7 @@ impl Resident {
         }
     }
 
-    fn discard(&self, directories: Vec<PathBuf>) {
+    pub(super) fn discard(&self, directories: Vec<PathBuf>) {
         if directories.is_empty() {
             return;
         }

@@ -22,7 +22,7 @@ pub(crate) struct Capturing {
 
 impl Capturing {
     fn stop(&mut self) {
-        self.frames = RawFrameRing::default();
+        self.frames.clear();
         if let Some(active) = self.active.take() {
             stop(active.sessions);
         }

@@ -58,6 +58,46 @@ fn accepts_the_limits_and_rejects_values_beyond_them() {
 }
 
 #[test]
+fn only_the_listed_candidate_windows_are_accepted() {
+    assert_eq!(parse("").unwrap().candidate_seconds, 1.0);
+    assert!(!parse("").unwrap().delete_source_on_save);
+    assert!(
+        parse("delete_source_on_save = true")
+            .unwrap()
+            .delete_source_on_save
+    );
+    for seconds in Settings::CANDIDATE_SECONDS {
+        assert!(parse(&format!("candidate_seconds = {seconds:?}")).is_ok());
+    }
+    for invalid in ["0.0", "0.4", "1.5", "4.0", "-1.0", "nan", "inf"] {
+        assert!(
+            matches!(
+                parse(&format!("candidate_seconds = {invalid}")),
+                Err(SettingsError::OutOfRange("candidate_seconds"))
+            ),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn frames_are_kept_for_both_sides_of_the_window_and_the_delay() {
+    for (seconds, delay, kept) in [
+        (0.5, 0.0, 1_000),
+        (0.5, 0.15, 1_150),
+        (1.0, 0.15, 2_150),
+        (3.0, 0.5, 6_500),
+    ] {
+        let settings = Settings {
+            candidate_seconds: seconds,
+            delay_seconds: delay,
+            ..Settings::default()
+        };
+        assert_eq!(settings.frame_retention().as_millis(), kept, "{seconds}");
+    }
+}
+
+#[test]
 fn rejects_unknown_keys_and_broken_text() {
     for text in [
         "replay = 10",

@@ -8,6 +8,7 @@ use animemoria_media::{
     AudioFormat, EncodeSettings, Picture, VideoEncoder, VideoInfo, picture_at, probe, trim,
 };
 
+use crate::still::{cut, write};
 use crate::{Crop, EditError, Hold};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -115,13 +116,24 @@ impl Video {
         let width = self.info.width.min(Self::PREVIEW_WIDTH);
         let height = (u64::from(self.info.height) * u64::from(width) / u64::from(self.info.width))
             .max(1) as u32;
+        self.picture(tools, time, (width, height))
+    }
+
+    pub fn save_frame(&self, tools: &Tools, output: &Path) -> Result<Picture, EditError> {
+        let whole = self.picture(tools, self.position, self.size())?;
+        let picture = cut(&whole, self.crop.rect());
+        write(&picture, output)?;
+        Ok(picture)
+    }
+
+    fn picture(
+        &self,
+        tools: &Tools,
+        time: Duration,
+        size: (u32, u32),
+    ) -> Result<Picture, EditError> {
         let last = self.info.duration.saturating_sub(Self::SHORTEST);
-        Ok(picture_at(
-            &tools.ffmpeg,
-            &self.path,
-            time.min(last),
-            (width, height),
-        )?)
+        Ok(picture_at(&tools.ffmpeg, &self.path, time.min(last), size)?)
     }
 
     pub fn save_video(&self, tools: &Tools, output: &Path) -> Result<(), EditError> {

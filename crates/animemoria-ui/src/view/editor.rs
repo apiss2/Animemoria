@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -5,11 +6,12 @@ use std::time::Duration;
 
 use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::Picture;
-use animemoria_ui::{Client, Document, Video, open};
+use animemoria_ui::{Client, Document, Source, Video, open};
 use anti_webui::prelude::*;
 
 use super::canvas::Shown;
-use super::chrome::{group, stage, status, top_bar};
+use super::chrome::{group, stage, status, tool, top_bar};
+use super::icons;
 use super::pan::PanState;
 use super::still;
 
@@ -131,17 +133,84 @@ fn extract(workspace: Workspace, preview: Preview) {
     thread::spawn(move || done.send(video.preview(&tools, time).map_err(|e| e.to_string())));
 }
 
+pub(super) struct Finished {
+    pub message: String,
+    pub close: bool,
+}
+
+impl Finished {
+    pub fn open(message: &str) -> Self {
+        Self {
+            message: message.to_owned(),
+            close: false,
+        }
+    }
+}
+
 pub(super) fn in_background(
     workspace: &Workspace,
     waiting: &str,
-    job: impl FnOnce() -> Result<String, String> + Send + 'static,
+    job: impl FnOnce() -> Result<Finished, String> + Send + 'static,
 ) {
     let message = workspace.message;
     message.set(waiting.to_owned());
-    let done = ui_channel(move |result: Result<String, String>| {
-        message.set(result.unwrap_or_else(|error| error));
+    let done = ui_channel(move |result: Result<Finished, String>| match result {
+        Ok(finished) => {
+            message.set(finished.message);
+            if finished.close {
+                leave();
+            }
+        }
+        Err(error) => message.set(error),
     });
     thread::spawn(move || done.send(job()));
+}
+
+pub(super) fn leave() {
+    const SHOWN: Duration = Duration::from_millis(1200);
+    thread::spawn(|| {
+        thread::sleep(SHOWN);
+        quit();
+    });
+}
+
+pub(super) fn source_of(workspace: &Workspace) -> Source {
+    Source {
+        path: workspace.source.get_untracked(),
+        origin: workspace.origin.get_untracked(),
+    }
+}
+
+pub(super) fn after_saving(
+    client: &Client,
+    source: &Source,
+    saved: &Path,
+    message: String,
+) -> Result<Finished, String> {
+    let close = source
+        .replaced_by(client, saved, |path| trash::delete(path))
+        .map_err(|e| e.to_string())?;
+    Ok(Finished { message, close })
+}
+
+pub(super) fn bin_button(workspace: &Workspace) -> Div {
+    let workspace = workspace.clone();
+    tool(
+        icons::trash(),
+        "元ファイルをゴミ箱へ移動",
+        move || {
+            let (client, source) = (workspace.client.clone(), source_of(&workspace));
+            in_background(&workspace, "ゴミ箱へ移動中", move || {
+                source
+                    .discard(&client, |path| trash::delete(path))
+                    .map_err(|e| e.to_string())?;
+                Ok(Finished {
+                    message: "ゴミ箱へ移動しました".to_owned(),
+                    close: true,
+                })
+            });
+        },
+    )
 }
 
 pub(super) fn copy(picture: &Picture) -> Result<(), String> {

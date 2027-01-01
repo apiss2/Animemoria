@@ -4,3 +4,4 @@ mod editor;
 mod form;
 mod mip;
 mod pan;
+mod source;

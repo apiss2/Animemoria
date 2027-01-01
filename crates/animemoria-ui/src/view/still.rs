@@ -3,7 +3,10 @@ use anti_webui::prelude::*;
 
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
 use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
-use super::editor::{Preview, Workspace, copy, in_background, show_picture};
+use super::editor::{
+    Finished, Preview, Workspace, after_saving, bin_button, copy, in_background, show_picture,
+    source_of,
+};
 use super::icons;
 
 fn still_of(workspace: &Workspace) -> Option<Still> {
@@ -38,7 +41,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
     };
     let client = workspace.client.clone();
     let name = output_path(&workspace.source.get_untracked(), "png");
-    let origin = workspace.origin.get_untracked();
+    let source = source_of(workspace);
     let waiting = if copy_only {
         "コピー中"
     } else {
@@ -53,12 +56,12 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
         .map_err(|e| e.to_string())?;
         copy(&picture)?;
         if copy_only {
-            return Ok("コピーしました".to_owned());
+            return Ok(Finished::open("コピーしました"));
         }
         client
-            .add_capture("screenshot", &name, origin)
+            .add_capture("screenshot", &name, source.origin)
             .map_err(|e| e.to_string())?;
-        Ok("保存しました".to_owned())
+        after_saving(&client, &source, &name, "保存しました".to_owned())
     });
 }
 
@@ -107,7 +110,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, count: usize) -> Di
     .child(separator())
     .child(tool(icons::copy(), "コピー", move || {
         save_still(&copying, true);
-    }));
+    }))
+    .child(bin_button(&workspace));
     div()
         .flex()
         .flex_col()

@@ -63,6 +63,13 @@ impl Client {
         }
     }
 
+    pub fn delete_capture(&self, id: i64) -> Result<(), ClientError> {
+        match self.ask(&Message::DeleteCapture { id })? {
+            Message::Accepted => Ok(()),
+            _ => Err(ClientError::Unexpected),
+        }
+    }
+
     pub fn tools(&self) -> Result<Tools, ClientError> {
         match self.ask(&Message::GetTools)? {
             Message::Tools(tools) => Ok(tools),

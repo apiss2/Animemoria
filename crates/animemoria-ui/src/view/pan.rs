@@ -11,7 +11,10 @@ use anti_webui::prelude::*;
 use super::canvas::{Shown, canvas};
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
 use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
-use super::editor::{Preview, Workspace, copy, in_background as report, show_picture, video_of};
+use super::editor::{
+    Finished, Preview, Workspace, after_saving, bin_button, copy, in_background as report, leave,
+    show_picture, source_of, video_of,
+};
 use super::icons;
 
 #[derive(Clone, Copy)]
@@ -252,7 +255,7 @@ fn copy_composite(workspace: &Workspace) {
         return;
     }
     report(workspace, "コピー中", move || {
-        copy(&composite.pixels(area)).map(|()| "コピーしました".to_owned())
+        copy(&composite.pixels(area)).map(|()| Finished::open("コピーしました"))
     });
 }
 
@@ -271,21 +274,24 @@ fn save(workspace: &Workspace) {
     busy.set(true);
     let client = workspace.client.clone();
     let path = output_path(video.path(), "png");
-    let origin = workspace.origin.get_untracked();
-    let report = ui_channel(move |(text, done): (String, bool)| {
+    let source = source_of(workspace);
+    let report = ui_channel(move |(text, done, close): (String, bool, bool)| {
         message.set(text);
         busy.set(!done);
+        if close {
+            leave();
+        }
     });
     thread::spawn(move || {
         let progress = report.clone();
         let saved = composite
             .save(&path, area, |done| {
-                progress.send((format!("保存中 {:.0}%", done * 100.0), false));
+                progress.send((format!("保存中 {:.0}%", done * 100.0), false, false));
             })
             .map_err(|e| e.to_string())
             .and_then(|()| {
                 client
-                    .add_capture("pan", &path, origin)
+                    .add_capture("pan", &path, source.origin)
                     .map_err(|e| e.to_string())
             })
             .and_then(|()| {
@@ -294,12 +300,13 @@ fn save(workspace: &Workspace) {
                     return Ok("保存しました");
                 }
                 copy(&composite.pixels(area)).map(|()| "保存とコピー完了")
-            });
-        let text = match saved {
-            Ok(done) => done.to_owned(),
-            Err(error) => error,
+            })
+            .and_then(|done| after_saving(&client, &source, &path, done.to_owned()));
+        let (text, close) = match saved {
+            Ok(finished) => (finished.message, finished.close),
+            Err(error) => (error, false),
         };
-        report.send((text, true));
+        report.send((text, true, close));
     });
 }
 
@@ -317,7 +324,7 @@ pub(super) fn pan(workspace: Workspace) -> Div {
         state.clear();
         message.set(String::new());
     });
-    let (composing, copying) = (workspace.clone(), workspace.clone());
+    let (composing, copying, binning) = (workspace.clone(), workspace.clone(), workspace.clone());
     let cropper = state.cropper();
     let bar = cropper.clone();
     let cropping = state.cropping;
@@ -334,6 +341,7 @@ pub(super) fn pan(workspace: Workspace) -> Div {
                 .child(tool(icons::copy(), "コピー", move || {
                     copy_composite(&copying);
                 }))
+                .child(bin_button(&binning))
         },
     ));
     let end = div()

@@ -19,6 +19,8 @@ struct Fields {
     save_root: Signal<String>,
     replay: Signal<f32>,
     bitrate: Signal<u32>,
+    candidates: Signal<f64>,
+    replacing: Signal<bool>,
     aspect: Signal<usize>,
     immediately: Signal<bool>,
     theme: Signal<usize>,
@@ -50,6 +52,8 @@ impl Fields {
             save_root: signal(form.save_root.clone()),
             replay: signal(form.replay_seconds),
             bitrate: signal(form.bitrate_mbps),
+            candidates: signal(form.candidate_seconds),
+            replacing: signal(form.delete_source_on_save),
             aspect: signal(aspect_of(form)),
             immediately: signal(form.edit_immediately),
             theme: signal(theme_of(form)),
@@ -62,6 +66,8 @@ impl Fields {
         self.save_root.set(form.save_root.clone());
         self.replay.set(form.replay_seconds);
         self.bitrate.set(form.bitrate_mbps);
+        self.candidates.set(form.candidate_seconds);
+        self.replacing.set(form.delete_source_on_save);
         self.aspect.set(aspect_of(form));
         self.immediately.set(form.edit_immediately);
         self.theme.set(theme_of(form));
@@ -76,6 +82,8 @@ impl Fields {
             save_root: self.save_root.get_untracked(),
             replay_seconds: self.replay.get_untracked(),
             bitrate_mbps: self.bitrate.get_untracked(),
+            candidate_seconds: self.candidates.get_untracked(),
+            delete_source_on_save: self.replacing.get_untracked(),
             aspect: Form::ASPECTS[self.aspect.get_untracked()].0,
             edit_immediately: self.immediately.get_untracked(),
             theme: Form::APPEARANCES[self.theme.get_untracked()].0,
@@ -121,6 +129,14 @@ fn bitrate(value: Signal<u32>) -> Div {
     labelled("ビットレート", select(value, presets))
 }
 
+fn candidates(value: Signal<f64>) -> Div {
+    let presets = Settings::CANDIDATE_SECONDS
+        .iter()
+        .map(|&preset| (preset, format!("{preset} 秒")))
+        .collect();
+    labelled("前後候補", select(value, presets))
+}
+
 fn saving(fields: Fields) -> Div {
     let aspects = options(fields.aspect, Form::ASPECTS.map(|(_, label)| label))
         .justify_between()
@@ -132,6 +148,7 @@ fn saving(fields: Fields) -> Div {
         .child(labelled("比率", aspects))
         .child(labelled("外観", themes))
         .child(labelled("撮影後に編集", switch(fields.immediately)))
+        .child(labelled("保存時に元を削除", switch(fields.replacing)))
         .child(labelled("統計の送信", switch(fields.statistics)))
 }
 
@@ -171,6 +188,7 @@ fn form(client: Client, settings: Settings) -> Div {
         .child(saving(fields))
         .child(replay(fields.replay))
         .child(bitrate(fields.bitrate))
+        .child(candidates(fields.candidates))
         .child(keys(fields));
     let footer = line()
         .justify_between()

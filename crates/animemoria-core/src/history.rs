@@ -217,6 +217,20 @@ PRAGMA user_version = 3;
         Ok(found.map(PathBuf::from))
     }
 
+    pub fn delete(&self, id: i64) -> Result<Option<PathBuf>, HistoryError> {
+        let directory = self
+            .database
+            .query_row(
+                "SELECT directory FROM candidate_cache WHERE capture_id = ?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        self.database
+            .execute("DELETE FROM captures WHERE id = ?1", [id])?;
+        Ok(directory.map(PathBuf::from))
+    }
+
     pub fn queue_telemetry(
         &self,
         event: &TelemetryEvent,

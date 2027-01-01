@@ -97,30 +97,37 @@ impl Still {
     }
 
     pub fn cropped(&self) -> Result<Picture, EditError> {
-        let whole = self.picture()?;
-        let rect = self.crop.rect();
-        let stride = whole.width as usize * 3;
-        let rgb = whole
-            .rgb
-            .chunks_exact(stride)
-            .skip(rect.y as usize)
-            .take(rect.height as usize)
-            .flat_map(|row| &row[rect.x as usize * 3..(rect.x + rect.width) as usize * 3])
-            .copied()
-            .collect();
-        Ok(Picture {
-            width: rect.width,
-            height: rect.height,
-            rgb,
-        })
+        Ok(cut(&self.picture()?, self.crop.rect()))
     }
 
     pub fn save(&self, path: &Path) -> Result<Picture, EditError> {
         let picture = self.cropped()?;
-        if let Some(directory) = path.parent() {
-            std::fs::create_dir_all(directory)?;
-        }
-        write_png(&picture.rgb, picture.width, picture.height, path)?;
+        write(&picture, path)?;
         Ok(picture)
     }
+}
+
+pub(crate) fn cut(whole: &Picture, rect: PixelRect) -> Picture {
+    let stride = whole.width as usize * 3;
+    let rgb = whole
+        .rgb
+        .chunks_exact(stride)
+        .skip(rect.y as usize)
+        .take(rect.height as usize)
+        .flat_map(|row| &row[rect.x as usize * 3..(rect.x + rect.width) as usize * 3])
+        .copied()
+        .collect();
+    Picture {
+        width: rect.width,
+        height: rect.height,
+        rgb,
+    }
+}
+
+pub(crate) fn write(picture: &Picture, path: &Path) -> Result<(), EditError> {
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+    write_png(&picture.rgb, picture.width, picture.height, path)?;
+    Ok(())
 }

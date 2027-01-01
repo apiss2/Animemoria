@@ -13,6 +13,7 @@ fn messages() -> Vec<Message> {
         Message::ShowEditor { capture: Some(3) },
         Message::ShowEditor { capture: None },
         Message::SettingsChanged,
+        Message::DeleteCapture { id: 9 },
         Message::State(ResidentState {
             replaying: true,
             recording_seconds: Some(12),
@@ -72,10 +73,10 @@ fn rejects_damaged_or_foreign_frames() {
     let huge = Cursor::new(u32::MAX.to_le_bytes().to_vec());
     assert!(matches!(read(huge), Err(IpcError::TooLarge(_))));
     assert!(matches!(read(framed(b"nope")), Err(IpcError::Invalid(_))));
-    let unknown = framed(br#"{"version":5,"body":{"type":"reboot"}}"#);
+    let unknown = framed(br#"{"version":6,"body":{"type":"reboot"}}"#);
     assert!(matches!(read(unknown), Err(IpcError::Invalid(_))));
-    let newer = framed(br#"{"version":6,"body":{"type":"reboot"}}"#);
-    assert!(matches!(read(newer), Err(IpcError::Version(6))));
+    let newer = framed(br#"{"version":7,"body":{"type":"reboot"}}"#);
+    assert!(matches!(read(newer), Err(IpcError::Version(7))));
 }
 
 #[test]

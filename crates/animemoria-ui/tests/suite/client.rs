@@ -30,6 +30,16 @@ fn reads_and_updates_the_resident_program() {
 }
 
 #[test]
+fn asks_for_a_capture_to_be_forgotten() {
+    let client = answering("forget", vec![Message::Accepted, Message::SettingsChanged]);
+    client.delete_capture(3).unwrap();
+    assert!(matches!(
+        client.delete_capture(3),
+        Err(ClientError::Unexpected)
+    ));
+}
+
+#[test]
 fn reports_refusals_and_unexpected_answers() {
     let refused = Message::Rejected {
         reason: "使用中".into(),

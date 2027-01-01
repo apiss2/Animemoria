@@ -7,6 +7,8 @@
 | 比率 | 撮影の切り出し方 (自動 / 16:9 / 4:3 / 切り出しなし) |
 | 外観 | ライト (初期値) / ダーク |
 | 撮影後に編集 | 撮影するたびに編集画面を開く |
+| 保存時に元を削除 | 撮影を編集して保存した後、元のファイルをゴミ箱へ移動する (初期値はオフ) |
+| 前後候補 | スクリーンショットを差し替えられる前後の秒数 (0.5 / 1 (初期値) / 2 / 3 秒) |
 | リプレイ長 | リプレイで保存する秒数 (5〜60) |
 | ビットレート | 動画の画質 (12 / 16 / 24 / 36 / 50 Mbps) |
 | 統計の送信 | 撮影した場面の匿名の統計を送る (初期値はオフ) |
@@ -45,6 +47,8 @@ animemoria-daemon --delete-telemetry
 | `delay_seconds` | スクリーンショットで遡る秒数 (0〜0.5) | `0.15` |
 | `replay_seconds` | リプレイで保存する秒数 (5〜60) | `15` |
 | `record_lead_seconds` | 録画の始点を遡る秒数 (0〜10) | `0` |
+| `candidate_seconds` | 差し替えられる前後の秒数 (`0.5` / `1.0` / `2.0` / `3.0`) | `1.0` |
+| `delete_source_on_save` | 編集して保存した後に元をゴミ箱へ移動 (`true` / `false`) | `false` |
 | `bitrate_mbps` | 動画のビットレート (`12` / `16` / `24` / `36` / `50`) | `16` |
 | `aspect` | `"auto"` / `"wide"` / `"standard"` / `"uncropped"` | `"auto"` |
 | `edit_mode` | `"later"` / `"immediately"` (撮影後に編集) | `"later"` |
@@ -69,7 +73,7 @@ save_replay = "Ctrl+Shift+R"
 | 画像と動画 | `ピクチャ\Animemoria\<作品名>` |
 | 設定 | `%APPDATA%\Animemoria\settings.toml` |
 | 履歴 | `%LOCALAPPDATA%\Animemoria\history.db` |
-| 撮影の前後 0.5 秒 | `%LOCALAPPDATA%\Animemoria\cache` |
+| 撮影の前後のコマ | `%LOCALAPPDATA%\Animemoria\cache` |
 | ログ | `%LOCALAPPDATA%\Animemoria\logs` |
 
 ### macOS
@@ -78,12 +82,12 @@ save_replay = "Ctrl+Shift+R"
 | 画像と動画 | `~/Pictures/Animemoria/<作品名>` |
 | 設定 | `~/Library/Application Support/Animemoria/settings.toml` |
 | 履歴 | `~/Library/Application Support/Animemoria/history.db` |
-| 撮影の前後 0.5 秒 | `~/Library/Application Support/Animemoria/cache` |
+| 撮影の前後のコマ | `~/Library/Application Support/Animemoria/cache` |
 | ログ | `~/Library/Application Support/Animemoria/logs` |
 
 - 作品が分からない場合は、日付 (`2026-01-31` の形) のフォルダに保存します。
 - ファイル名は `第03話_12m34s_20260131-213045.png` の形で、話数・再生位置・撮影日時の順です。分からない項目は省きます。再生位置が 1 時間以上のときは `1h05m23s` の形です。同じ名前があれば末尾に `-2`、`-3` を付けます。
-- 撮影の前後 0.5 秒は、20 件・2GB・7 日を超えると古いものから消えます。
+- 撮影の前後のコマは、20 件・2GB・7 日を超えると古いものから消えます。
 - ログは 7 日分を残します。
 
 ## 起動オプション

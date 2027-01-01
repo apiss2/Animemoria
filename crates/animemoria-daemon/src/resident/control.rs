@@ -12,6 +12,7 @@ impl Resident {
             Message::GetCaptures => self.captures(),
             Message::GetCapture { id } => self.capture(id),
             Message::AddCapture { kind, path, source } => self.add_capture(&kind, &path, source),
+            Message::DeleteCapture { id } => self.delete_capture(id),
             Message::GetSettings => self.settings.to_toml().map_or_else(
                 |error| Err(error.to_string()),
                 |toml| Ok(Message::CurrentSettings { toml }),
@@ -19,7 +20,10 @@ impl Resident {
             Message::UpdateSettings { toml } => self.update(&toml).map(|()| Message::Accepted),
             Message::SettingsChanged => self.reload().map(|()| Message::Accepted),
             Message::ShowEditor { capture } => {
-                self.open_ui(&capture.map_or(Screen::Settings, Screen::Capture));
+                match capture {
+                    Some(id) => self.open_capture_screen(id),
+                    None => self.open_ui(&Screen::Settings),
+                }
                 Ok(Message::Accepted)
             }
             Message::Playback(report) => {
@@ -72,6 +76,7 @@ impl Resident {
             self.stop_recording();
         }
         self.settings = next;
+        self.live.frames.retain(self.settings.frame_retention());
         self.list_recent();
         if changed && self.live.active.is_some() {
             let recorder = self.recorder();
