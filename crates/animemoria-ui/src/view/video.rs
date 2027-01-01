@@ -7,7 +7,7 @@ use anti_webui::prelude::*;
 use super::chrome::{
     group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
 };
-use super::crop_bar::{crop_bar, crop_button, picture_area};
+use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
 use super::editor::{Preview, Workspace, in_background, seek, video_of};
 use super::{anchored, icons, line, pan};
 
@@ -295,7 +295,9 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
     let cropping = workspace.cropping;
     let (saving, composing, shown) = (workspace.clone(), workspace.clone(), workspace.clone());
     let middle = group()
-        .child(crop_button(&workspace, move || gif.set(false)))
+        .child(crop_button(&Cropper::of_document(&workspace), move || {
+            gif.set(false)
+        }))
         .child(separator())
         .child(tooltip(
             selectable(
@@ -324,8 +326,11 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
         .flex_col()
         .size_full()
         .child(top_bar(status(workspace.message), middle, actions))
-        .child(crop_bar(&workspace))
-        .child(stage(picture_area(workspace.clone(), preview)))
+        .child(crop_bar(&Cropper::of_document(&workspace)))
+        .child(stage(picture_area(
+            Cropper::of_document(&workspace),
+            preview,
+        )))
         .child(seek_bar(workspace.clone(), preview))
         .child(gif_popover(&workspace, gif))
         .child(show(move || active.get(), move || pan::pan(shown.clone())))

@@ -3,6 +3,7 @@ use animemoria_stitch::{Alignment, Canvas, Frame, Mode, Placement, StitchError, 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 200;
 const COUNT: i64 = 10;
+const LEAST: (f64, f64) = (29.0, 29.0);
 
 fn hash(x: i64, y: i64, seed: u64) -> u64 {
     let mut value = (x as u64)
@@ -190,11 +191,12 @@ fn a_moving_figure_is_removed_by_the_background_and_never_halved_by_seams() {
 }
 
 #[test]
-fn seams_take_every_pixel_from_a_single_frame() {
+fn seams_keep_the_frames_own_pixels_away_from_the_joins() {
     let scene = Scene { noise: 6, ..PLAIN };
     let input = frames(scene, 3);
     let alignment = align(&input).unwrap();
     let (width, height, rgba) = compose(&input, &alignment, Mode::Seam);
+    let (mut kept, mut checked) = (0, 0);
     for y in (0..height).step_by(7) {
         for x in (0..width).step_by(7) {
             let pixel = &rgba[(y * width + x) * 4..][..3];
@@ -203,9 +205,12 @@ fn seams_take_every_pixel_from_a_single_frame() {
                 (0..WIDTH as i64).contains(&u)
                     && &frame.rgb()[(y * WIDTH + u as usize) * 3..][..3] == pixel
             });
-            assert!(original, "{x},{y}");
+            kept += usize::from(original);
+            checked += 1;
         }
     }
+    assert!(kept * 10 >= checked * 9, "{kept} of {checked}");
+    assert!(kept < checked, "the joins are blended");
     let downward = Scene {
         path: |i| (0, i * 21),
         ..PLAIN
@@ -316,10 +321,14 @@ fn the_canvas_covers_the_given_placements_and_renders_at_any_step() {
     assert_eq!(canvas.size(), (WIDTH + 8 * 17 + 40, HEIGHT));
     let small = canvas.render((0, 0), (50, 20), 4);
     let whole = canvas.render((0, 0), (200, 80), 1);
-    assert_eq!(
-        &small[(50 * 3 + 7) * 4..][..4],
-        &whole[(200 * 12 + 28) * 4..][..4]
-    );
+    for channel in 0..3 {
+        let total: u32 = (12..16)
+            .flat_map(|y| (28..32).map(move |x| (y * 200 + x) * 4 + channel))
+            .map(|at| u32::from(whole[at]))
+            .sum();
+        let shown = small[(50 * 3 + 7) * 4 + channel];
+        assert_eq!(u32::from(shown), (total + 8) / 16);
+    }
     let beyond = canvas.render((10_000, 0), (2, 2), 1);
     assert_eq!(beyond, [0; 16]);
 }
@@ -355,5 +364,69 @@ fn input_that_cannot_be_stitched_is_refused() {
     ] {
         let canvas = Canvas::new(&frames, &fixed, &placements, &Mode::Background);
         assert_eq!(canvas.err(), Some(StitchError::NothingPlaced));
+    }
+}
+
+fn drawing(x: f64, y: f64) -> [f64; 3] {
+    let line = |a: f64, b: f64, spacing: f64, half: f64| {
+        let t = (a * x + b * y) / a.hypot(b);
+        let away = (t - (t / spacing).round() * spacing).abs();
+        (0.5 + half - away).clamp(0.0, 1.0)
+    };
+    let ring = |cx: f64, cy: f64, radius: f64| {
+        let away = ((x - cx).hypot(y - cy) - radius).abs();
+        (1.3 - away).clamp(0.0, 1.0)
+    };
+    let ink = (0..24).fold(
+        line(1.0, 3.1, 97.0, 0.7).max(line(2.3, -1.0, 131.0, 0.6)),
+        |ink, i| {
+            let k = f64::from(i);
+            let centre = ((k * 311.0) % 580.0 + 30.0, (k * 173.0) % 500.0 + 20.0);
+            ink.max(ring(centre.0, centre.1, 12.0 + (k * 7.0) % 30.0))
+        },
+    );
+    let pen = [40.0, 30.0, 36.0];
+    let paper = [228.0, 200.0, 182.0];
+    std::array::from_fn(|c| paper[c] * (1.0 - ink) + pen[c] * ink)
+}
+
+#[test]
+fn thin_slanted_lines_stay_smooth_when_the_pan_moves_by_fractions_of_a_pixel() {
+    const STEP: f64 = 4.3;
+    let (width, height) = (640, 360);
+    let input: Vec<Frame> = (0..14)
+        .map(|i| {
+            let down = STEP * f64::from(i);
+            let rgb = (0..height)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .flat_map(|(x, y)| drawing(x as f64, y as f64 + down))
+                .map(|v| v.round() as u8)
+                .collect();
+            Frame::new(width, height, rgb).unwrap()
+        })
+        .collect();
+    let alignment = align(&input).unwrap();
+    for placement in &alignment.placements {
+        let truth = STEP * placement.frame as f64;
+        assert!((placement.y - truth).abs() < 0.3, "{placement:?}");
+        assert!(placement.x.abs() < 0.3, "{placement:?}");
+    }
+    for (mode, least) in [(Mode::Background, LEAST.0), (Mode::Seam, LEAST.1)] {
+        let (across, down, rgba) = compose(&input, &alignment, mode);
+        let (mut error, mut count) = (0.0, 0.0);
+        for y in 4..down - 4 {
+            for x in 4..across - 4 {
+                let truth = drawing(x as f64, y as f64);
+                if truth[0] < 200.0 {
+                    for (channel, value) in truth.iter().enumerate() {
+                        error += (f64::from(rgba[(y * across + x) * 4 + channel]) - value).powi(2);
+                        count += 1.0;
+                    }
+                }
+            }
+        }
+        let psnr = 10.0 * (255.0_f64.powi(2) * count / error).log10();
+        println!("{mode:?} {psnr:.2}");
+        assert!(psnr > least, "{mode:?}: {psnr}");
     }
 }

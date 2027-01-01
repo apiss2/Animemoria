@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use animemoria_core::PixelRect;
+use animemoria_core::{PixelRect, Size};
 use animemoria_ipc::Tools;
 use animemoria_media::{Cut, Picture, read_pictures};
-use animemoria_stitch::{Alignment, Canvas, Frame, Mode, StitchError, align};
+use animemoria_stitch::{Alignment, Canvas, Frame, Mode, Region, StitchError, align};
 
-use crate::{EditError, Video};
+use crate::{Crop, EditError, Video};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanSource {
@@ -80,7 +80,7 @@ pub fn compose_pan(frames: Vec<Frame>) -> Result<Composite, EditError> {
         StitchError::NoMotion => EditError::Motionless,
         other => other.into(),
     })?;
-    let mode = Mode::Background;
+    let mode = Mode::Seam;
     let canvas = Canvas::new(&frames, &alignment.fixed, &alignment.placements, &mode)?;
     Ok(Composite {
         frames: Arc::new(frames),
@@ -110,8 +110,16 @@ impl Composite {
         Ok(())
     }
 
-    pub fn whole(&self, (width, height): (usize, usize)) -> PanView {
-        let (across, down) = self.size();
+    pub fn crop(&self) -> Crop {
+        let (width, height) = self.size();
+        Crop::full(Size {
+            width: width as u32,
+            height: height as u32,
+        })
+    }
+
+    pub fn whole(&self, area: PixelRect, (width, height): (usize, usize)) -> PanView {
+        let (across, down) = (area.width as usize, area.height as usize);
         PanView {
             x: 0,
             y: 0,
@@ -119,15 +127,24 @@ impl Composite {
         }
     }
 
-    pub fn shown(&self, view: PanView, (width, height): (usize, usize)) -> Picture {
-        let (across, down) = self.size();
-        let shown = |length: usize, start: usize, limit: usize| {
+    pub fn shown(
+        &self,
+        area: PixelRect,
+        view: PanView,
+        (width, height): (usize, usize),
+    ) -> Picture {
+        let shown = |length: u32, start: usize, limit: usize| {
+            let length = (length as usize).max(1);
             (length - start.min(length - 1))
                 .div_ceil(view.step)
                 .min(limit)
         };
-        let size = (shown(across, view.x, width), shown(down, view.y, height));
-        let rgba = self.canvas.render((view.x, view.y), size, view.step);
+        let size = (
+            shown(area.width, view.x, width),
+            shown(area.height, view.y, height),
+        );
+        let origin = (area.x as usize + view.x, area.y as usize + view.y);
+        let rgba = self.canvas.render(origin, size, view.step);
         Picture {
             width: size.0 as u32,
             height: size.1 as u32,
@@ -140,21 +157,30 @@ impl Composite {
         }
     }
 
-    pub fn save(&self, path: &Path, progress: impl FnMut(f32)) -> Result<(), EditError> {
+    pub fn save(
+        &self,
+        path: &Path,
+        area: PixelRect,
+        progress: impl FnMut(f32),
+    ) -> Result<(), EditError> {
         if let Some(directory) = path.parent() {
             std::fs::create_dir_all(directory)?;
         }
-        Ok(self.canvas.write_png(path, progress)?)
+        let region = Region {
+            x: area.x as usize,
+            y: area.y as usize,
+            width: area.width as usize,
+            height: area.height as usize,
+        };
+        Ok(self.canvas.write_png_region(path, region, progress)?)
     }
 
-    pub fn pixels(&self) -> Picture {
-        self.shown(
-            PanView {
-                x: 0,
-                y: 0,
-                step: 1,
-            },
-            self.size(),
-        )
+    pub fn pixels(&self, area: PixelRect) -> Picture {
+        let view = PanView {
+            x: 0,
+            y: 0,
+            step: 1,
+        };
+        self.shown(area, view, (area.width as usize, area.height as usize))
     }
 }

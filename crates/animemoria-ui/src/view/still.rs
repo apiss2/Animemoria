@@ -2,7 +2,7 @@ use animemoria_ui::{Document, Still, output_path};
 use anti_webui::prelude::*;
 
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
-use super::crop_bar::{crop_bar, crop_button, picture_area};
+use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
 use super::editor::{Preview, Workspace, copy, in_background, show_picture};
 use super::icons;
 
@@ -95,7 +95,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, count: usize) -> Di
     let actions = group().child(main_tool(icons::save(), "保存", move || {
         save_still(&saving, false);
     }));
-    let crop = crop_button(&workspace, || {});
+    let cropper = Cropper::of_document(&workspace);
+    let crop = crop_button(&cropper, || {});
     let middle = if count > 1 {
         group()
             .child(frames(workspace.clone(), preview))
@@ -112,8 +113,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, count: usize) -> Di
         .flex_col()
         .size_full()
         .child(top_bar(status(workspace.message), middle, actions))
-        .child(crop_bar(&workspace))
-        .child(stage(picture_area(workspace, preview)))
+        .child(crop_bar(&cropper))
+        .child(stage(picture_area(cropper, preview)))
 }
 
 pub(super) fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {

@@ -61,7 +61,14 @@ pub(crate) fn corners(gray: &Gray, fixed: &[bool], reach: usize) -> Vec<(usize, 
     found
 }
 
-fn difference(a: &Gray, b: &Gray, at: (usize, usize), to: (usize, usize), reach: usize) -> f32 {
+fn difference(
+    a: &Gray,
+    b: &Gray,
+    at: (usize, usize),
+    to: (usize, usize),
+    reach: usize,
+    cost: impl Fn(f32) -> f32,
+) -> f32 {
     let size = reach * 2 + 1;
     let mut total = 0.0;
     for v in 0..size {
@@ -70,18 +77,18 @@ fn difference(a: &Gray, b: &Gray, at: (usize, usize), to: (usize, usize), reach:
         total += a.values[row_a..row_a + size]
             .iter()
             .zip(&b.values[row_b..row_b + size])
-            .map(|(x, y)| (x - y).abs())
+            .map(|(x, y)| cost(x - y))
             .sum::<f32>();
     }
     total / (size * size) as f32
 }
 
 fn vertex(before: f32, middle: f32, after: f32) -> f64 {
-    let slope = (before - middle).max(after - middle);
-    if slope <= f32::EPSILON {
+    let curve = before - 2.0 * middle + after;
+    if curve <= f32::EPSILON {
         return 0.0;
     }
-    f64::from((before - after) / (2.0 * slope)).clamp(-0.5, 0.5)
+    f64::from((before - after) / (2.0 * curve)).clamp(-0.5, 0.5)
 }
 
 pub(crate) struct Search {
@@ -99,16 +106,7 @@ impl Search {
         at: (usize, usize),
         around: (isize, isize),
     ) -> Option<Match> {
-        let reach = self.reach as isize;
-        let score = |dx: isize, dy: isize| {
-            let x = at.0 as isize + dx;
-            let y = at.1 as isize + dy;
-            let inside = x >= reach
-                && y >= reach
-                && x + reach < from.width as isize
-                && y + reach < from.height as isize;
-            inside.then(|| difference(to, from, at, (x as usize, y as usize), self.reach))
-        };
+        let score = |dx, dy| self.score(to, from, at, (dx, dy), f32::abs);
         let mut best: Option<(f32, isize, isize)> = None;
         for dy in around.1 - self.window..=around.1 + self.window {
             for dx in around.0 - self.window..=around.0 + self.window {
@@ -119,15 +117,35 @@ impl Search {
                 }
             }
         }
-        let (error, dx, dy) = best.filter(|b| b.0 <= Self::MATCH_ERROR_MAX)?;
-        let near = |x, y| score(x, y).unwrap_or(error);
+        let (_, dx, dy) = best.filter(|b| b.0 <= Self::MATCH_ERROR_MAX)?;
+        let squared = |x, y| self.score(to, from, at, (x, y), |d| d * d);
+        let middle = squared(dx, dy)?;
+        let near = |x, y| squared(x, y).unwrap_or(middle);
         Some(Match {
             at: (at.0 as f64, at.1 as f64),
             offset: (
-                dx as f64 + vertex(near(dx - 1, dy), error, near(dx + 1, dy)),
-                dy as f64 + vertex(near(dx, dy - 1), error, near(dx, dy + 1)),
+                dx as f64 + vertex(near(dx - 1, dy), middle, near(dx + 1, dy)),
+                dy as f64 + vertex(near(dx, dy - 1), middle, near(dx, dy + 1)),
             ),
         })
+    }
+
+    fn score(
+        &self,
+        to: &Gray,
+        from: &Gray,
+        at: (usize, usize),
+        (dx, dy): (isize, isize),
+        cost: impl Fn(f32) -> f32,
+    ) -> Option<f32> {
+        let reach = self.reach as isize;
+        let x = at.0 as isize + dx;
+        let y = at.1 as isize + dy;
+        let inside = x >= reach
+            && y >= reach
+            && x + reach < from.width as isize
+            && y + reach < from.height as isize;
+        inside.then(|| difference(to, from, at, (x as usize, y as usize), self.reach, cost))
     }
 }
 

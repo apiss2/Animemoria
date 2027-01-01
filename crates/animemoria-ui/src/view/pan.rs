@@ -1,11 +1,16 @@
+use std::rc::Rc;
 use std::thread;
 
+use animemoria_core::PixelRect;
 use animemoria_stitch::Mode;
-use animemoria_ui::{Composite, EditError, PanSource, PanView, compose_pan, extract, output_path};
+use animemoria_ui::{
+    Composite, Crop, EditError, PanSource, PanView, compose_pan, extract, output_path,
+};
 use anti_webui::prelude::*;
 
 use super::canvas::{Shown, canvas};
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
+use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
 use super::editor::{Preview, Workspace, copy, in_background as report, show_picture, video_of};
 use super::icons;
 
@@ -14,6 +19,8 @@ pub(super) struct PanState {
     pub active: Signal<bool>,
     composite: Signal<Option<Composite>>,
     view: Signal<PanView>,
+    crop: Signal<Option<Crop>>,
+    cropping: Signal<bool>,
     busy: Signal<bool>,
     session: Signal<u64>,
 }
@@ -31,6 +38,8 @@ impl PanState {
                 y: 0,
                 step: 1,
             }),
+            crop: signal(None),
+            cropping: signal(false),
             busy: signal(false),
             session: signal(0),
         }
@@ -39,8 +48,40 @@ impl PanState {
     pub fn clear(self) {
         self.active.set(false);
         self.composite.set(None);
+        self.crop.set(None);
+        self.cropping.set(false);
         self.busy.set(false);
         self.session.update(|session| *session += 1);
+    }
+}
+
+impl PanState {
+    fn area(self) -> Option<PixelRect> {
+        self.crop.get().map(|crop| crop.rect())
+    }
+
+    fn fit(self) {
+        if let (Some(composite), Some(area)) = (self.composite.get_untracked(), self.area()) {
+            self.view.set(composite.whole(area, Self::VIEW));
+        }
+    }
+
+    fn adopt(self, composite: Composite) {
+        let crop = composite.crop();
+        let cut = self.crop.get_untracked().is_none_or(|old| !old.whole());
+        self.crop.set(Some(crop));
+        if cut {
+            self.view.set(composite.whole(crop.rect(), Self::VIEW));
+        }
+        self.composite.set(Some(composite));
+    }
+
+    fn cropper(self) -> Cropper {
+        Cropper {
+            on: self.cropping,
+            read: Rc::new(move || self.crop.get()),
+            write: Rc::new(move |crop| self.crop.set(Some(crop))),
+        }
     }
 }
 
@@ -82,10 +123,7 @@ pub(super) fn open(workspace: &Workspace) {
         workspace,
         "合成中",
         move || compose_pan(extract(&tools, &source)?),
-        move |composite| {
-            pan.view.set(composite.whole(PanState::VIEW));
-            pan.composite.set(Some(composite));
-        },
+        move |composite| pan.adopt(composite),
     );
 }
 
@@ -101,15 +139,15 @@ fn use_mode(workspace: &Workspace, mode: Mode) {
         workspace,
         "反映中",
         move || composite.use_mode(mode).map(|()| composite),
-        move |composite| pan.composite.set(Some(composite)),
+        move |composite| pan.adopt(composite),
     );
 }
 
 fn scroll(pan: PanState, from: PanView, total: PointF) {
-    let Some(composite) = pan.composite.get_untracked() else {
+    let Some(area) = pan.area() else {
         return;
     };
-    let (across, down) = composite.size();
+    let (across, down) = (area.width as usize, area.height as usize);
     let moved = |start: usize, by: f32, length: usize| {
         let next = start as f64 - f64::from(by) * from.step as f64;
         next.clamp(0.0, length.saturating_sub(1) as f64) as usize
@@ -125,11 +163,14 @@ fn result_area(pan: PanState) -> Div {
     let serial = signal(0_u64);
     let rendered = signal(Shown::default());
     effect(move || {
-        let Some(composite) = pan.composite.get() else {
+        let (Some(composite), Some(area)) = (pan.composite.get(), pan.area()) else {
             return;
         };
         let holder = Preview::new();
-        show_picture(holder, &composite.shown(pan.view.get(), PanState::VIEW));
+        show_picture(
+            holder,
+            &composite.shown(area, pan.view.get(), PanState::VIEW),
+        );
         let mut shown = holder.shown.get_untracked();
         serial.update(|s| *s += 1);
         shown.serial = serial.get_untracked();
@@ -151,23 +192,33 @@ fn result_area(pan: PanState) -> Div {
     )
 }
 
+fn crop_area(pan: PanState) -> Div {
+    let preview = Preview::new();
+    effect(move || {
+        let Some(composite) = pan.composite.get() else {
+            return;
+        };
+        let whole = composite.crop().rect();
+        let view = composite.whole(whole, PanState::VIEW);
+        show_picture(preview, &composite.shown(whole, view, PanState::VIEW));
+    });
+    picture_area(pan.cropper(), preview)
+}
+
 fn zoom_group(pan: PanState) -> Div {
     group()
         .child(tool(icons::zoom_out(), "縮小", move || {
             pan.view.update(|view| view.step *= 2);
         }))
         .child(tool(icons::fit(), "全体表示", move || {
-            if let Some(composite) = pan.composite.get_untracked() {
-                pan.view.set(composite.whole(PanState::VIEW));
-            }
+            pan.fit();
         }))
         .child(tool(icons::zoom_in(), "拡大", move || {
             pan.view.update(|view| view.step = (view.step / 2).max(1));
         }))
         .child(text(move || {
-            pan.composite.get().map_or_else(String::new, |composite| {
-                let (width, height) = composite.size();
-                format!("{width}×{height}")
+            pan.area().map_or_else(String::new, |area| {
+                format!("{}×{}", area.width, area.height)
             })
         }))
 }
@@ -182,9 +233,9 @@ fn recompose(workspace: &Workspace) -> Div {
         move |steady| {
             let workspace = workspace.clone();
             let (next, name) = if steady {
-                (Mode::Background, "標準で再合成")
+                (Mode::Background, "動く要素を除いて再合成")
             } else {
-                (Mode::Seam, "動きを無視して再合成")
+                (Mode::Seam, "標準で再合成")
             };
             tool(icons::recompose(), name, move || use_mode(&workspace, next))
         },
@@ -192,10 +243,13 @@ fn recompose(workspace: &Workspace) -> Div {
 }
 
 fn copy_composite(workspace: &Workspace) {
-    let Some(composite) = workspace.pan.composite.get_untracked() else {
+    let (Some(composite), Some(area)) = (
+        workspace.pan.composite.get_untracked(),
+        workspace.pan.area(),
+    ) else {
         return;
     };
-    let (width, height) = composite.size();
+    let (width, height) = (area.width as usize, area.height as usize);
     if width * height > PanState::COPIED_PIXELS_MAX {
         workspace
             .message
@@ -203,14 +257,16 @@ fn copy_composite(workspace: &Workspace) {
         return;
     }
     report(workspace, "コピー中", move || {
-        copy(&composite.pixels()).map(|()| "コピーしました".to_owned())
+        copy(&composite.pixels(area)).map(|()| "コピーしました".to_owned())
     });
 }
 
 fn save(workspace: &Workspace) {
-    let (Some(composite), Some((video, _))) =
-        (workspace.pan.composite.get_untracked(), video_of(workspace))
-    else {
+    let (Some(composite), Some(area), Some((video, _))) = (
+        workspace.pan.composite.get_untracked(),
+        workspace.pan.area(),
+        video_of(workspace),
+    ) else {
         return;
     };
     let (message, busy) = (workspace.message, workspace.pan.busy);
@@ -228,7 +284,7 @@ fn save(workspace: &Workspace) {
     thread::spawn(move || {
         let progress = report.clone();
         let saved = composite
-            .save(&path, |done| {
+            .save(&path, area, |done| {
                 progress.send((format!("保存中 {:.0}%", done * 100.0), false));
             })
             .map_err(|e| e.to_string())
@@ -238,11 +294,11 @@ fn save(workspace: &Workspace) {
                     .map_err(|e| e.to_string())
             })
             .and_then(|()| {
-                let (width, height) = composite.size();
+                let (width, height) = (area.width as usize, area.height as usize);
                 if width * height > PanState::COPIED_PIXELS_MAX {
                     return Ok("保存しました");
                 }
-                copy(&composite.pixels()).map(|()| "保存とコピー完了")
+                copy(&composite.pixels(area)).map(|()| "保存とコピー完了")
             });
         let text = match saved {
             Ok(done) => done.to_owned(),
@@ -267,6 +323,9 @@ pub(super) fn pan(workspace: Workspace) -> Div {
         message.set(String::new());
     });
     let (composing, copying) = (workspace.clone(), workspace.clone());
+    let cropper = state.cropper();
+    let bar = cropper.clone();
+    let cropping = state.cropping;
     let middle = div().flex().child(show(
         move || ready.get(),
         move || {
@@ -274,6 +333,7 @@ pub(super) fn pan(workspace: Workspace) -> Div {
             group()
                 .child(zoom_group(state))
                 .child(separator())
+                .child(crop_button(&cropper, move || state.fit()))
                 .child(recompose(&composing))
                 .child(separator())
                 .child(tool(icons::copy(), "コピー", move || {
@@ -295,10 +355,18 @@ pub(super) fn pan(workspace: Workspace) -> Div {
             middle,
             end,
         ))
+        .child(crop_bar(&bar))
         .child(stage(
             div()
                 .absolute()
                 .inset(0.0_f32)
-                .child(show(move || ready.get(), move || result_area(state))),
+                .child(show(
+                    move || ready.get() && !cropping.get(),
+                    move || result_area(state),
+                ))
+                .child(show(
+                    move || ready.get() && cropping.get(),
+                    move || crop_area(state),
+                )),
         ))
 }

@@ -53,7 +53,7 @@ repos:
         stages: [pre-commit]
       - id: coverage
         name: tests with coverage
-        entry: cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
+        entry: env RAYON_NUM_THREADS=1 cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
         language: system
         files: (\.rs|\.iss|Cargo\.(toml|lock))$
         pass_filenames: false
