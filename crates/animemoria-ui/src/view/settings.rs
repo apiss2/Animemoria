@@ -99,7 +99,7 @@ impl Fields {
 
 fn labelled(label: &str, control: impl IntoView) -> Div {
     line()
-        .child(div().w(110.0).flex_none().child(text(label.to_owned())))
+        .child(div().w(120.0).flex_none().child(text(label.to_owned())))
         .child(control)
 }
 

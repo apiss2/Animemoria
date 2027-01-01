@@ -181,6 +181,20 @@ pub(super) fn source_of(workspace: &Workspace) -> Source {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn bin(path: &Path) -> Result<(), trash::Error> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+
+    let mut context = trash::TrashContext::default();
+    context.set_delete_method(DeleteMethod::NsFileManager);
+    context.delete(path)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn bin(path: &Path) -> Result<(), trash::Error> {
+    trash::delete(path)
+}
+
 pub(super) fn after_saving(
     client: &Client,
     source: &Source,
@@ -188,7 +202,7 @@ pub(super) fn after_saving(
     message: String,
 ) -> Result<Finished, String> {
     let close = source
-        .replaced_by(client, saved, |path| trash::delete(path))
+        .replaced_by(client, saved, bin)
         .map_err(|e| e.to_string())?;
     Ok(Finished { message, close })
 }
@@ -201,9 +215,7 @@ pub(super) fn bin_button(workspace: &Workspace) -> Div {
         move || {
             let (client, source) = (workspace.client.clone(), source_of(&workspace));
             in_background(&workspace, "ゴミ箱へ移動中", move || {
-                source
-                    .discard(&client, |path| trash::delete(path))
-                    .map_err(|e| e.to_string())?;
+                source.discard(&client, bin).map_err(|e| e.to_string())?;
                 Ok(Finished {
                     message: "ゴミ箱へ移動しました".to_owned(),
                     close: true,
