@@ -1,4 +1,6 @@
 #[cfg(any(target_os = "macos", test))]
+mod access;
+#[cfg(any(target_os = "macos", test))]
 mod audio;
 mod event;
 mod frame;
@@ -24,6 +26,8 @@ pub use platform::{
 #[cfg(windows)]
 pub use windows::{APPLICATION_AUDIO, WindowsAudio, WindowsDesktop, WindowsVideo};
 
+#[cfg(target_os = "macos")]
+pub(crate) use access::ScreenAccess;
 #[cfg(target_os = "macos")]
 pub(crate) use audio::interleave;
 #[cfg(any(windows, target_os = "macos"))]

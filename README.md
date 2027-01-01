@@ -62,7 +62,7 @@ cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native
 | `animemoria-native-host` | ブラウザ拡張機能との接続 |
 
 - Windows: `animemoria-daemon.exe` を起動すると、タスクトレイに常駐します。
-- macOS: `animemoria-daemon` を起動すると、メニューバーに常駐します。初回は画面収録の許可が必要です。
+- macOS: `animemoria-daemon` を起動すると、メニューバーに常駐します。初回は画面収録の許可が必要です。アプリを更新したあとに許可を求められる場合は、システム設定の「画面収録」の一覧から Animemoria を一度「−」で削除して、許可し直してください。
 
 起動中にもう一度起動すると、設定画面が開きます。
 

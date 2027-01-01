@@ -1,4 +1,5 @@
 mod holding;
+mod permission;
 mod playback;
 mod recording;
 mod screenshot;
@@ -42,6 +43,8 @@ struct World {
     audio: Vec<EventSink>,
     still: Option<u8>,
     refuse_audio: bool,
+    denied: bool,
+    retries: u32,
     media: Vec<MediaSession>,
     days: i64,
 }
@@ -78,7 +81,11 @@ impl CaptureSession for Running {
 
 impl Desktop for Fake {
     fn windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
-        Ok(self.world.lock().unwrap().windows.clone())
+        let world = self.world.lock().unwrap();
+        if world.denied {
+            return Err(CaptureError::PermissionDenied);
+        }
+        Ok(world.windows.clone())
     }
 
     fn geometry(&self, _window: u64) -> Result<WindowGeometry, CaptureError> {
@@ -96,6 +103,10 @@ impl Desktop for Fake {
 
     fn now(&self) -> Result<Duration, CaptureError> {
         Ok(self.world.lock().unwrap().now)
+    }
+
+    fn retry_access(&self) {
+        self.world.lock().unwrap().retries += 1;
     }
 }
 

@@ -40,8 +40,13 @@ impl Resident {
             return;
         }
         self.polled = Some(now);
-        if let Err(error) = self.refresh_windows() {
-            return self.report("ウィンドウを調べられません", &error.to_string());
+        let known = self.denied;
+        match self.refresh_windows() {
+            Ok(()) => {}
+            Err(CaptureError::PermissionDenied) if known => return,
+            Err(error) => {
+                return self.report("ウィンドウを調べられません", &error.to_string());
+            }
         }
         self.drop_unchanged_hold(now);
         self.drop_outranked_hold(now);
@@ -53,7 +58,12 @@ impl Resident {
     pub(super) fn refresh_windows(&mut self) -> Result<(), CaptureError> {
         let mut own = self.shell.ui.process_ids();
         own.push(std::process::id());
-        let mut windows = self.platform.desktop.windows()?;
+        let found = self.platform.desktop.windows();
+        let denied = matches!(found, Err(CaptureError::PermissionDenied));
+        if std::mem::replace(&mut self.denied, denied) && found.is_ok() {
+            self.problem = None;
+        }
+        let mut windows = found?;
         windows.retain(|w| !own.contains(&w.process_id));
         self.windows.refresh(windows);
         Ok(())

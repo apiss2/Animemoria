@@ -42,6 +42,7 @@ impl Resident {
 
     pub(super) fn hold_target(&mut self) -> Result<(), CaptureError> {
         let now = self.platform.desktop.now()?;
+        self.platform.desktop.retry_access();
         self.refresh_windows()?;
         let replaying = self
             .replay

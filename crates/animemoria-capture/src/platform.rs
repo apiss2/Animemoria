@@ -11,6 +11,8 @@ pub enum CaptureError {
     WindowNotFound,
     #[error("capture failed: {0}")]
     Platform(String),
+    #[error("画面収録の許可がありません")]
+    PermissionDenied,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,7 @@ pub trait Desktop {
     fn windows(&self) -> Result<Vec<WindowInfo>, CaptureError>;
     fn geometry(&self, window: u64) -> Result<WindowGeometry, CaptureError>;
     fn now(&self) -> Result<Duration, CaptureError>;
+    fn retry_access(&self) {}
 }
 
 pub trait CaptureSession {
