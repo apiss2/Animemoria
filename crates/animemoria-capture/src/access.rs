@@ -9,6 +9,7 @@ pub struct ScreenAccess {
 }
 
 impl ScreenAccess {
+    #[cfg(target_os = "macos")]
     pub const fn new() -> Self {
         Self {
             asked: AtomicBool::new(false),

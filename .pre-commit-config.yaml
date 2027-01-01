@@ -53,9 +53,9 @@ repos:
         stages: [pre-commit]
       - id: coverage
         name: tests with coverage
-        entry: env RAYON_NUM_THREADS=1 cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info
+        entry: node scripts/coverage.mjs
         language: system
-        files: (\.rs|\.iss|Cargo\.(toml|lock))$
+        files: (\.rs|\.iss|Cargo\.(toml|lock)|scripts/coverage\.mjs)$
         pass_filenames: false
         stages: [pre-push]
       - id: crap

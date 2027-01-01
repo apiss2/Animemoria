@@ -603,3 +603,40 @@ fn a_framing_reported_late_replaces_the_first_one_and_a_later_change_starts_a_ne
     let crops: Vec<_> = clips.iter().map(|clip| clip.info.crop).collect();
     assert_eq!(crops, [Some(ratio(first, size)), Some(ratio(second, size))]);
 }
+
+#[test]
+fn a_video_that_starts_on_an_odd_pixel_is_cut_inside_its_own_picture() {
+    let folder = Folder::new("odd");
+    let mut recorder = recorder();
+    let windowed = area(33, 41, 255, 143);
+    watch(
+        &mut recorder,
+        0..15,
+        (320, 200),
+        windowed,
+        ratio(windowed, (320, 200)),
+    );
+    recorder.seal().unwrap();
+    let one = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    let full = area(1, 21, 637, 357);
+    watch(
+        &mut recorder,
+        15..35,
+        (640, 400),
+        full,
+        ratio(full, (640, 400)),
+    );
+    recorder.seal().unwrap();
+    let both = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    for (name, clips, size) in [
+        ("one.mp4", one, "width=254\nheight=142"),
+        ("both.mp4", both, "width=636\nheight=356"),
+    ] {
+        let output = folder.0.join(name);
+        export(&settings(), &clips, &output).unwrap();
+        let info = probe(&output, "stream=width,height");
+        assert!(info.contains(size), "{name}: {info}");
+        let darkest = darkest_of_every_picture(&output);
+        assert!(darkest > 200, "{name}: {darkest}");
+    }
+}

@@ -33,8 +33,11 @@ impl CropRatio {
         if !inside {
             return Err(MediaError::InvalidCrop);
         }
+        let (right, bottom) = (x + width, y + height);
+        let first = |size: &str, start: f64| format!("ceil({size}*{start}/2-0.001)*2");
+        let (left, top) = (first("iw", x), first("ih", y));
         Ok(format!(
-            "crop=trunc(iw*{width}/2+0.001)*2:trunc(ih*{height}/2+0.001)*2:iw*{x}:ih*{y}"
+            "crop=floor(iw*{right}/2+0.001)*2-{left}:floor(ih*{bottom}/2+0.001)*2-{top}:{left}:{top}"
         ))
     }
 }
@@ -94,12 +97,19 @@ pub fn trim(
 }
 
 fn shown_size(clip: &Clip) -> (u32, u32) {
-    let even = |length: u32, ratio: f64| (f64::from(length) * ratio / 2.0 + 0.001) as u32 * 2;
-    let (width, height) = clip
-        .info
-        .crop
-        .map_or((1.0, 1.0), |crop| (crop.width, crop.height));
-    (even(clip.info.width, width), even(clip.info.height, height))
+    let inside = |length: u32, start: f64, ratio: f64| {
+        let half = f64::from(length) / 2.0;
+        let first = (half * start - 0.001).ceil();
+        let end = (half * (start + ratio) + 0.001).floor();
+        (end - first) as u32 * 2
+    };
+    let (x, y, width, height) = clip.info.crop.map_or((0.0, 0.0, 1.0, 1.0), |crop| {
+        (crop.x, crop.y, crop.width, crop.height)
+    });
+    (
+        inside(clip.info.width, x, width),
+        inside(clip.info.height, y, height),
+    )
 }
 
 fn seconds(time: Duration) -> OsString {

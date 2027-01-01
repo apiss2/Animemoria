@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use rayon::prelude::*;
 use rustfft::num_complex::Complex32;
 
@@ -22,8 +24,9 @@ pub struct Alignment {
 }
 
 struct Prepared {
-    index: usize,
-    gray: Gray,
+    gray: Arc<Gray>,
+    full: Arc<Gray>,
+    softened: Gray,
     spectrum: Vec<Complex32>,
 }
 
@@ -111,11 +114,17 @@ impl<'a> Aligner<'a> {
         let prepared = distinct
             .par_iter()
             .map(|index| {
-                let gray = frames[*index].gray(scale);
+                let gray = Arc::new(frames[*index].gray(scale));
+                let full = if scale == 1 {
+                    Arc::clone(&gray)
+                } else {
+                    Arc::new(frames[*index].gray(1))
+                };
                 let spectrum = transform.spectrum(&gray, &small_fixed);
                 Prepared {
-                    index: *index,
+                    softened: full.softened(),
                     gray,
+                    full,
                     spectrum,
                 }
             })
@@ -168,7 +177,7 @@ impl<'a> Aligner<'a> {
         let agreed = features::consensus(&matches)
             .filter(|c| c.count >= Self::FEATURES_MIN && c.share >= Self::SHARE_MIN);
         let offset = match agreed {
-            Some(consensus) => self.refined(a.index, b.index, &matches, consensus),
+            Some(consensus) => self.refined(a, b, &matches, consensus),
             None => (
                 guess.0 as f64 * self.scale as f64,
                 guess.1 as f64 * self.scale as f64,
@@ -272,14 +281,13 @@ impl<'a> Aligner<'a> {
 
     fn refined(
         &self,
-        from: usize,
-        to: usize,
+        from: &Prepared,
+        to: &Prepared,
         matches: &[Match],
         consensus: Consensus,
     ) -> (f64, f64) {
         let scale = self.scale as f64;
         let coarse = (consensus.offset.0 * scale, consensus.offset.1 * scale);
-        let (a, b) = (self.frames[from].gray(1), self.frames[to].gray(1));
         let reach = Self::PATCH * 2;
         let centers: Vec<(usize, usize)> = matches
             .iter()
@@ -292,11 +300,11 @@ impl<'a> Aligner<'a> {
         let found = if self.scale == 1 {
             coarse
         } else {
-            self.searched(&a, &b, &centers, coarse)
+            self.searched(&from.full, &to.full, &centers, coarse)
         };
         let pair = Pair {
-            to: &b.softened(),
-            from: &a.softened(),
+            to: &to.softened,
+            from: &from.softened,
             fixed: &self.fixed,
         };
         refine(&pair, &centers, reach, found)
