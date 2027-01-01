@@ -9,6 +9,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 
+pub(super) const CARD_WIDTH: f64 = 360.0;
+
 pub struct Osd {
     marker: MainThreadMarker,
     panel: Retained<NSPanel>,
@@ -18,11 +20,10 @@ pub struct Osd {
 }
 
 impl Osd {
-    const WIDTH: f64 = 420.0;
-    const HEIGHT: f64 = 48.0;
+    const HEIGHT: f64 = 64.0;
 
     pub fn new(marker: MainThreadMarker) -> Self {
-        let panel = panel(marker, NSSize::new(Self::WIDTH, Self::HEIGHT));
+        let panel = panel(marker, NSSize::new(CARD_WIDTH, Self::HEIGHT));
         panel.setIgnoresMouseEvents(true);
         let label = label(marker);
         if let Some(content) = panel.contentView() {
@@ -61,17 +62,19 @@ impl Osd {
     }
 
     fn place(&self) {
-        const TOP: f64 = 32.0;
-        let Some(screen) = NSScreen::mainScreen(self.marker) else {
-            return;
-        };
-        let area = screen.visibleFrame();
-        let origin = NSPoint::new(
-            area.origin.x + (area.size.width - Self::WIDTH) / 2.0,
-            area.origin.y + area.size.height - TOP - Self::HEIGHT,
-        );
-        self.panel.setFrameOrigin(origin);
+        if let Some(origin) = corner(self.marker, Self::HEIGHT) {
+            self.panel.setFrameOrigin(origin);
+        }
     }
+}
+
+pub(super) fn corner(marker: MainThreadMarker, height: f64) -> Option<NSPoint> {
+    const MARGIN: f64 = 16.0;
+    let area = NSScreen::mainScreen(marker)?.visibleFrame();
+    Some(NSPoint::new(
+        area.origin.x + area.size.width - CARD_WIDTH - MARGIN,
+        area.origin.y + area.size.height - height - MARGIN,
+    ))
 }
 
 fn line(card: Card) -> String {
@@ -114,7 +117,7 @@ fn label(marker: MainThreadMarker) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&NSString::new(), marker);
     label.setFrame(NSRect::new(
         NSPoint::new(12.0, (Osd::HEIGHT - LINE_HEIGHT) / 2.0),
-        NSSize::new(Osd::WIDTH - 24.0, LINE_HEIGHT),
+        NSSize::new(CARD_WIDTH - 24.0, LINE_HEIGHT),
     ));
     label.setAlignment(NSTextAlignment::Center);
     label.setFont(Some(&NSFont::systemFontOfSize(FONT_SIZE)));

@@ -242,7 +242,7 @@ impl Resident {
         match outcome {
             Outcome::Screenshot { ticket, saved } => self.screenshot_saved(ticket, saved),
             Outcome::Replay(written) => {
-                self.saving_ended(CaptureKind::Replay, written.is_ok());
+                self.saving_ended(CaptureKind::Replay);
                 match written {
                     Ok(path) => {
                         self.saved(CaptureKind::Replay, &path, "リプレイを保存しました");
@@ -251,7 +251,7 @@ impl Resident {
                 }
             }
             Outcome::Recording(written) => {
-                self.saving_ended(CaptureKind::Recording, written.is_ok());
+                self.saving_ended(CaptureKind::Recording);
                 match written {
                     Ok(path) => self.saved(CaptureKind::Recording, &path, "録画を保存しました"),
                     Err(error) => self.report("録画を保存できません", &error),

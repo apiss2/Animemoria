@@ -59,7 +59,7 @@ fn records_from_the_first_press_to_the_second_even_without_sound() {
     rig.finish();
     assert_eq!(
         rig.seen().overlays,
-        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+        ["録画開始", "busy 録画を保存中", "hide"]
     );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
@@ -128,7 +128,7 @@ fn a_window_that_disappears_between_checks_saves_the_running_recording() {
     rig.finish();
     assert_eq!(
         rig.seen().overlays,
-        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+        ["録画開始", "busy 録画を保存中", "hide"]
     );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
@@ -239,7 +239,7 @@ fn a_new_bitrate_saves_the_running_recording_to_its_end() {
     rig.finish();
     assert_eq!(
         rig.seen().overlays,
-        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+        ["録画開始", "busy 録画を保存中", "hide"]
     );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
@@ -282,11 +282,15 @@ fn the_spinner_stays_until_the_last_of_the_overlapping_saves_has_ended() {
     assert!(rig.seen().overlays.last().unwrap().starts_with("busy "));
     rig.finish();
     let overlays = rig.seen().overlays.clone();
-    assert_eq!(overlays[overlays.len() - 2..], ["hide", "保存しました"]);
+    assert_eq!(overlays.last().unwrap(), "hide");
+    assert_eq!(
+        rig.seen().notices,
+        ["リプレイを保存しました", "録画を保存しました"]
+    );
 }
 
 #[test]
-fn a_save_that_fails_takes_the_spinner_away_without_a_success_message() {
+fn a_save_that_fails_takes_the_spinner_away_and_reports_the_failure() {
     let mut rig = Rig::new(anime(true));
     let pictures = rig.home.path().join("pictures");
     std::fs::remove_dir_all(&pictures).ok();

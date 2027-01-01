@@ -8,7 +8,7 @@ impl Resident {
         self.show_saving(kind);
     }
 
-    pub(super) fn saving_ended(&mut self, kind: CaptureKind, written: bool) {
+    pub(super) fn saving_ended(&mut self, kind: CaptureKind) {
         if let Some(index) = self.saving.iter().position(|pending| *pending == kind) {
             self.saving.remove(index);
         }
@@ -16,9 +16,6 @@ impl Resident {
             return self.show_saving(pending);
         }
         self.shell.osd.hide();
-        if written {
-            self.shell.osd.show("保存しました");
-        }
     }
 
     fn show_saving(&self, kind: CaptureKind) {

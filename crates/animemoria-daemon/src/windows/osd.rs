@@ -15,11 +15,12 @@ pub struct Osd {
 }
 
 impl Osd {
-    const WIDTH: i32 = 640;
-    const HEIGHT: i32 = 72;
-    const TOP: i32 = 48;
+    const WIDTH: i32 = 360;
+    const HEIGHT: i32 = 60;
+    const MARGIN: i32 = 20;
     const OPACITY: u8 = 220;
-    const FONT_HEIGHT: i32 = 30;
+    const FONT_HEIGHT: i32 = 24;
+    const BACKGROUND: (u8, u8, u8) = (24, 24, 32);
 
     pub fn new(window: &gui::WindowMain) -> Self {
         let overlay = Rc::new(RefCell::new(Overlay::default()));
@@ -73,12 +74,12 @@ fn place(window: &w::HWND) -> w::SysResult<()> {
         Osd::OPACITY,
         co::LWA::ALPHA,
     )?;
-    let left = (w::GetSystemMetrics(co::SM::CXSCREEN) - Osd::WIDTH) / 2;
+    let left = w::GetSystemMetrics(co::SM::CXSCREEN) - Osd::WIDTH - Osd::MARGIN;
     window.SetWindowPos(
         w::HwndPlace::Place(co::HWND_PLACE::TOPMOST),
         w::POINT {
             x: left,
-            y: Osd::TOP,
+            y: Osd::MARGIN,
         },
         w::SIZE {
             cx: Osd::WIDTH,
@@ -105,7 +106,7 @@ fn buffered(painting: &w::HDC, area: w::RECT, card: Option<Card>) -> w::SysResul
 }
 
 fn compose(painting: &w::HDC, area: w::RECT, card: Option<Card>) -> w::SysResult<()> {
-    fill(painting, area, w::COLORREF::from_rgb(24, 24, 32))?;
+    clear(painting, area)?;
     match card {
         Some(card) => draw(painting, card, area),
         None => Ok(()),
@@ -121,8 +122,9 @@ fn copy(painting: &w::HDC, buffer: &w::HDC, area: w::RECT) -> w::SysResult<()> {
     painting.BitBlt(origin, size, buffer, origin, co::ROP::SRCCOPY)
 }
 
-fn fill(painting: &w::HDC, area: w::RECT, color: w::COLORREF) -> w::SysResult<()> {
-    let brush = w::HBRUSH::CreateSolidBrush(color)?;
+fn clear(painting: &w::HDC, area: w::RECT) -> w::SysResult<()> {
+    let (red, green, blue) = Osd::BACKGROUND;
+    let brush = w::HBRUSH::CreateSolidBrush(w::COLORREF::from_rgb(red, green, blue))?;
     painting.FillRect(area, &brush)
 }
 
@@ -136,43 +138,87 @@ fn draw(painting: &w::HDC, card: Card, mut area: w::RECT) -> w::SysResult<()> {
 }
 
 fn waiting(painting: &w::HDC, text: &str, mut area: w::RECT, spun: Duration) -> w::SysResult<()> {
-    const SPINNER: i32 = 32;
-    const GAP: i32 = 16;
+    const SIDE: i32 = 28;
+    const GAP: i32 = 12;
     let width = painting.GetTextExtentPoint32(text)?.cx;
-    let left = ((area.right - SPINNER - GAP - width) / 2).max(GAP);
-    spinner(painting, (left + SPINNER / 2, area.bottom / 2), spun)?;
-    area.left = left + SPINNER + GAP;
+    let left = ((area.right - SIDE - GAP - width) / 2).max(GAP);
+    let corner = w::POINT {
+        x: left,
+        y: (area.bottom - SIDE) / 2,
+    };
+    spinner(painting, corner, SIDE, spun)?;
+    area.left = left + SIDE + GAP;
     write(painting, text, &mut area, co::DT::LEFT)
 }
 
-fn spinner(painting: &w::HDC, (x, y): (i32, i32), spun: Duration) -> w::SysResult<()> {
+fn spinner(painting: &w::HDC, corner: w::POINT, side: i32, spun: Duration) -> w::SysResult<()> {
+    const SAMPLES: i32 = 4;
+    let large = side * SAMPLES;
+    let buffer = painting.CreateCompatibleDC()?;
+    let bitmap = painting.CreateCompatibleBitmap(large, large)?;
+    let _selected = buffer.SelectObject(&*bitmap)?;
+    ring(&buffer, large, spun)?;
+    shrink(painting, corner, side, &buffer, large)
+}
+
+fn shrink(
+    painting: &w::HDC,
+    corner: w::POINT,
+    side: i32,
+    large: &w::HDC,
+    large_side: i32,
+) -> w::SysResult<()> {
+    painting.SetStretchBltMode(co::STRETCH_MODE::HALFTONE)?;
+    painting.StretchBlt(
+        corner,
+        w::SIZE { cx: side, cy: side },
+        large,
+        w::POINT { x: 0, y: 0 },
+        w::SIZE {
+            cx: large_side,
+            cy: large_side,
+        },
+        co::ROP::SRCCOPY,
+    )
+}
+
+fn ring(painting: &w::HDC, side: i32, spun: Duration) -> w::SysResult<()> {
     const DOTS: u32 = 8;
-    const RING: f64 = 12.0;
     const TURN: f64 = 1.0;
+    clear(
+        painting,
+        w::RECT {
+            left: 0,
+            top: 0,
+            right: side,
+            bottom: side,
+        },
+    )?;
     let pen = w::HPEN::GetStockObject(co::STOCK_PEN::NULL)?;
     let _pen = painting.SelectObject(&pen)?;
+    let (centre, radius) = (f64::from(side) / 2.0, side / 9);
+    let orbit = centre - f64::from(radius) - 1.0;
     let turned = spun.as_secs_f64() / TURN * TAU;
     for index in 0..DOTS {
         let behind = f64::from(index) / f64::from(DOTS);
         let angle = turned - behind * TAU;
-        let centre = (
-            x + (RING * angle.sin()).round() as i32,
-            y - (RING * angle.cos()).round() as i32,
+        let at = (
+            (centre + orbit * angle.sin()).round() as i32,
+            (centre - orbit * angle.cos()).round() as i32,
         );
-        dot(painting, centre, (255.0 - behind * 200.0) as u8)?;
+        dot(painting, at, radius, (255.0 - behind * 200.0) as u8)?;
     }
     Ok(())
 }
 
-fn dot(painting: &w::HDC, (x, y): (i32, i32), shade: u8) -> w::SysResult<()> {
-    const RADIUS: i32 = 4;
+fn dot(painting: &w::HDC, (x, y): (i32, i32), radius: i32, shade: u8) -> w::SysResult<()> {
     let brush = w::HBRUSH::CreateSolidBrush(w::COLORREF::from_rgb(shade, shade, shade))?;
     let _selected = painting.SelectObject(&*brush)?;
     painting.Ellipse(w::RECT {
-        left: x - RADIUS,
-        top: y - RADIUS,
-        right: x + RADIUS,
-        bottom: y + RADIUS,
+        left: x - radius,
+        top: y - radius,
+        right: x + radius,
+        bottom: y + radius,
     })
 }
 
