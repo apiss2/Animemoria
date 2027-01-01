@@ -1,4 +1,4 @@
-use animemoria_ui::{Crop, CropDrag, Document, Shape};
+use animemoria_ui::{Crop, CropDrag, Document, Grip, Shape};
 use anti_webui::prelude::*;
 
 use super::canvas::canvas;
@@ -21,11 +21,25 @@ fn change_crop(workspace: &Workspace, change: impl FnOnce(&mut Crop)) {
     });
 }
 
+fn pixel_ratio() -> f64 {
+    f64::from(window_scale().0) / 120.0
+}
+
+fn cursor(grip: Option<Grip>) -> CursorIcon {
+    match grip {
+        Some(Grip::Corner { .. }) => CursorIcon::Crosshair,
+        Some(Grip::Left | Grip::Right) => CursorIcon::EwResize,
+        Some(Grip::Top | Grip::Bottom) => CursorIcon::NsResize,
+        Some(Grip::Move) => CursorIcon::Grab,
+        None => CursorIcon::Default,
+    }
+}
+
 fn drag(crop: Crop, held: Signal<Option<CropDrag>>, event: &GrabEvent, change: impl FnOnce(Crop)) {
     let area = (f64::from(event.rect.width), f64::from(event.rect.height));
     let at = (f64::from(event.local.x), f64::from(event.local.y));
     if event.phase == GrabPhase::Start {
-        held.set(Some(CropDrag::begin(crop, area, at)));
+        held.set(Some(CropDrag::begin(crop, area, at, pixel_ratio())));
     }
     if let Some(dragged) = held.get_untracked() {
         change(dragged.to(at));
@@ -34,6 +48,8 @@ fn drag(crop: Crop, held: Signal<Option<CropDrag>>, event: &GrabEvent, change: i
 
 pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     let held = signal(None);
+    let hovered = signal(None);
+    let pointed = workspace.clone();
     let (document, cropping) = (workspace.document, workspace.cropping);
     let props = move || {
         let mut shown = preview.shown.get();
@@ -62,6 +78,19 @@ pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
         .child(
             canvas(props)
                 .size_full()
+                .dyn_style(move |style| {
+                    let grip = hovered.get().filter(|_| cropping.get());
+                    style.cursor(cursor(grip))
+                })
+                .on_pointer_move(move |event| {
+                    let area = (f64::from(event.rect.width), f64::from(event.rect.height));
+                    let at = (f64::from(event.local.x), f64::from(event.local.y));
+                    let grip = pointed
+                        .document
+                        .get_untracked()
+                        .and_then(|d| CropDrag::hover(crop_of(&d), area, at, pixel_ratio()));
+                    hovered.set(grip);
+                })
                 .grab_threshold(0.0)
                 .on_grab(move |event| {
                     let Some(document) = workspace.document.get_untracked() else {
@@ -127,7 +156,15 @@ fn shapes(workspace: &Workspace) -> Div {
         },
     ))
     .child(separator())
-    .child(text(size))
+    .child(
+        div()
+            .flex()
+            .flex_none()
+            .justify_center()
+            .w(96.0_f32)
+            .font_family("monospace")
+            .child(text(size)),
+    )
 }
 
 pub(super) fn crop_bar(workspace: &Workspace) -> Div {

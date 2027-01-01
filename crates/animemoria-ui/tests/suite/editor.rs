@@ -320,10 +320,10 @@ fn an_edit_is_named_beside_its_source() {
 fn a_crop_is_dragged_in_the_pixels_of_the_shown_area() {
     let crop = Crop::new(BOUNDS, rect(960, 540, 480, 270));
     let area = (960.0, 960.0);
-    let moving = CropDrag::begin(crop, area, (600.0, 550.0));
+    let moving = CropDrag::begin(crop, area, (600.0, 550.0), 1.0);
     assert_eq!(moving.to((600.0, 550.0)).rect(), crop.rect());
     assert_eq!(moving.to((550.0, 570.0)).rect(), rect(860, 580, 480, 270));
-    let corner = CropDrag::begin(crop, area, (726.0, 622.0));
+    let corner = CropDrag::begin(crop, area, (726.0, 622.0), 1.0);
     assert_eq!(corner.to((776.0, 647.0)).rect(), rect(960, 540, 580, 320));
 }
 

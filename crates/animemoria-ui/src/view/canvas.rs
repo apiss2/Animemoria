@@ -166,7 +166,7 @@ impl GpuPaint for Painter {
             pipeline: pipeline(gpu.device, &layout, gpu.format),
             uniforms: gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
-                size: 32,
+                size: 48,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
@@ -207,6 +207,10 @@ impl GpuPaint for Painter {
             y,
             width,
             height,
+            frame.scale,
+            if self.pixels.is_srgb() { 1.0 } else { 0.0 },
+            0.0,
+            0.0,
         ];
         let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
         frame.queue.write_buffer(&self.uniforms, 0, &bytes);
