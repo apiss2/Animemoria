@@ -69,12 +69,20 @@ fn frames(workspace: Workspace, preview: Preview) -> Div {
         .child(tool(icons::previous(), "前のコマ", move || {
             step(&back, preview, -1);
         }))
-        .child(text(move || match document.get() {
-            Some(Document::Still(still)) => {
-                format!("{} / {}", still.index() + 1, still.count())
-            }
-            _ => String::new(),
-        }))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .justify_center()
+                .w(72.0_f32)
+                .font_family("monospace")
+                .child(text(move || match document.get() {
+                    Some(Document::Still(still)) => {
+                        format!("{} / {}", still.index() + 1, still.count())
+                    }
+                    _ => String::new(),
+                })),
+        )
         .child(tool(icons::next(), "次のコマ", move || {
             step(&forward, preview, 1);
         }))

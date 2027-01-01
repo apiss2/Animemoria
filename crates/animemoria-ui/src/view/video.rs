@@ -244,6 +244,15 @@ fn scrubber(workspace: Workspace, preview: Preview) -> Div {
         })
 }
 
+fn readout(value: impl Fn() -> String + 'static) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .w(172.0_f32)
+        .font_family("monospace")
+        .child(text(value))
+}
+
 fn seek_bar(workspace: Workspace, preview: Preview) -> Div {
     let document = workspace.document;
     let position = move || {
@@ -274,9 +283,9 @@ fn seek_bar(workspace: Workspace, preview: Preview) -> Div {
             strip(51.0)
                 .px(16.0_f32)
                 .gap(16.0_f32)
-                .child(text(position))
+                .child(readout(position))
                 .child(scrubber(workspace, preview))
-                .child(text(range)),
+                .child(readout(range).justify_end()),
         )
 }
 
