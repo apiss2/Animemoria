@@ -99,6 +99,24 @@ impl Gray {
     pub fn at(&self, x: usize, y: usize) -> f32 {
         self.values[y * self.width + x]
     }
+
+    pub fn softened(&self) -> Self {
+        let blurred = |values: &[f32], step: usize, length: usize| -> Vec<f32> {
+            (0..values.len())
+                .map(|at| {
+                    let position = at / step % length;
+                    let before = if position > 0 { at - step } else { at };
+                    let after = if position + 1 < length { at + step } else { at };
+                    (values[before] + 2.0 * values[at] + values[after]) / 4.0
+                })
+                .collect()
+        };
+        let across = blurred(&self.values, 1, self.width);
+        Self {
+            values: blurred(&across, self.width, self.height),
+            ..*self
+        }
+    }
 }
 
 pub(crate) fn same_size(frames: &[Frame]) -> Result<(), StitchError> {

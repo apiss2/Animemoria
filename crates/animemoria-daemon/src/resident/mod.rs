@@ -121,6 +121,7 @@ pub struct Resident {
     shots: Screenshots,
     menu: Menu,
     problem: Option<String>,
+    denied: bool,
     reserved: BTreeMap<PathBuf, Viewing>,
     expired: Option<Duration>,
     _uploader: Sender<()>,
@@ -152,6 +153,7 @@ impl Resident {
             shots: Screenshots::default(),
             menu: Menu::default(),
             problem: None,
+            denied: false,
             reserved: BTreeMap::new(),
             expired: None,
             _uploader: uploader,
@@ -259,7 +261,7 @@ impl Resident {
         let taken = |path: &Path| path.exists() || self.reserved.contains_key(path);
         let root = self.save_root();
         let time = (self.clock)();
-        let path = capture_path(&root, viewing.work.as_ref(), time, extension, taken);
+        let path = capture_path(&root, &viewing, time, extension, taken);
         self.reserved.insert(path.clone(), viewing);
         path
     }
@@ -331,6 +333,9 @@ impl Resident {
         .to_owned();
         if let Some(seconds) = self.recording_seconds() {
             status = format!("録画中 {}:{:02}", seconds / 60, seconds % 60);
+        }
+        if self.denied {
+            status = "画面収録の許可が必要".to_owned();
         }
         if !self.menu.published || status != self.menu.shown.status {
             self.menu.shown.status = status;

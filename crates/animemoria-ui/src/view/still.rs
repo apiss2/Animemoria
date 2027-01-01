@@ -2,7 +2,7 @@ use animemoria_ui::{Document, Still, output_path};
 use anti_webui::prelude::*;
 
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
-use super::crop_bar::{crop_bar, crop_button, picture_area};
+use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
 use super::editor::{Preview, Workspace, copy, in_background, show_picture};
 use super::icons;
 
@@ -69,12 +69,20 @@ fn frames(workspace: Workspace, preview: Preview) -> Div {
         .child(tool(icons::previous(), "前のコマ", move || {
             step(&back, preview, -1);
         }))
-        .child(text(move || match document.get() {
-            Some(Document::Still(still)) => {
-                format!("{} / {}", still.index() + 1, still.count())
-            }
-            _ => String::new(),
-        }))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .justify_center()
+                .w(72.0_f32)
+                .font_family("monospace")
+                .child(text(move || match document.get() {
+                    Some(Document::Still(still)) => {
+                        format!("{} / {}", still.index() + 1, still.count())
+                    }
+                    _ => String::new(),
+                })),
+        )
         .child(tool(icons::next(), "次のコマ", move || {
             step(&forward, preview, 1);
         }))
@@ -87,7 +95,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, count: usize) -> Di
     let actions = group().child(main_tool(icons::save(), "保存", move || {
         save_still(&saving, false);
     }));
-    let crop = crop_button(&workspace, || {});
+    let cropper = Cropper::of_document(&workspace);
+    let crop = crop_button(&cropper, || {});
     let middle = if count > 1 {
         group()
             .child(frames(workspace.clone(), preview))
@@ -104,8 +113,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, count: usize) -> Di
         .flex_col()
         .size_full()
         .child(top_bar(status(workspace.message), middle, actions))
-        .child(crop_bar(&workspace))
-        .child(stage(picture_area(workspace, preview)))
+        .child(crop_bar(&cropper))
+        .child(stage(picture_area(cropper, preview)))
 }
 
 pub(super) fn pressed(workspace: &Workspace, preview: Preview, event: &KeyboardEvent) {

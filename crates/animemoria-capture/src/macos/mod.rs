@@ -4,14 +4,20 @@ mod pixels;
 mod session;
 mod video;
 
+#[cfg(test)]
+pub(crate) use video::configuration;
+
 use animemoria_media::AudioFormat;
+use core_graphics::access::ScreenCaptureAccess;
 use screencapturekit::prelude::*;
 
 pub use audio::MacAudio;
 pub use desktop::MacDesktop;
 pub use video::MacVideo;
 
-use crate::CaptureError;
+use crate::{CaptureError, ScreenAccess};
+
+static ACCESS: ScreenAccess = ScreenAccess::new();
 
 pub const APPLICATION_AUDIO: AudioFormat = AudioFormat {
     sample_rate: 48_000,
@@ -23,11 +29,19 @@ fn platform(error: impl std::fmt::Display) -> CaptureError {
 }
 
 fn shareable() -> Result<SCShareableContent, CaptureError> {
-    SCShareableContent::create()
-        .with_exclude_desktop_windows(true)
-        .with_on_screen_windows_only(false)
-        .get()
-        .map_err(platform)
+    let access = ScreenCaptureAccess;
+    ACCESS.query(
+        access.preflight(),
+        || {
+            access.request();
+        },
+        || {
+            SCShareableContent::create()
+                .with_exclude_desktop_windows(true)
+                .with_on_screen_windows_only(false)
+                .get()
+        },
+    )
 }
 
 fn find(window: u64) -> Result<SCWindow, CaptureError> {

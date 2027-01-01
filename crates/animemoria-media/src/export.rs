@@ -33,36 +33,35 @@ impl CropRatio {
         if !inside {
             return Err(MediaError::InvalidCrop);
         }
+        let (right, bottom) = (x + width, y + height);
+        let first = |size: &str, start: f64| format!("ceil({size}*{start}/2-0.001)*2");
+        let (left, top) = (first("iw", x), first("ih", y));
         Ok(format!(
-            "crop=trunc(iw*{width}/2+0.001)*2:trunc(ih*{height}/2+0.001)*2:iw*{x}:ih*{y}"
+            "crop=floor(iw*{right}/2+0.001)*2-{left}:floor(ih*{bottom}/2+0.001)*2-{top}:{left}:{top}"
         ))
     }
 }
 
-pub fn export(
-    settings: &EncodeSettings,
-    clips: &[Clip],
-    crop: Option<CropRatio>,
-    output: &Path,
-) -> Result<(), MediaError> {
-    let Some(first) = clips.first() else {
+pub fn export(settings: &EncodeSettings, clips: &[Clip], output: &Path) -> Result<(), MediaError> {
+    let Some(last) = clips.last() else {
         return Err(MediaError::EmptyClip);
     };
-    let filter = crop.map(CropRatio::filter).transpose()?;
+    let filters = clips
+        .iter()
+        .map(|clip| clip.info.crop.map(CropRatio::filter).transpose())
+        .collect::<Result<Vec<_>, _>>()?;
     let parts = Parts::write(clips, output)?;
-    let size = (first.info.width, first.info.height);
-    let same_size = clips.iter().all(|c| (c.info.width, c.info.height) == size);
+    let framing = |c: &Clip| (c.info.width, c.info.height, c.info.crop);
+    let uniform = clips.iter().all(|c| framing(c) == framing(last));
     let mut args: Vec<OsString> = vec!["-y".into()];
-    match filter.as_deref() {
-        None if same_size => {
-            args.extend(input_args(&parts)?);
-            args.extend(["-c", "copy"].map(OsString::from));
+    if !uniform {
+        args.extend(encode_args(settings, &parts, shown_size(last), &filters));
+    } else {
+        args.extend(input_args(&parts)?);
+        match filters.last().and_then(Option::as_deref) {
+            Some(crop) => args.extend(crop_args(settings, crop)),
+            None => args.extend(["-c", "copy"].map(OsString::from)),
         }
-        Some(crop) if same_size => {
-            args.extend(input_args(&parts)?);
-            args.extend(crop_args(settings, crop));
-        }
-        _ => args.extend(encode_args(settings, &parts, size, filter.as_deref())),
     }
     args.extend(["-movflags", "+faststart"].map(OsString::from));
     args.push(output.into());
@@ -95,6 +94,22 @@ pub fn trim(
     args.extend(["-movflags", "+faststart"].map(OsString::from));
     args.push(output.into());
     ffmpeg::run(&settings.ffmpeg, &args)
+}
+
+fn shown_size(clip: &Clip) -> (u32, u32) {
+    let inside = |length: u32, start: f64, ratio: f64| {
+        let half = f64::from(length) / 2.0;
+        let first = (half * start - 0.001).ceil();
+        let end = (half * (start + ratio) + 0.001).floor();
+        (end - first) as u32 * 2
+    };
+    let (x, y, width, height) = clip.info.crop.map_or((0.0, 0.0, 1.0, 1.0), |crop| {
+        (crop.x, crop.y, crop.width, crop.height)
+    });
+    (
+        inside(clip.info.width, x, width),
+        inside(clip.info.height, y, height),
+    )
 }
 
 fn seconds(time: Duration) -> OsString {
@@ -160,21 +175,21 @@ fn encode_args(
     settings: &EncodeSettings,
     parts: &Parts,
     (width, height): (u32, u32),
-    crop: Option<&str>,
+    crops: &[Option<String>],
 ) -> Vec<OsString> {
     let mut args = Vec::new();
     let mut graph = String::new();
     let mut inputs = String::new();
-    for (index, file) in parts.files.iter().enumerate() {
+    for (index, (file, crop)) in parts.files.iter().zip(crops).enumerate() {
         args.extend([OsString::from("-i"), file.into()]);
+        let crop = crop.as_deref().unwrap_or("null");
         graph += &format!(
-            "[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[v{index}];"
+            "[{index}:v]{crop},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[v{index}];"
         );
         inputs += &format!("[v{index}][{index}:a]");
     }
     let count = parts.files.len();
-    graph += &format!("{inputs}concat=n={count}:v=1:a=1[joined][a];");
-    graph += &format!("[joined]{}[v]", crop.unwrap_or("null"));
+    graph += &format!("{inputs}concat=n={count}:v=1:a=1[v][a]");
     args.extend(
         [
             "-filter_complex",

@@ -1,26 +1,14 @@
 use rayon::prelude::*;
 
 use crate::frame::same_size;
+use crate::sample::{Axis, Layer, Sample};
+use crate::seam::{self, Blend, Cut};
 use crate::{Frame, Placement, StitchError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Background,
     Seam,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Layer {
-    frame: usize,
-    left: i64,
-    top: i64,
-}
-
-#[derive(Debug)]
-struct Cut {
-    layer: usize,
-    first: i64,
-    at: Vec<i64>,
 }
 
 pub struct Canvas {
@@ -31,13 +19,7 @@ pub struct Canvas {
     height: usize,
     sideways: bool,
     cuts: Vec<Cut>,
-    seam: bool,
-}
-
-#[derive(Clone, Copy)]
-struct Sample {
-    color: [u8; 3],
-    fixed: bool,
+    base: Option<usize>,
 }
 
 impl Canvas {
@@ -57,25 +39,20 @@ impl Canvas {
         if !valid {
             return Err(StitchError::NothingPlaced);
         }
-        let snapped: Vec<(usize, i64, i64)> = placements
-            .iter()
-            .map(|p| (p.frame, p.x.round() as i64, p.y.round() as i64))
-            .collect();
-        let left = snapped.iter().map(|p| p.1).min().unwrap_or(0);
-        let top = snapped.iter().map(|p| p.2).min().unwrap_or(0);
-        let right = snapped.iter().map(|p| p.1).max().unwrap_or(0);
-        let bottom = snapped.iter().map(|p| p.2).max().unwrap_or(0);
-        let width = (right - left) as usize + frames[0].width();
-        let height = (bottom - top) as usize + frames[0].height();
+        let (left, right) = span(placements.iter().map(|p| p.x));
+        let (top, bottom) = span(placements.iter().map(|p| p.y));
+        let (across, down) = (frames[0].width(), frames[0].height());
+        let width = (right - left).round() as usize + across;
+        let height = (bottom - top).round() as usize + down;
         if width > LARGEST_SIDE || height > LARGEST_SIDE {
             return Err(StitchError::NothingPlaced);
         }
-        let layers = snapped
-            .into_iter()
-            .map(|(frame, x, y)| Layer {
-                frame,
-                left: x - left,
-                top: y - top,
+        let layers = placements
+            .iter()
+            .map(|p| Layer {
+                frame: p.frame,
+                across: Axis::new(p.x - left, across),
+                down: Axis::new(p.y - top, down),
             })
             .collect();
         let mut canvas = Self {
@@ -86,7 +63,7 @@ impl Canvas {
             height,
             sideways: right - left >= bottom - top,
             cuts: Vec::new(),
-            seam: false,
+            base: None,
         };
         match mode {
             Mode::Background => {}
@@ -100,17 +77,11 @@ impl Canvas {
     }
 
     fn sample(&self, layer: &Layer, x: i64, y: i64) -> Option<Sample> {
-        let frame = &self.frames[layer.frame];
-        let (u, v) = (x - layer.left, y - layer.top);
-        let inside =
-            u >= 0 && v >= 0 && (u as usize) < frame.width() && (v as usize) < frame.height();
-        inside.then(|| {
-            let (u, v) = (u as usize, v as usize);
-            Sample {
-                color: frame.pixel(u, v),
-                fixed: self.fixed[v * frame.width() + u],
-            }
-        })
+        layer.sample(&self.frames[layer.frame], &self.fixed, x, y)
+    }
+
+    fn corner(layer: &Layer) -> (i64, i64) {
+        (layer.across.start(), layer.down.start())
     }
 
     fn median(&self, x: i64, y: i64, scratch: &mut Vec<Sample>) -> Option<[u8; 3]> {
@@ -133,13 +104,21 @@ impl Canvas {
     }
 
     fn cut_seams(&mut self) {
-        self.seam = true;
-        let mut order: Vec<usize> = (0..self.layers.len()).collect();
-        order.sort_by_key(|i| {
-            let layer = self.layers[*i];
-            (self.axis(layer.left, layer.top).0, *i)
-        });
-        let cuts = order
+        let mut order: Vec<(usize, i64)> = self
+            .layers
+            .iter()
+            .enumerate()
+            .map(|(index, layer)| {
+                let (x, y) = Self::corner(layer);
+                (index, self.axis(x, y).0)
+            })
+            .collect();
+        order.sort_by_key(|(index, along)| (*along, *index));
+        let (width, height) = (self.frames[0].width(), self.frames[0].height());
+        let length = if self.sideways { width } else { height };
+        let keys = seam::keys(&order, length);
+        self.base = keys.first().copied();
+        let cuts = keys
             .windows(2)
             .map(|pair| self.cut_between(pair[0], pair[1]))
             .collect();
@@ -150,8 +129,10 @@ impl Canvas {
         let (old, new) = (self.layers[before], self.layers[after]);
         let frame = &self.frames[0];
         let (long, across) = self.axis(frame.width() as i64, frame.height() as i64);
-        let (old_along, old_cross) = self.axis(old.left, old.top);
-        let (along, cross) = self.axis(new.left, new.top);
+        let (old_left, old_top) = Self::corner(&old);
+        let (left, top) = Self::corner(&new);
+        let (old_along, old_cross) = self.axis(old_left, old_top);
+        let (along, cross) = self.axis(left, top);
         let first = cross.max(old_cross);
         let last = (cross + across).min(old_cross + across);
         let (from, to) = (along, (old_along + long).min(along + long));
@@ -204,27 +185,57 @@ impl Canvas {
         }
     }
 
-    fn owner(&self, x: i64, y: i64) -> Option<Sample> {
+    fn seamed(&self, x: i64, y: i64) -> Option<[u8; 3]> {
+        let base = self.base?;
         let (along, cross) = self.axis(x, y);
-        let past = |cut: &Cut| {
-            let line = (cross - cut.first).clamp(0, cut.at.len() as i64 - 1);
-            along >= cut.at[line as usize]
-        };
-        let chosen = self
+        let mut blend = Blend::default();
+        let newest_first = self
             .cuts
             .iter()
             .rev()
-            .filter(|cut| past(cut))
-            .find_map(|cut| self.sample(&self.layers[cut.layer], x, y));
-        chosen.filter(|s| !s.fixed)
+            .map(|cut| (cut.layer, cut.weight(along, cross)))
+            .chain([(base, 1.0)]);
+        for (layer, weight) in newest_first {
+            if weight <= 0.0 {
+                continue;
+            }
+            let found = self.sample(&self.layers[layer], x, y);
+            if let Some(sample) = found.filter(|s| !s.fixed) {
+                blend.under(sample, weight);
+            }
+            if blend.full() {
+                break;
+            }
+        }
+        blend.color()
     }
 
-    fn pixel(&self, x: i64, y: i64, scratch: &mut Vec<Sample>) -> [u8; 4] {
-        let owned = self.seam.then(|| self.owner(x, y)).flatten();
-        let color = owned
-            .map(|s| s.color)
-            .or_else(|| self.median(x, y, scratch));
-        color.map_or([0; 4], |[r, g, b]| [r, g, b, 255])
+    fn pixel(&self, x: i64, y: i64, scratch: &mut Vec<Sample>) -> Option<[u8; 3]> {
+        self.seamed(x, y).or_else(|| self.median(x, y, scratch))
+    }
+
+    fn block(&self, x: i64, y: i64, step: usize, scratch: &mut Vec<Sample>) -> [u8; 4] {
+        const SAMPLES: usize = 4;
+        let count = step.min(SAMPLES);
+        let offset = |i: usize| (i * step / count) as i64;
+        let (mut total, mut covered) = ([0_u32; 3], 0);
+        for row in 0..count {
+            for column in 0..count {
+                let at = (x + offset(column), y + offset(row));
+                let Some(color) = self.pixel(at.0, at.1, scratch) else {
+                    continue;
+                };
+                for (sum, value) in total.iter_mut().zip(color) {
+                    *sum += u32::from(value);
+                }
+                covered += 1;
+            }
+        }
+        if covered == 0 {
+            return [0; 4];
+        }
+        let [r, g, b] = total.map(|sum| ((sum + covered / 2) / covered) as u8);
+        [r, g, b, 255]
     }
 
     pub fn render(
@@ -239,10 +250,16 @@ impl Canvas {
             .enumerate()
             .for_each_init(Vec::new, |scratch, (row, pixels)| {
                 for (column, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    *pixel =
-                        self.pixel((x + column * step) as i64, (y + row * step) as i64, scratch);
+                    let at = ((x + column * step) as i64, (y + row * step) as i64);
+                    *pixel = self.block(at.0, at.1, step, scratch);
                 }
             });
         rgba
     }
+}
+
+fn span(values: impl Iterator<Item = f64>) -> (f64, f64) {
+    values.fold((f64::MAX, f64::MIN), |(low, high), value| {
+        (low.min(value), high.max(value))
+    })
 }

@@ -52,7 +52,7 @@ impl VideoSource for MacVideo {
     }
 }
 
-fn configuration((width, height): (u32, u32)) -> SCStreamConfiguration {
+pub(crate) fn configuration((width, height): (u32, u32)) -> SCStreamConfiguration {
     SCStreamConfiguration::new()
         .with_width(width)
         .with_height(height)
@@ -61,6 +61,7 @@ fn configuration((width, height): (u32, u32)) -> SCStreamConfiguration {
         .with_color_space_name(color_space::SRGB)
         .with_minimum_frame_interval(&CMTime::new(1, 60))
         .with_shows_cursor(false)
+        .with_includes_child_windows(false)
 }
 
 #[derive(Default)]

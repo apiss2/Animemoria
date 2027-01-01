@@ -12,7 +12,7 @@ use objc2_quartz_core::CACurrentMediaTime;
 use screencapturekit::prelude::*;
 
 use super::session::exists;
-use super::{find, platform, shareable};
+use super::{ACCESS, find, platform, shareable};
 use crate::{
     CaptureError, Desktop, Process, RecentPids, WindowGeometry, WindowInfo, application_processes,
     audio_output_pids, full_rect, mark, owners_of,
@@ -61,6 +61,10 @@ impl Desktop for MacDesktop {
 
     fn now(&self) -> Result<Duration, CaptureError> {
         Duration::try_from_secs_f64(CACurrentMediaTime()).map_err(platform)
+    }
+
+    fn retry_access(&self) {
+        ACCESS.retry();
     }
 }
 

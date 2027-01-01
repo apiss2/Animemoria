@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crate::{ClipInfo, FragmentRing, MediaError, RingError};
+use crate::{ClipInfo, CropRatio, FragmentRing, MediaError, RingError};
 
 struct State {
     ring: FragmentRing,
@@ -29,6 +29,10 @@ impl Shared {
 
     pub fn begin_segment(&self, offset: Duration, width: u32, height: u32) {
         self.state().ring.begin_segment(offset, width, height);
+    }
+
+    pub fn reframe(&self, crop: Option<CropRatio>) {
+        self.state().ring.reframe(crop);
     }
 
     pub fn open(&self) {

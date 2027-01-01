@@ -134,7 +134,7 @@ impl Seen {
                     layout: format.layout,
                     pixels: pixels.as_slice().into(),
                 });
-                recorder.push_video(at, format, pixels).unwrap();
+                recorder.push_video(at, format, pixels, None).unwrap();
             }
             CaptureEvent::Audio { at, samples } => {
                 self.peak = samples
@@ -170,7 +170,7 @@ fn hardware() -> VideoEncoder {
 
 fn save(recorder: &Recorder, encoder: VideoEncoder, output: &Path) -> Vec<Clip> {
     let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
-    export(&settings(encoder), &clips, None, output).unwrap();
+    export(&settings(encoder), &clips, output).unwrap();
     println!("saved {} segments to {}", clips.len(), output.display());
     clips
 }
@@ -187,7 +187,7 @@ fn save_while_recording(
     let waiting = thread::spawn(move || (requested.wait(WAIT).unwrap(), started.elapsed()));
     live.record(recorder, SECOND * 3, seen);
     let (clips, waited) = waiting.join().unwrap();
-    export(&settings(encoder), &clips, None, output).unwrap();
+    export(&settings(encoder), &clips, output).unwrap();
     println!("saved while recording after waiting {waited:?}");
     assert_eq!(clips.len(), 1);
     assert!(waited < SECOND * 2);

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use animemoria_core::Action;
 use animemoria_daemon::{
-    Browser, Command, InvalidArguments, Layout, TrayItem, command, shortcut_conflict,
+    Browser, Command, InvalidArguments, Layout, TrayItem, TrayPicture, command, shortcut_conflict,
 };
 
 #[test]
@@ -94,4 +94,39 @@ fn names_the_shortcuts_another_program_holds() {
         shortcut_conflict(&wanted, &[Action::SaveReplay]),
         "他のアプリが使用中です: Ctrl+Shift+R"
     );
+}
+
+#[test]
+fn each_tray_icon_is_one_color_on_a_clear_background() {
+    for (png, size, color) in [
+        (
+            include_bytes!("../../../../assets/tray-macos.png").as_slice(),
+            36,
+            [0, 0, 0],
+        ),
+        (
+            include_bytes!("../../../../assets/tray-windows.png").as_slice(),
+            32,
+            [255, 107, 26],
+        ),
+    ] {
+        let picture = TrayPicture::decode(png).unwrap();
+        assert_eq!((picture.width, picture.height), (size, size));
+        assert_eq!(picture.rgba.len(), (size * size * 4) as usize);
+        let pixels = picture.rgba.as_chunks::<4>().0;
+        assert_eq!(pixels[0][3], 0);
+        assert!(pixels.iter().any(|pixel| pixel[3] == 255));
+        assert!(
+            pixels
+                .iter()
+                .filter(|pixel| pixel[3] == 255)
+                .all(|pixel| pixel[..3] == color)
+        );
+    }
+}
+
+#[test]
+fn a_tray_icon_that_is_not_a_picture_is_refused() {
+    assert!(TrayPicture::decode(b"").is_err());
+    assert!(TrayPicture::decode(b"not a picture").is_err());
 }

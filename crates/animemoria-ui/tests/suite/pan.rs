@@ -3,6 +3,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use animemoria_core::PixelRect;
 use animemoria_ipc::Tools;
 use animemoria_stitch::Mode;
 use animemoria_ui::{EditError, PanSource, PanView, Video, compose_pan, extract};
@@ -79,10 +80,12 @@ fn a_composite_is_viewed_switched_between_two_modes_and_saved() {
     let mut composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let (width, height) = composite.size();
 
-    let view = composite.whole((300, 200));
-    let preview = composite.shown(view, (300, 200));
+    let all = composite.crop().rect();
+    let view = composite.whole(all, (300, 200));
+    let preview = composite.shown(all, view, (300, 200));
     assert!(preview.width <= 300 && preview.height <= 200);
     let close = composite.shown(
+        all,
         PanView {
             x: width - 100,
             y: 0,
@@ -92,20 +95,48 @@ fn a_composite_is_viewed_switched_between_two_modes_and_saved() {
     );
     assert_eq!((close.width, close.height), (100, 200));
 
-    assert_eq!(composite.mode(), Mode::Background);
-    let background = composite.pixels();
-    composite.use_mode(Mode::Seam).unwrap();
     assert_eq!(composite.mode(), Mode::Seam);
-    assert_eq!(composite.size(), (width, height));
+    let seamed = composite.pixels(all);
     composite.use_mode(Mode::Background).unwrap();
-    assert_eq!(composite.pixels(), background);
+    assert_eq!(composite.mode(), Mode::Background);
+    assert_eq!(composite.size(), (width, height));
+    composite.use_mode(Mode::Seam).unwrap();
+    assert_eq!(composite.pixels(all), seamed);
 
     let path = directory.path().join("edited").join("pan.png");
     let mut last = 0.0;
-    composite.save(&path, |done| last = done).unwrap();
+    composite.save(&path, all, |done| last = done).unwrap();
     assert_eq!(last, 1.0);
     assert!(path.exists());
-    assert_eq!(background.rgb.len(), width * height * 3);
+    assert_eq!(seamed.rgb.len(), width * height * 3);
+
+    let part = PixelRect {
+        x: 101,
+        y: 20,
+        width: 257,
+        height: 300,
+    };
+    let cut = composite.pixels(part);
+    assert_eq!((cut.width, cut.height), (257, 300));
+    let row = |picture: &[u8], across: usize, x: usize, y: usize| {
+        picture[(y * across + x) * 3..][..257 * 3].to_vec()
+    };
+    for y in [0, 150, 299] {
+        assert_eq!(
+            row(&cut.rgb, 257, 0, y),
+            row(&seamed.rgb, width, 101, 20 + y)
+        );
+    }
+    let cropped = directory.path().join("part.png");
+    composite.save(&cropped, part, |_| {}).unwrap();
+    let file = std::io::BufReader::new(std::fs::File::open(&cropped).unwrap());
+    let reader = png::Decoder::new(file).read_info().unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (257, 300));
+    let beyond = PixelRect {
+        x: width as u32,
+        ..part
+    };
+    assert!(composite.save(&cropped, beyond, |_| {}).is_err());
 }
 
 #[test]
@@ -114,7 +145,9 @@ fn a_range_with_a_cut_is_saved_without_confirmation() {
     let edit = open("mp4");
     let composite = compose_pan(extract(&tools(), &PanSource::new(&edit)).unwrap()).unwrap();
     let path = directory.path().join("cut.png");
-    composite.save(&path, |_| {}).unwrap();
+    composite
+        .save(&path, composite.crop().rect(), |_| {})
+        .unwrap();
     assert!(path.exists());
 }
 
