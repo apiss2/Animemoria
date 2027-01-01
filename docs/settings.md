@@ -4,7 +4,6 @@
 | 項目 | 内容 |
 | --- | --- |
 | 保存先 | 画像と動画を保存するフォルダ。入力するか、「選択…」で選びます |
-| 比率 | 撮影の切り出し方 (自動 / 16:9 / 4:3 / なし) |
 | 外観 | ライト / ダーク (初期値) |
 | 撮影後に編集 | 撮影するたびに編集画面を開く |
 | 保存時に元をゴミ箱へ | 撮影を編集して保存した後、元のファイルをゴミ箱へ移動する (初期値はオン) |
@@ -52,7 +51,6 @@ animemoria-daemon --delete-telemetry
 | `candidate_seconds` | 差し替えられる前後の秒数 (`0.5` / `1.0` / `2.0` / `3.0`) | `1.0` |
 | `delete_source_on_save` | 編集して保存した後に元をゴミ箱へ移動 (`true` / `false`) | `true` |
 | `bitrate_mbps` | 動画のビットレート (`12` / `16` / `24` / `36` / `50`) | `16` |
-| `aspect` | `"auto"` / `"wide"` / `"standard"` / `"uncropped"` | `"auto"` |
 | `edit_mode` | `"later"` / `"immediately"` (撮影後に編集) | `"later"` |
 | `theme` | `"light"` / `"dark"` | `"dark"` |
 | `telemetry_enabled` | 匿名統計の送信 (`true` / `false`) | `true` |

@@ -1,4 +1,4 @@
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings};
+use animemoria_core::{Action, Appearance, EditMode, Settings};
 use animemoria_ui::{Form, FormError};
 
 fn form() -> Form {
@@ -12,7 +12,6 @@ fn an_untouched_form_keeps_the_settings() {
         record_lead_seconds: 3,
         replay_seconds: 60,
         edit_mode: EditMode::Immediately,
-        aspect: AspectSetting::Standard,
         theme: Appearance::Light,
         candidate_seconds: 3.0,
         delete_source_on_save: false,

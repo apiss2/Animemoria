@@ -67,7 +67,7 @@ impl Resident {
         };
         let geometry = self.platform.desktop.geometry(window).ok();
         let video = self.video_box(window);
-        let region = region(&frame, geometry, video.as_ref(), self.settings.aspect);
+        let region = region(&frame, geometry, video.as_ref());
         self.shots.taken += 1;
         let ticket = self.shots.taken;
         let path = self.reserve("png", window);

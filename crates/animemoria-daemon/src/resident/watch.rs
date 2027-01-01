@@ -5,7 +5,7 @@ use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
 use animemoria_core::{
-    AspectSetting, DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
+    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
 };
 use animemoria_ipc::VideoBox;
 use animemoria_media::{
@@ -30,7 +30,7 @@ impl Capturing {
 }
 
 pub(crate) struct Framed {
-    pub key: (u32, u32, Option<VideoBox>, AspectSetting),
+    pub key: (u32, u32, Option<VideoBox>),
     pub crop: Option<CropRatio>,
 }
 

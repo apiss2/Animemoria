@@ -13,18 +13,10 @@ struct Fields {
     bitrate: Signal<u32>,
     candidates: Signal<f64>,
     replacing: Signal<bool>,
-    aspect: Signal<usize>,
     immediately: Signal<bool>,
     theme: Signal<usize>,
     statistics: Signal<bool>,
     shortcuts: [Signal<String>; 2],
-}
-
-fn aspect_of(form: &Form) -> usize {
-    Form::ASPECTS
-        .iter()
-        .position(|(aspect, _)| *aspect == form.aspect)
-        .unwrap_or(0)
 }
 
 fn theme_of(form: &Form) -> usize {
@@ -48,7 +40,6 @@ impl Fields {
             bitrate: signal(form.bitrate_mbps),
             candidates: signal(form.candidate_seconds),
             replacing: signal(form.delete_source_on_save),
-            aspect: signal(aspect_of(form)),
             immediately: signal(form.edit_immediately),
             theme: signal(theme_of(form)),
             statistics: signal(form.telemetry_enabled),
@@ -65,7 +56,6 @@ impl Fields {
             self.bitrate.set(form.bitrate_mbps);
             self.candidates.set(form.candidate_seconds);
             self.replacing.set(form.delete_source_on_save);
-            self.aspect.set(aspect_of(form));
             self.immediately.set(form.edit_immediately);
             self.theme.set(theme_of(form));
             self.statistics.set(form.telemetry_enabled);
@@ -82,7 +72,6 @@ impl Fields {
             bitrate_mbps: self.bitrate.get(),
             candidate_seconds: self.candidates.get(),
             delete_source_on_save: self.replacing.get(),
-            aspect: Form::ASPECTS[self.aspect.get()].0,
             edit_immediately: self.immediately.get(),
             theme: Form::APPEARANCES[self.theme.get()].0,
             telemetry_enabled: self.statistics.get(),
@@ -312,10 +301,6 @@ fn capturing(fields: Fields) -> Div {
         "撮影・録画",
         [
             folder(fields),
-            row(
-                named("比率"),
-                segments(fields.aspect, Form::ASPECTS.map(|(_, label)| label)),
-            ),
             candidates(fields.candidates),
             length(fields),
             bitrate(fields.bitrate),

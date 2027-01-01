@@ -1,4 +1,4 @@
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, EditMode, Settings, SettingsError};
 
 fn parse(text: &str) -> Result<Settings, SettingsError> {
     Settings::from_toml(text)
@@ -11,7 +11,6 @@ fn defaults_match_the_specification() {
     assert_eq!(settings.delay_seconds, 0.15);
     assert_eq!(settings.replay_seconds, 15);
     assert_eq!(settings.bitrate_mbps, 16);
-    assert_eq!(settings.aspect, AspectSetting::Auto);
     assert_eq!(settings.edit_mode, EditMode::Later);
     assert_eq!(settings.theme, Appearance::Dark);
     assert_eq!(Appearance::default(), Appearance::Dark);
@@ -108,7 +107,7 @@ fn frames_are_kept_for_both_sides_of_the_window_and_the_delay() {
 fn rejects_unknown_keys_and_broken_text() {
     for text in [
         "replay = 10",
-        "aspect = \"cinema\"",
+        "aspect = \"auto\"",
         "replay_seconds =",
         "copy_to_clipboard = false",
         "theme = \"sepia\"",
@@ -137,7 +136,6 @@ fn saves_and_loads_the_same_settings() {
     assert_eq!(Settings::load(&path).unwrap(), Settings::default());
     let mut settings = Settings {
         save_root: "captures".into(),
-        aspect: AspectSetting::Standard,
         edit_mode: EditMode::Immediately,
         theme: Appearance::Dark,
         ..Settings::default()

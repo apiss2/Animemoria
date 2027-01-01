@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, EditMode, Settings, SettingsError};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -23,7 +23,6 @@ pub struct Form {
     pub bitrate_mbps: u32,
     pub candidate_seconds: f64,
     pub delete_source_on_save: bool,
-    pub aspect: AspectSetting,
     pub edit_immediately: bool,
     pub theme: Appearance,
     pub telemetry_enabled: bool,
@@ -36,13 +35,6 @@ impl Form {
         (Action::SaveReplay, "リプレイ保存"),
     ];
 
-    pub const ASPECTS: [(AspectSetting, &'static str); 4] = [
-        (AspectSetting::Auto, "自動"),
-        (AspectSetting::Wide, "16:9"),
-        (AspectSetting::Standard, "4:3"),
-        (AspectSetting::Uncropped, "なし"),
-    ];
-
     pub const APPEARANCES: [(Appearance, &'static str); 2] =
         [(Appearance::Light, "ライト"), (Appearance::Dark, "ダーク")];
 
@@ -53,7 +45,6 @@ impl Form {
             bitrate_mbps: settings.bitrate_mbps,
             candidate_seconds: settings.candidate_seconds,
             delete_source_on_save: settings.delete_source_on_save,
-            aspect: settings.aspect,
             edit_immediately: settings.edit_mode == EditMode::Immediately,
             theme: settings.theme,
             telemetry_enabled: settings.telemetry_enabled,
@@ -85,7 +76,6 @@ impl Form {
             bitrate_mbps: self.bitrate_mbps,
             candidate_seconds: self.candidate_seconds,
             delete_source_on_save: self.delete_source_on_save,
-            aspect: self.aspect,
             edit_mode,
             theme: self.theme,
             telemetry_enabled: self.telemetry_enabled,

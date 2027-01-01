@@ -1,7 +1,6 @@
 use animemoria_capture::WindowGeometry;
 use animemoria_core::{
-    AspectMode, AspectSetting, PixelRect, Size, VideoElement, crop, detect_content,
-    video_content_rect, viewport_origin,
+    PixelRect, Size, VideoElement, crop, detect_content, video_content_rect, viewport_origin,
 };
 use animemoria_ipc::VideoBox;
 use animemoria_media::{CropRatio, PixelLayout, RawFrame};
@@ -10,7 +9,6 @@ pub fn region(
     frame: &RawFrame,
     geometry: Option<WindowGeometry>,
     element: Option<&VideoBox>,
-    aspect: AspectSetting,
 ) -> PixelRect {
     let size = Size {
         width: frame.width,
@@ -31,7 +29,7 @@ pub fn region(
         .and_then(|(element, geometry)| placed(size, geometry, element))
         .or_else(|| content(frame, shown))
         .unwrap_or(shown);
-    crop(size, video, mode(aspect)).unwrap_or(whole)
+    crop(size, video).unwrap_or(whole)
 }
 
 fn placed(size: Size, geometry: WindowGeometry, element: &VideoBox) -> Option<PixelRect> {
@@ -70,15 +68,6 @@ pub fn crop_ratio(region: PixelRect, width: u32, height: u32) -> Option<CropRati
         width: part(region.width, width),
         height: part(region.height, height),
     })
-}
-
-fn mode(aspect: AspectSetting) -> AspectMode {
-    match aspect {
-        AspectSetting::Auto => AspectMode::Auto,
-        AspectSetting::Wide => AspectMode::Wide,
-        AspectSetting::Standard => AspectMode::Standard,
-        AspectSetting::Uncropped => AspectMode::Uncropped,
-    }
 }
 
 fn clip(rect: PixelRect, size: Size) -> Option<PixelRect> {

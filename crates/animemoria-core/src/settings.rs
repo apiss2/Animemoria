@@ -33,15 +33,6 @@ pub enum SettingsError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AspectSetting {
-    Auto,
-    Wide,
-    Standard,
-    Uncropped,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum EditMode {
     Later,
     Immediately,
@@ -72,7 +63,6 @@ pub struct Settings {
     pub candidate_seconds: f64,
     pub delete_source_on_save: bool,
     pub bitrate_mbps: u32,
-    pub aspect: AspectSetting,
     pub edit_mode: EditMode,
     pub theme: Appearance,
     pub telemetry_enabled: bool,
@@ -96,7 +86,6 @@ impl Default for Settings {
             candidate_seconds: 1.0,
             delete_source_on_save: true,
             bitrate_mbps: 16,
-            aspect: AspectSetting::Auto,
             edit_mode: EditMode::Later,
             theme: Appearance::Dark,
             telemetry_enabled: true,
