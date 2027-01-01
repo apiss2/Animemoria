@@ -183,17 +183,19 @@ fn shrink(
 }
 
 fn ring(painting: &w::HDC, side: i32, spun: Duration) -> w::SysResult<()> {
+    let whole = w::RECT {
+        left: 0,
+        top: 0,
+        right: side,
+        bottom: side,
+    };
+    clear(painting, whole)?;
+    dots(painting, side, spun)
+}
+
+fn dots(painting: &w::HDC, side: i32, spun: Duration) -> w::SysResult<()> {
     const DOTS: u32 = 8;
     const TURN: f64 = 1.0;
-    clear(
-        painting,
-        w::RECT {
-            left: 0,
-            top: 0,
-            right: side,
-            bottom: side,
-        },
-    )?;
     let pen = w::HPEN::GetStockObject(co::STOCK_PEN::NULL)?;
     let _pen = painting.SelectObject(&pen)?;
     let (centre, radius) = (f64::from(side) / 2.0, side / 9);
