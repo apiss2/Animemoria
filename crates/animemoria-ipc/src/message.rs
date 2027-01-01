@@ -18,6 +18,9 @@ pub enum Message {
     UpdateSettings {
         toml: String,
     },
+    HoldShortcuts {
+        held: bool,
+    },
     GetState,
     GetCaptures,
     Captures {

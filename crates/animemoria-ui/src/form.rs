@@ -40,7 +40,7 @@ impl Form {
         (AspectSetting::Auto, "自動"),
         (AspectSetting::Wide, "16:9"),
         (AspectSetting::Standard, "4:3"),
-        (AspectSetting::Uncropped, "切り出しなし"),
+        (AspectSetting::Uncropped, "なし"),
     ];
 
     pub const APPEARANCES: [(Appearance, &'static str); 2] =

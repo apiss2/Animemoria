@@ -15,11 +15,16 @@ fn defaults_match_the_specification() {
     assert_eq!(settings.edit_mode, EditMode::Later);
     assert_eq!(settings.theme, Appearance::Dark);
     assert_eq!(Appearance::default(), Appearance::Dark);
+    let primary = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Ctrl"
+    };
     assert_eq!(
         settings.shortcuts,
         [
-            (Action::Screenshot, "Ctrl+Shift+S".to_owned()),
-            (Action::SaveReplay, "Ctrl+Shift+R".to_owned()),
+            (Action::Screenshot, format!("{primary}+Shift+S")),
+            (Action::SaveReplay, format!("{primary}+Shift+R")),
         ]
         .into()
     );

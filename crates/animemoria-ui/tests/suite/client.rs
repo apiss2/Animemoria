@@ -2,7 +2,7 @@ use std::thread;
 
 use animemoria_core::Settings;
 use animemoria_ipc::{Endpoint, Message, Server};
-use animemoria_ui::{Client, ClientError};
+use animemoria_ui::{Client, ClientError, Form};
 
 fn answering(name: &str, answers: Vec<Message>) -> Client {
     let endpoint = Endpoint::new(&format!("animemoria-ui-{name}-{}", std::process::id()));
@@ -65,4 +65,46 @@ fn reports_refusals_and_unexpected_answers() {
 fn reports_a_resident_program_that_is_not_running() {
     let client = Client::new(Endpoint::new("animemoria-ui-nobody"));
     assert!(matches!(client.settings(), Err(ClientError::Connection(_))));
+}
+
+#[test]
+fn commits_only_a_form_that_changes_the_settings() {
+    let toml = Settings::default().to_toml().unwrap();
+    let current = || Message::CurrentSettings { toml: toml.clone() };
+    let client = answering(
+        "commit",
+        vec![
+            current(),
+            current(),
+            Message::Accepted,
+            current(),
+            Message::Rejected {
+                reason: "使用中".into(),
+            },
+            current(),
+        ],
+    );
+    let untouched = Form::new(&Settings::default());
+    assert_eq!(client.commit(&untouched), Ok(None));
+    let edited = Form {
+        bitrate_mbps: 24,
+        ..untouched.clone()
+    };
+    assert_eq!(client.commit(&edited).unwrap().unwrap().bitrate_mbps, 24);
+    assert_eq!(client.commit(&edited), Err("使用中".to_owned()));
+    let emptied = Form {
+        save_root: " ".into(),
+        ..untouched
+    };
+    assert_eq!(client.commit(&emptied), Err("保存先が空です".to_owned()));
+}
+
+#[test]
+fn holds_the_shortcuts() {
+    let client = answering("hold", vec![Message::Accepted, Message::SettingsChanged]);
+    client.hold_shortcuts(true).unwrap();
+    assert!(matches!(
+        client.hold_shortcuts(false),
+        Err(ClientError::Unexpected)
+    ));
 }

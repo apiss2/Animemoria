@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use animemoria_core::{ReplayState, Settings};
 use animemoria_ipc::{Message, ResidentState, Screen};
 use animemoria_media::Recorder;
@@ -18,6 +20,9 @@ impl Resident {
                 |toml| Ok(Message::CurrentSettings { toml }),
             ),
             Message::UpdateSettings { toml } => self.update(&toml).map(|()| Message::Accepted),
+            Message::HoldShortcuts { held } => {
+                self.suspend_shortcuts(held).map(|()| Message::Accepted)
+            }
             Message::SettingsChanged => self.reload().map(|()| Message::Accepted),
             Message::ShowEditor { capture } => {
                 match capture {
@@ -57,6 +62,15 @@ impl Resident {
         self.register(&next)?;
         self.adopt(next);
         Ok(())
+    }
+
+    fn suspend_shortcuts(&mut self, held: bool) -> Result<(), String> {
+        let wanted = if held {
+            BTreeMap::new()
+        } else {
+            self.settings.shortcuts.clone()
+        };
+        self.shell.shortcuts.register(&wanted)
     }
 
     fn register(&mut self, next: &Settings) -> Result<(), String> {

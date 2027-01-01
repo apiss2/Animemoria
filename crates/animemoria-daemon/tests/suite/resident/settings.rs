@@ -90,3 +90,19 @@ fn an_unrelated_change_is_accepted_while_a_shortcut_is_taken() {
     let toml = next.to_toml().unwrap();
     assert_eq!(rig.ask(Message::UpdateSettings { toml }), Message::Accepted);
 }
+
+#[test]
+fn shortcuts_are_released_while_held_and_restored_afterwards() {
+    let mut rig = Rig::new(Vec::new());
+    let held = Message::HoldShortcuts { held: true };
+    let released = Message::HoldShortcuts { held: false };
+    assert_eq!(rig.ask(held), Message::Accepted);
+    assert_eq!(rig.ask(released.clone()), Message::Accepted);
+    let registrations = rig.seen().registrations.clone();
+    assert_eq!(
+        registrations[1..],
+        [Default::default(), Settings::default().shortcuts]
+    );
+    rig.seen().refuse_shortcuts = true;
+    assert!(matches!(rig.ask(released), Message::Rejected { .. }));
+}

@@ -58,9 +58,8 @@ fn explains_what_cannot_be_applied() {
     );
 
     let mut twice = form();
-    twice
-        .shortcuts
-        .insert(Action::SaveReplay, "Ctrl+Shift+S".into());
+    let screenshot = twice.shortcuts[&Action::Screenshot].clone();
+    twice.shortcuts.insert(Action::SaveReplay, screenshot);
     assert!(matches!(apply(twice), Err(FormError::DuplicateShortcut(_))));
 
     let long = Form {

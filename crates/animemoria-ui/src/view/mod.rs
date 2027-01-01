@@ -16,17 +16,13 @@ fn line() -> Div {
     div().flex().flex_row().items_center().gap(12.0_f32)
 }
 
-fn column() -> Div {
-    div().w_full().flex().flex_col().gap(10.0_f32)
-}
-
 fn anchored() -> Div {
     div().absolute().flex().pointer_events_none()
 }
 
 pub fn size(screen: &Screen) -> (i32, i32) {
     match screen {
-        Screen::Settings => (480, 456),
+        Screen::Settings => (480, 660),
         Screen::Capture(_) | Screen::File(_) => (960, 600),
     }
 }

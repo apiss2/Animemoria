@@ -9,6 +9,12 @@ use thiserror::Error;
 
 use crate::telemetry::is_telemetry_endpoint;
 
+const PRIMARY: &str = if cfg!(target_os = "macos") {
+    "Cmd"
+} else {
+    "Ctrl"
+};
+
 #[derive(Debug, Error)]
 pub enum SettingsError {
     #[error(transparent)]
@@ -77,11 +83,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let shortcuts = [
-            (Action::Screenshot, "Ctrl+Shift+S"),
-            (Action::SaveReplay, "Ctrl+Shift+R"),
+            (Action::Screenshot, format!("{PRIMARY}+Shift+S")),
+            (Action::SaveReplay, format!("{PRIMARY}+Shift+R")),
         ]
         .into_iter()
-        .map(|(action, keys)| (action, keys.to_owned()))
         .collect();
         Self {
             save_root: PathBuf::from("Animemoria"),
