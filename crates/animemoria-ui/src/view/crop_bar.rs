@@ -25,13 +25,12 @@ fn pixel_ratio() -> f64 {
     f64::from(window_scale().0) / 120.0
 }
 
-fn cursor(grip: Option<Grip>) -> CursorIcon {
+fn cursor(grip: Grip) -> CursorIcon {
     match grip {
-        Some(Grip::Corner { .. }) => CursorIcon::Crosshair,
-        Some(Grip::Left | Grip::Right) => CursorIcon::EwResize,
-        Some(Grip::Top | Grip::Bottom) => CursorIcon::NsResize,
-        Some(Grip::Move) => CursorIcon::Grab,
-        None => CursorIcon::Default,
+        Grip::Corner { .. } => CursorIcon::Crosshair,
+        Grip::Left | Grip::Right => CursorIcon::EwResize,
+        Grip::Top | Grip::Bottom => CursorIcon::NsResize,
+        Grip::Move => CursorIcon::Grab,
     }
 }
 
@@ -80,7 +79,7 @@ pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
                 .size_full()
                 .dyn_style(move |style| {
                     let grip = hovered.get().filter(|_| cropping.get());
-                    style.cursor(cursor(grip))
+                    style.cursor(grip.map_or(CursorIcon::Default, cursor))
                 })
                 .on_pointer_move(move |event| {
                     let area = (f64::from(event.rect.width), f64::from(event.rect.height));
