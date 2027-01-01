@@ -101,6 +101,20 @@ fn answers_with_an_error_while_the_resident_is_not_running() {
 }
 
 #[test]
+fn ends_when_a_running_resident_drops_the_connection() {
+    let endpoint = endpoint("dropped");
+    let server = Server::bind(&endpoint).unwrap();
+    let served = thread::spawn(move || drop(server.accept().unwrap()));
+    let input = stream(&[playback(true), playback(false)]);
+    let mut rest = &input[..];
+    let mut output = Vec::new();
+    relay(&mut rest, &mut output, endpoint).unwrap();
+    served.join().unwrap();
+    assert!(output.is_empty());
+    assert!(!rest.is_empty());
+}
+
+#[test]
 fn malformed_streams_are_rejected() {
     assert!(matches!(read(b""), Ok(None)));
     assert!(matches!(read(b"\x01\x00"), Err(MessageError::Truncated)));

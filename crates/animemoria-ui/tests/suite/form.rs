@@ -13,9 +13,9 @@ fn an_untouched_form_keeps_the_settings() {
         replay_seconds: 60,
         edit_mode: EditMode::Immediately,
         aspect: AspectSetting::Standard,
-        theme: Appearance::Dark,
+        theme: Appearance::Light,
         candidate_seconds: 3.0,
-        delete_source_on_save: true,
+        delete_source_on_save: false,
         ..Settings::default()
     };
     assert_eq!(Form::new(&settings).apply(&settings), Ok(settings));
@@ -28,8 +28,8 @@ fn slider_positions_are_rounded_to_stored_values() {
         replay_seconds: 29.6,
         bitrate_mbps: 24,
         candidate_seconds: 2.0,
-        delete_source_on_save: true,
-        theme: Appearance::Dark,
+        delete_source_on_save: false,
+        theme: Appearance::Light,
         ..form()
     };
     let applied = edited.apply(&Settings::default()).unwrap();
@@ -37,8 +37,8 @@ fn slider_positions_are_rounded_to_stored_values() {
     assert_eq!(applied.replay_seconds, 30);
     assert_eq!(applied.bitrate_mbps, 24);
     assert_eq!(applied.candidate_seconds, 2.0);
-    assert!(applied.delete_source_on_save);
-    assert_eq!(applied.theme, Appearance::Dark);
+    assert!(!applied.delete_source_on_save);
+    assert_eq!(applied.theme, Appearance::Light);
 }
 
 #[test]
@@ -99,10 +99,10 @@ fn the_statistics_switch_keeps_the_configured_endpoint() {
         ..Settings::default()
     };
     let edited = Form {
-        telemetry_enabled: true,
+        telemetry_enabled: false,
         ..Form::new(&current)
     };
     let applied = edited.apply(&current).unwrap();
-    assert!(applied.telemetry_enabled);
+    assert!(!applied.telemetry_enabled);
     assert_eq!(applied.telemetry_endpoint, current.telemetry_endpoint);
 }

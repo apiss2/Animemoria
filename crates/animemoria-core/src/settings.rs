@@ -44,8 +44,8 @@ pub enum EditMode {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {
-    #[default]
     Light,
+    #[default]
     Dark,
 }
 
@@ -89,12 +89,12 @@ impl Default for Settings {
             replay_seconds: 15,
             record_lead_seconds: 0,
             candidate_seconds: 1.0,
-            delete_source_on_save: false,
+            delete_source_on_save: true,
             bitrate_mbps: 16,
             aspect: AspectSetting::Auto,
             edit_mode: EditMode::Later,
-            theme: Appearance::Light,
-            telemetry_enabled: false,
+            theme: Appearance::Dark,
+            telemetry_enabled: true,
             telemetry_endpoint: None,
             shortcuts,
         }

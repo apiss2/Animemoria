@@ -69,17 +69,17 @@ struct Resident {
 }
 
 impl Resident {
-    fn ask(&mut self, request: &Message) -> Result<Message, IpcError> {
-        if let Some(answer) = self.connection.as_mut().map(|c| exchange(c, request))
-            && answer.is_ok()
-        {
-            return answer;
+    fn ask(&mut self, request: &Message) -> Result<Option<Message>, IpcError> {
+        if let Some(Ok(answer)) = self.connection.as_mut().map(|c| exchange(c, request)) {
+            return Ok(Some(answer));
         }
         self.connection = None;
         let mut connection = Connection::open(&self.endpoint)?;
-        let answer = exchange(&mut connection, request)?;
+        let Ok(answer) = exchange(&mut connection, request) else {
+            return Ok(None);
+        };
         self.connection = Some(connection);
-        Ok(answer)
+        Ok(Some(answer))
     }
 }
 
@@ -88,18 +88,19 @@ fn exchange(connection: &mut Connection, request: &Message) -> Result<Message, I
     connection.receive()?.ok_or(IpcError::Truncated)
 }
 
-fn answer(resident: &mut Resident, value: Value) -> Value {
+fn answer(resident: &mut Resident, value: Value) -> Option<Value> {
     let failed = |error: String| json!({"ok": false, "error": error});
     let request = match message(value) {
         Ok(request) => request,
-        Err(error) => return failed(error.to_string()),
+        Err(error) => return Some(failed(error.to_string())),
     };
-    match resident.ask(&request) {
-        Ok(Message::Accepted) => json!({"ok": true}),
-        Ok(Message::Rejected { reason }) => failed(reason),
-        Ok(_) => failed("unexpected answer".to_owned()),
+    Some(match resident.ask(&request) {
+        Ok(Some(Message::Accepted)) => json!({"ok": true}),
+        Ok(Some(Message::Rejected { reason })) => failed(reason),
+        Ok(Some(_)) => failed("unexpected answer".to_owned()),
+        Ok(None) => return None,
         Err(error) => failed(error.to_string()),
-    }
+    })
 }
 
 pub fn relay(
@@ -112,7 +113,10 @@ pub fn relay(
         connection: None,
     };
     while let Some(value) = read_message(input)? {
-        write_message(output, &answer(&mut resident, value))?;
+        let Some(reply) = answer(&mut resident, value) else {
+            break;
+        };
+        write_message(output, &reply)?;
     }
     Ok(())
 }

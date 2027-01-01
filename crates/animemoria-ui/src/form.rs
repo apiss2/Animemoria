@@ -32,7 +32,7 @@ pub struct Form {
 
 impl Form {
     pub const SHORTCUTS: [(Action, &'static str); 2] = [
-        (Action::Screenshot, "スクショ"),
+        (Action::Screenshot, "スクリーンショット"),
         (Action::SaveReplay, "リプレイ保存"),
     ];
 

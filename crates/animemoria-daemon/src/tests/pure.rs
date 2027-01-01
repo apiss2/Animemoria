@@ -47,10 +47,16 @@ fn picture(width: u32, height: u32, lit: PixelRect) -> RawFrame {
 }
 
 #[test]
-fn keeps_following_the_audible_window_while_another_gains_focus() {
-    let windows = [window(1, true, false), window(2, true, true)];
-    assert_eq!(choose_target(&windows, None, None, Some(1)), Some(1));
-    assert_eq!(choose_target(&windows, None, None, None), Some(2));
+fn the_front_window_outranks_the_followed_one_when_both_are_candidates() {
+    let audible = [window(1, true, false), window(2, true, true)];
+    assert_eq!(choose_target(&audible, None, None, Some(1)), Some(2));
+    let playing = audible.map(|w| WindowState {
+        playback: Playback::Playing,
+        ..w
+    });
+    assert_eq!(choose_target(&playing, None, None, Some(1)), Some(2));
+    let behind = [window(1, true, false), window(2, true, false)];
+    assert_eq!(choose_target(&behind, None, None, Some(2)), Some(2));
 }
 
 #[test]

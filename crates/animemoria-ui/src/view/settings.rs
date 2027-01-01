@@ -99,7 +99,7 @@ impl Fields {
 
 fn labelled(label: &str, control: impl IntoView) -> Div {
     line()
-        .child(div().w(120.0).flex_none().child(text(label.to_owned())))
+        .child(div().w(150.0).flex_none().child(text(label.to_owned())))
         .child(control)
 }
 
@@ -132,9 +132,9 @@ fn bitrate(value: Signal<u32>) -> Div {
 fn candidates(value: Signal<f64>) -> Div {
     let presets = Settings::CANDIDATE_SECONDS
         .iter()
-        .map(|&preset| (preset, format!("{preset} 秒")))
+        .map(|&preset| (preset, format!("前後 {preset} 秒")))
         .collect();
-    labelled("前後候補", select(value, presets))
+    labelled("コマ選択範囲", select(value, presets))
 }
 
 fn saving(fields: Fields) -> Div {
@@ -148,8 +148,8 @@ fn saving(fields: Fields) -> Div {
         .child(labelled("比率", aspects))
         .child(labelled("外観", themes))
         .child(labelled("撮影後に編集", switch(fields.immediately)))
-        .child(labelled("保存時に元を削除", switch(fields.replacing)))
-        .child(labelled("統計の送信", switch(fields.statistics)))
+        .child(labelled("保存時に元をゴミ箱へ", switch(fields.replacing)))
+        .child(labelled("匿名統計を送信", switch(fields.statistics)))
 }
 
 fn keys(fields: Fields) -> Div {

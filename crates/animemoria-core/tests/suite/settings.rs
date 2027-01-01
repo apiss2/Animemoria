@@ -13,6 +13,8 @@ fn defaults_match_the_specification() {
     assert_eq!(settings.bitrate_mbps, 16);
     assert_eq!(settings.aspect, AspectSetting::Auto);
     assert_eq!(settings.edit_mode, EditMode::Later);
+    assert_eq!(settings.theme, Appearance::Dark);
+    assert_eq!(Appearance::default(), Appearance::Dark);
     assert_eq!(
         settings.shortcuts,
         [
@@ -60,9 +62,9 @@ fn accepts_the_limits_and_rejects_values_beyond_them() {
 #[test]
 fn only_the_listed_candidate_windows_are_accepted() {
     assert_eq!(parse("").unwrap().candidate_seconds, 1.0);
-    assert!(!parse("").unwrap().delete_source_on_save);
+    assert!(parse("").unwrap().delete_source_on_save);
     assert!(
-        parse("delete_source_on_save = true")
+        !parse("delete_source_on_save = false")
             .unwrap()
             .delete_source_on_save
     );
@@ -146,9 +148,14 @@ fn saves_and_loads_the_same_settings() {
 }
 
 #[test]
-fn statistics_are_off_and_unaddressed_by_default() {
+fn statistics_are_on_until_switched_off_and_unaddressed_by_default() {
+    assert!(
+        !parse("telemetry_enabled = false")
+            .unwrap()
+            .telemetry_enabled
+    );
     let settings = parse("").unwrap();
-    assert!(!settings.telemetry_enabled);
+    assert!(settings.telemetry_enabled);
     assert_eq!(settings.telemetry_endpoint, None);
 }
 

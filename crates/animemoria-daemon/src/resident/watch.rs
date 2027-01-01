@@ -336,7 +336,7 @@ pub(crate) fn choose_target(
         windows
             .iter()
             .filter(|w| wanted(w))
-            .min_by_key(|w| (Some(w.id) != current, !w.active))
+            .min_by_key(|w| (!w.active, Some(w.id) != current))
     };
     find(recorded)
         .or_else(|| best(|w| w.playback == Playback::Playing))
