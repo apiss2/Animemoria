@@ -4,6 +4,9 @@ mod pixels;
 mod session;
 mod video;
 
+#[cfg(test)]
+pub(crate) use video::configuration;
+
 use animemoria_media::AudioFormat;
 use core_graphics::access::ScreenCaptureAccess;
 use screencapturekit::prelude::*;

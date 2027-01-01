@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use animemoria_capture::WindowGeometry;
-use animemoria_core::{AspectSetting, Episode, PixelRect, Playback, WindowState, Work};
+use animemoria_core::{AspectSetting, Episode, PixelRect, Playback, Viewing, WindowState, Work};
 use animemoria_ipc::VideoBox;
 use animemoria_media::{PixelLayout, RawFrame};
-use chrono::{Local, TimeZone};
+use chrono::{DateTime, Local, TimeZone};
 
 use crate::paths::{capture_path, ffmpeg_directories, resolve_ffmpeg};
 use crate::region::{crop_ratio, region};
@@ -152,14 +152,139 @@ fn looks_in_the_homebrew_directories_after_the_path() {
     assert_eq!(ffmpeg_directories(None), homebrew);
 }
 
+fn taken_at() -> DateTime<Local> {
+    Local.with_ymd_and_hms(2026, 3, 5, 21, 4, 9).unwrap()
+}
+
+fn watched(title: &str, episode: Option<Episode>, position: Option<f64>) -> Viewing {
+    Viewing {
+        work: Some(Work {
+            title: title.into(),
+            episode,
+            confidence: 0.9,
+        }),
+        position_seconds: position,
+        service: None,
+    }
+}
+
+fn filed(viewing: &Viewing) -> PathBuf {
+    capture_path(Path::new("root"), viewing, taken_at(), "png", |_| false)
+}
+
 #[test]
 fn names_captures_by_date_without_overwriting() {
-    let time = Local.with_ymd_and_hms(2026, 3, 5, 21, 4, 9).unwrap();
     let directory = Path::new("root").join("2026-03-05");
-    let first = capture_path(Path::new("root"), None, time, "png", |_| false);
-    assert_eq!(first, directory.join("210409-000.png"));
-    let next = capture_path(Path::new("root"), None, time, "png", |p| p == first);
-    assert_eq!(next, directory.join("210409-000-2.png"));
+    let first = filed(&Viewing::default());
+    assert_eq!(first, directory.join("20260305-210409.png"));
+    let next = |taken: &[PathBuf]| {
+        capture_path(
+            Path::new("root"),
+            &Viewing::default(),
+            taken_at(),
+            "png",
+            |p| taken.iter().any(|t| t == p),
+        )
+    };
+    let second = next(std::slice::from_ref(&first));
+    assert_eq!(second, directory.join("20260305-210409-2.png"));
+    assert_eq!(
+        next(&[first, second]),
+        directory.join("20260305-210409-3.png")
+    );
+}
+
+#[test]
+fn a_capture_is_filed_under_the_work_and_named_by_what_is_known() {
+    let folder = Path::new("root").join("A_B");
+    let numbered = |number| Some(Episode::Number(number));
+    let special = |name: &str| Some(Episode::Special(name.into()));
+    let cases = [
+        (
+            numbered(3),
+            Some(754.9),
+            "第03話_12m34s_20260305-210409.png",
+        ),
+        (numbered(3), None, "第03話_20260305-210409.png"),
+        (None, Some(754.0), "12m34s_20260305-210409.png"),
+        (None, None, "20260305-210409.png"),
+        (
+            numbered(100),
+            Some(0.0),
+            "第100話_00m00s_20260305-210409.png",
+        ),
+        (
+            numbered(1),
+            Some(3599.9),
+            "第01話_59m59s_20260305-210409.png",
+        ),
+        (
+            numbered(1),
+            Some(3923.0),
+            "第01話_1h05m23s_20260305-210409.png",
+        ),
+        (special("OVA: 前編"), None, "OVA_ 前編_20260305-210409.png"),
+        (special(".."), Some(-1.0), "20260305-210409.png"),
+        (None, Some(f64::NAN), "20260305-210409.png"),
+        (None, Some(f64::INFINITY), "20260305-210409.png"),
+    ];
+    for (episode, position, name) in cases {
+        let path = filed(&watched("A/B", episode, position));
+        assert_eq!(path, folder.join(name));
+    }
+    let unnamed = filed(&watched("..", numbered(2), None));
+    let dated = Path::new("root").join("2026-03-05");
+    assert_eq!(unnamed, dated.join("第02話_20260305-210409.png"));
+}
+
+#[test]
+fn the_video_is_found_in_the_sizes_measured_from_chrome_on_macos() {
+    let cases = [
+        (
+            (2102, 1668),
+            (125.5, 24.0, 800.0, 450.0),
+            (1051.0, 713.0),
+            rect(251, 290, 1600, 900),
+        ),
+        (
+            (2880, 1556),
+            (320.0, 24.0, 800.0, 450.0),
+            (1440.0, 778.0),
+            rect(640, 48, 1600, 900),
+        ),
+        (
+            (2880, 1800),
+            (320.0, 24.0, 800.0, 450.0),
+            (1440.0, 900.0),
+            rect(640, 48, 1600, 900),
+        ),
+        (
+            (2880, 1800),
+            (0.0, 0.0, 1440.0, 900.0),
+            (1440.0, 900.0),
+            rect(0, 90, 2880, 1620),
+        ),
+    ];
+    for ((width, height), shown, inner, expected) in cases {
+        let frame = picture(width, height, rect(0, 0, width, height));
+        let geometry = WindowGeometry {
+            client: rect(0, 0, width, height),
+            viewport: None,
+        };
+        let element = VideoBox {
+            left: shown.0,
+            top: shown.1,
+            width: shown.2,
+            height: shown.3,
+            inner_width: inner.0,
+            inner_height: inner.1,
+            device_pixel_ratio: 2.0,
+            video_width: 1280,
+            video_height: 720,
+        };
+        let found = region(&frame, Some(geometry), Some(&element), AspectSetting::Auto);
+        assert_eq!(found, expected, "{width}x{height}");
+    }
 }
 
 #[test]
@@ -191,26 +316,6 @@ fn the_reported_video_is_placed_by_the_drawing_area_or_the_window_bottom() {
         ..element
     };
     assert_eq!(found(inside(None), &unloaded), rect(0, 0, 320, 200));
-}
-
-#[test]
-fn files_captures_under_the_work_and_episode() {
-    let time = Local.with_ymd_and_hms(2026, 3, 5, 21, 4, 9).unwrap();
-    let mut work = Work {
-        title: "A/B".into(),
-        episode: Some(Episode::Number(2)),
-        confidence: 0.9,
-    };
-    let path = |work: &Work| capture_path(Path::new("root"), Some(work), time, "png", |_| false);
-    let folder = Path::new("root").join("A_B");
-    assert_eq!(path(&work), folder.join("第2話").join("210409-000.png"));
-    work.episode = None;
-    assert_eq!(path(&work), folder.join("210409-000.png"));
-    work.title = "..".into();
-    assert_eq!(
-        path(&work),
-        Path::new("root").join("2026-03-05").join("210409-000.png")
-    );
 }
 
 #[test]

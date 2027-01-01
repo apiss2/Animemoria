@@ -1,7 +1,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use animemoria_core::{Episode, Work, folder_name};
+use animemoria_core::{Episode, Viewing, folder_name};
 use chrono::{DateTime, Local};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,15 +68,23 @@ pub fn ffmpeg_directories(path: Option<&OsStr>) -> Vec<PathBuf> {
 
 pub fn capture_path(
     root: &Path,
-    work: Option<&Work>,
+    viewing: &Viewing,
     time: DateTime<Local>,
     extension: &str,
     exists: impl Fn(&Path) -> bool,
 ) -> PathBuf {
-    let directory = work
-        .and_then(|work| work_directory(root, work))
-        .unwrap_or_else(|| root.join(time.format("%Y-%m-%d").to_string()));
-    let stem = time.format("%H%M%S-%3f").to_string();
+    let work = viewing.work.as_ref();
+    let directory = work.and_then(|work| folder_name(&work.title)).map_or_else(
+        || root.join(time.format("%Y-%m-%d").to_string()),
+        |title| root.join(title),
+    );
+    let parts = [
+        work.and_then(|work| work.episode.as_ref())
+            .and_then(episode_name),
+        viewing.position_seconds.and_then(position_name),
+        Some(time.format("%Y%m%d-%H%M%S").to_string()),
+    ];
+    let stem = parts.into_iter().flatten().collect::<Vec<_>>().join("_");
     let mut path = directory.join(format!("{stem}.{extension}"));
     let mut number = 1;
     while exists(&path) {
@@ -86,11 +94,22 @@ pub fn capture_path(
     path
 }
 
-fn work_directory(root: &Path, work: &Work) -> Option<PathBuf> {
-    let directory = root.join(folder_name(&work.title)?);
-    let episode = work.episode.as_ref().map(Episode::label);
-    Some(match episode.as_deref().and_then(folder_name) {
-        Some(episode) => directory.join(episode),
-        None => directory,
+fn episode_name(episode: &Episode) -> Option<String> {
+    match episode {
+        Episode::Number(number) => Some(format!("第{number:02}話")),
+        Episode::Special(name) => folder_name(name),
+    }
+}
+
+fn position_name(seconds: f64) -> Option<String> {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return None;
+    }
+    let total = seconds as u64;
+    let (hours, minutes, seconds) = (total / 3600, total % 3600 / 60, total % 60);
+    Some(if hours > 0 {
+        format!("{hours}h{minutes:02}m{seconds:02}s")
+    } else {
+        format!("{minutes:02}m{seconds:02}s")
     })
 }

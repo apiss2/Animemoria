@@ -66,7 +66,7 @@ save_replay = "Ctrl+Shift+R"
 ### Windows
 | 内容 | 場所 |
 | --- | --- |
-| 画像と動画 | `ピクチャ\Animemoria\<作品名>\<話数>` |
+| 画像と動画 | `ピクチャ\Animemoria\<作品名>` |
 | 設定 | `%APPDATA%\Animemoria\settings.toml` |
 | 履歴 | `%LOCALAPPDATA%\Animemoria\history.db` |
 | 撮影の前後 0.5 秒 | `%LOCALAPPDATA%\Animemoria\cache` |
@@ -75,13 +75,14 @@ save_replay = "Ctrl+Shift+R"
 ### macOS
 | 内容 | 場所 |
 | --- | --- |
-| 画像と動画 | `~/Pictures/Animemoria/<作品名>/<話数>` |
+| 画像と動画 | `~/Pictures/Animemoria/<作品名>` |
 | 設定 | `~/Library/Application Support/Animemoria/settings.toml` |
 | 履歴 | `~/Library/Application Support/Animemoria/history.db` |
 | 撮影の前後 0.5 秒 | `~/Library/Application Support/Animemoria/cache` |
 | ログ | `~/Library/Application Support/Animemoria/logs` |
 
-- 話数が分からない場合は `<作品名>`、作品が分からない場合は日付 (`2026-01-31` の形) のフォルダに保存します。
+- 作品が分からない場合は、日付 (`2026-01-31` の形) のフォルダに保存します。
+- ファイル名は `第03話_12m34s_20260131-213045.png` の形で、話数・再生位置・撮影日時の順です。分からない項目は省きます。再生位置が 1 時間以上のときは `1h05m23s` の形です。同じ名前があれば末尾に `-2`、`-3` を付けます。
 - 撮影の前後 0.5 秒は、20 件・2GB・7 日を超えると古いものから消えます。
 - ログは 7 日分を残します。
 

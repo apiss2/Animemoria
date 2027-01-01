@@ -261,7 +261,7 @@ impl Resident {
         let taken = |path: &Path| path.exists() || self.reserved.contains_key(path);
         let root = self.save_root();
         let time = (self.clock)();
-        let path = capture_path(&root, viewing.work.as_ref(), time, extension, taken);
+        let path = capture_path(&root, &viewing, time, extension, taken);
         self.reserved.insert(path.clone(), viewing);
         path
     }

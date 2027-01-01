@@ -30,7 +30,7 @@ fn running(rig: &Rig) -> Option<u64> {
 fn taken_from_the_anime(rig: &mut Rig) -> bool {
     rig.press(Action::Screenshot);
     rig.finish();
-    let folder = rig.home.path().join("pictures/Animemoria/作品M/第4話");
+    let folder = rig.home.path().join("pictures/Animemoria/作品M");
     rig.saved()[0].parent() == Some(folder.as_path())
 }
 

@@ -69,11 +69,10 @@ fn a_screenshot_is_cut_to_the_video_and_filed_under_the_work() {
     rig.press(Action::Screenshot);
     rig.finish();
     let saved = rig.saved();
-    let folder = rig
-        .home
-        .path()
-        .join("pictures/Animemoria/作品_ 第2期/第3話");
+    let folder = rig.home.path().join("pictures/Animemoria/作品_ 第2期");
     assert_eq!(saved[0].parent(), Some(folder.as_path()));
+    let name = saved[0].file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("第03話_00m3"), "{name}");
     let (width, height, _) = grey(&saved[0]);
     assert_eq!((width, height), (320, 160));
 }
@@ -119,6 +118,6 @@ fn a_capture_without_the_extension_is_filed_by_what_the_system_shows() {
     rig.at(0);
     rig.press(Action::Screenshot);
     rig.finish();
-    let folder = rig.home.path().join("pictures/Animemoria/作品M/第4話");
+    let folder = rig.home.path().join("pictures/Animemoria/作品M");
     assert_eq!(rig.saved()[0].parent(), Some(folder.as_path()));
 }
