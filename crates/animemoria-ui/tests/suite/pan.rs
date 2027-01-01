@@ -30,9 +30,9 @@ fn generate() -> PathBuf {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pan");
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("pan.mp4");
-    let pan = "mandelbrot=size=1200x360:rate=24:maxiter=64,trim=end_frame=1,loop=-1:1,\
-               crop=480:360:x='min(n*12,720)':y=0,trim=end_frame=48,setpts=N/24/TB";
-    let flat = "color=c=orange:size=480x360:rate=24:duration=1";
+    let pan = "mandelbrot=size=960x360:rate=24:maxiter=64,trim=end_frame=1,loop=-1:1,\
+               crop=320:360:x='min(n*12,640)':y=0,trim=end_frame=48,setpts=N/24/TB";
+    let flat = "color=c=orange:size=320x360:rate=24:duration=1";
     let inputs = ["-f", "lavfi", "-i", pan, "-f", "lavfi", "-i", flat];
     let joined = [
         "-filter_complex",
@@ -60,16 +60,17 @@ fn open(extension: &str) -> Video {
 
 #[test]
 fn a_pan_is_extracted_and_composed_from_a_local_video() {
-    for extension in ["mkv", "mov"] {
+    let [frames, copied] = ["mkv", "mov"].map(|extension| {
         let mut edit = open(extension);
         edit.end_at(Duration::from_secs(2));
-        let frames = extract(&tools(), &PanSource::new(&edit)).unwrap();
-        assert!(frames.len() >= 40, "{}", frames.len());
-        let composite = compose_pan(frames).unwrap();
-        let (width, height) = composite.size();
-        assert!(width.abs_diff(480 + 47 * 12) <= 2, "{width}");
-        assert_eq!(height, 360);
-    }
+        extract(&tools(), &PanSource::new(&edit)).unwrap()
+    });
+    assert!(frames.len() >= 40, "{}", frames.len());
+    assert!(copied == frames);
+    let composite = compose_pan(frames).unwrap();
+    let (width, height) = composite.size();
+    assert!(width.abs_diff(320 + 47 * 12) <= 2, "{width}");
+    assert_eq!(height, 360);
 }
 
 #[test]
@@ -159,4 +160,23 @@ fn a_range_without_motion_is_refused_in_one_short_line() {
     let error = compose_pan(frames).map(|_| ()).unwrap_err();
     assert!(matches!(error, EditError::Motionless));
     assert_eq!(error.to_string(), "動きがありません");
+}
+
+#[test]
+fn dragging_follows_the_shown_picture_and_stays_inside_the_area() {
+    let area = PixelRect {
+        x: 0,
+        y: 0,
+        width: 2000,
+        height: 900,
+    };
+    let from = PanView {
+        x: 500,
+        y: 100,
+        step: 2,
+    };
+    let moved = from.dragged(area, (-50.0, 10.0), 0.5);
+    assert_eq!((moved.x, moved.y, moved.step), (700, 60, 2));
+    let clamped = from.dragged(area, (1000.0, -1000.0), 1.0);
+    assert_eq!((clamped.x, clamped.y), (0, 899));
 }

@@ -67,6 +67,20 @@ pub struct PanView {
     pub step: usize,
 }
 
+impl PanView {
+    pub fn dragged(self, area: PixelRect, (x, y): (f32, f32), zoom: f32) -> Self {
+        let moved = |start: usize, by: f32, length: u32| {
+            let next = start as f64 - f64::from(by / zoom) * self.step as f64;
+            next.clamp(0.0, f64::from(length.saturating_sub(1))) as usize
+        };
+        Self {
+            x: moved(self.x, x, area.width),
+            y: moved(self.y, y, area.height),
+            ..self
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Composite {
     frames: Arc<Vec<Frame>>,

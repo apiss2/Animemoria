@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use rayon::prelude::*;
 use rustfft::num_complex::Complex32;
 
@@ -24,9 +22,8 @@ pub struct Alignment {
 }
 
 struct Prepared {
-    gray: Arc<Gray>,
-    full: Arc<Gray>,
-    softened: Gray,
+    index: usize,
+    gray: Gray,
     spectrum: Vec<Complex32>,
 }
 
@@ -42,6 +39,7 @@ struct Aligner<'a> {
     frames: &'a [Frame],
     scale: usize,
     fixed: Vec<bool>,
+    small_fixed: Vec<bool>,
     transform: Transform,
     prepared: Vec<Prepared>,
 }
@@ -114,17 +112,11 @@ impl<'a> Aligner<'a> {
         let prepared = distinct
             .par_iter()
             .map(|index| {
-                let gray = Arc::new(frames[*index].gray(scale));
-                let full = if scale == 1 {
-                    Arc::clone(&gray)
-                } else {
-                    Arc::new(frames[*index].gray(1))
-                };
+                let gray = frames[*index].gray(scale);
                 let spectrum = transform.spectrum(&gray, &small_fixed);
                 Prepared {
-                    softened: full.softened(),
+                    index: *index,
                     gray,
-                    full,
                     spectrum,
                 }
             })
@@ -133,15 +125,10 @@ impl<'a> Aligner<'a> {
             frames,
             scale,
             fixed,
+            small_fixed,
             transform,
             prepared,
         }
-    }
-
-    fn small_fixed(&self, x: usize, y: usize) -> bool {
-        let width = self.frames[0].width();
-        let half = self.scale / 2;
-        self.fixed[(y * self.scale + half) * width + x * self.scale + half]
     }
 
     fn links(&self) -> Vec<Link> {
@@ -242,8 +229,8 @@ impl<'a> Aligner<'a> {
         for y in (0.max(-offset.1)..height.min(height - offset.1)).step_by(2) {
             for x in (0.max(-offset.0)..width.min(width - offset.0)).step_by(2) {
                 let source = ((x + offset.0) as usize, (y + offset.1) as usize);
-                if self.small_fixed(x as usize, y as usize) || self.small_fixed(source.0, source.1)
-                {
+                let still = |x: usize, y: usize| self.small_fixed[y * from.width + x];
+                if still(x as usize, y as usize) || still(source.0, source.1) {
                     continue;
                 }
                 let a = f64::from(from.at(source.0, source.1));
@@ -266,14 +253,11 @@ impl<'a> Aligner<'a> {
     }
 
     fn matches(&self, from: &Gray, to: &Gray, guess: (isize, isize)) -> Vec<Match> {
-        let fixed: Vec<bool> = (0..to.width * to.height)
-            .map(|at| self.small_fixed(at % to.width, at / to.width))
-            .collect();
         let search = Search {
             reach: Self::PATCH,
             window: Self::WINDOW,
         };
-        features::corners(to, &fixed, Self::PATCH)
+        features::corners(to, &self.small_fixed, Self::PATCH)
             .into_iter()
             .filter_map(|at| search.find(to, from, at, guess))
             .collect()
@@ -300,11 +284,11 @@ impl<'a> Aligner<'a> {
         let found = if self.scale == 1 {
             coarse
         } else {
-            self.searched(&from.full, &to.full, &centers, coarse)
+            self.searched(from, to, &centers, coarse)
         };
         let pair = Pair {
-            to: &to.softened,
-            from: &from.softened,
+            to: &self.frames[to.index],
+            from: &self.frames[from.index],
             fixed: &self.fixed,
         };
         refine(&pair, &centers, reach, found)
@@ -312,8 +296,8 @@ impl<'a> Aligner<'a> {
 
     fn searched(
         &self,
-        a: &Gray,
-        b: &Gray,
+        from: &Prepared,
+        to: &Prepared,
         centers: &[(usize, usize)],
         coarse: (f64, f64),
     ) -> (f64, f64) {
@@ -321,14 +305,18 @@ impl<'a> Aligner<'a> {
             reach: Self::PATCH * 2,
             window: self.scale as isize,
         };
+        let (a, b) = (&self.frames[from.index], &self.frames[to.index]);
         let around = (coarse.0.round() as isize, coarse.1.round() as isize);
+        let reach = search.reach;
         let fine: Vec<Match> = centers
             .iter()
             .filter(|at| {
-                let reach = search.reach;
-                at.0 >= reach && at.1 >= reach && at.0 + reach < b.width && at.1 + reach < b.height
+                at.0 >= reach
+                    && at.1 >= reach
+                    && at.0 + reach < b.width()
+                    && at.1 + reach < b.height()
             })
-            .filter_map(|at| search.find(b, a, *at, around))
+            .filter_map(|at| search.find_between(b, a, *at, around))
             .collect();
         features::consensus(&fine).map_or(coarse, |c| c.offset)
     }

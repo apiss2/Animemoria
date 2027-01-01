@@ -54,9 +54,13 @@ fn records_from_the_first_press_to_the_second_even_without_sound() {
     assert_eq!(state.recording_seconds, Some(2));
     assert_eq!(rig.seen().statuses.last().unwrap(), "録画中 0:02");
     rig.choose(TrayItem::Record);
-    assert_eq!(rig.seen().overlays.last().unwrap(), "録画停止");
+    assert_eq!(rig.seen().overlays.last().unwrap(), "busy 録画を保存中");
     rig.play([3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800]);
     rig.finish();
+    assert_eq!(
+        rig.seen().overlays,
+        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+    );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
     assert!((2.4..=3.6).contains(&length), "{length}");
@@ -88,7 +92,11 @@ fn a_recording_stops_by_itself_after_sixty_seconds() {
     rig.at(0);
     rig.choose(TrayItem::Record);
     rig.play((1..=625).map(|step| step * 100));
-    assert!(rig.seen().overlays.contains(&"録画停止".to_owned()));
+    assert!(
+        rig.seen()
+            .overlays
+            .contains(&"busy 録画を保存中".to_owned())
+    );
     rig.finish();
     let length = duration_of(&rig.saved()[0]);
     assert!((59.0..=61.0).contains(&length), "{length}");
@@ -118,6 +126,10 @@ fn a_window_that_disappears_between_checks_saves_the_running_recording() {
     rig.set_windows(Vec::new());
     rig.at(3100);
     rig.finish();
+    assert_eq!(
+        rig.seen().overlays,
+        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+    );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
     assert!((1.5..=2.5).contains(&length), "{length}");
@@ -225,6 +237,10 @@ fn a_new_bitrate_saves_the_running_recording_to_its_end() {
     rig.play((1..=20).map(|step| step * 100));
     change_bitrate(&mut rig);
     rig.finish();
+    assert_eq!(
+        rig.seen().overlays,
+        ["録画開始", "busy 録画を保存中", "hide", "保存しました"]
+    );
     assert_eq!(rig.seen().notices, ["録画を保存しました"]);
     let length = duration_of(&rig.saved()[0]);
     assert!((1.9..=2.2).contains(&length), "{length}");
@@ -249,4 +265,40 @@ fn a_new_bitrate_keeps_a_replay_that_is_still_being_written() {
     assert_eq!(rig.seen().notices, ["リプレイを保存しました"]);
     let length = duration_of(&rig.saved()[0]);
     assert!((1.9..=2.2).contains(&length), "{length}");
+}
+
+#[test]
+fn the_spinner_stays_until_the_last_of_the_overlapping_saves_has_ended() {
+    let mut rig = Rig::new(anime(true));
+    rig.at(0);
+    rig.play((1..=20).map(|step| step * 100));
+    rig.press(Action::SaveReplay);
+    rig.choose(TrayItem::Record);
+    rig.play((21..=30).map(|step| step * 100));
+    rig.choose(TrayItem::Record);
+    rig.play((31..=40).map(|step| step * 100));
+    rig.finish();
+    assert!(!rig.seen().overlays.contains(&"hide".to_owned()));
+    assert!(rig.seen().overlays.last().unwrap().starts_with("busy "));
+    rig.finish();
+    let overlays = rig.seen().overlays.clone();
+    assert_eq!(overlays[overlays.len() - 2..], ["hide", "保存しました"]);
+}
+
+#[test]
+fn a_save_that_fails_takes_the_spinner_away_without_a_success_message() {
+    let mut rig = Rig::new(anime(true));
+    let pictures = rig.home.path().join("pictures");
+    std::fs::remove_dir_all(&pictures).ok();
+    std::fs::write(&pictures, "not a folder").unwrap();
+    rig.at(0);
+    rig.play((1..=20).map(|step| step * 100));
+    rig.press(Action::SaveReplay);
+    rig.play((21..=30).map(|step| step * 100));
+    rig.finish();
+    assert_eq!(rig.seen().overlays, ["busy リプレイを保存中", "hide"]);
+    assert_eq!(
+        rig.seen().notices.last().unwrap(),
+        "リプレイを保存できません"
+    );
 }

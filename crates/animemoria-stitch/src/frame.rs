@@ -62,13 +62,34 @@ impl Frame {
                 let mut total = 0.0;
                 for dy in 0..scale {
                     for dx in 0..scale {
-                        let [r, g, b] = self.pixel(x * scale + dx, y * scale + dy).map(f32::from);
-                        total += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        total += self.luminance(x * scale + dx, y * scale + dy);
                     }
                 }
                 values.push(total / area);
             }
         }
+        Gray {
+            width,
+            height,
+            values,
+        }
+    }
+
+    fn luminance(&self, x: usize, y: usize) -> f32 {
+        let [r, g, b] = self.pixel(x, y).map(f32::from);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    pub(crate) fn gray_area(
+        &self,
+        (left, top): (isize, isize),
+        (width, height): (usize, usize),
+    ) -> Gray {
+        let within = |at: isize, length: usize| at.clamp(0, length as isize - 1) as usize;
+        let values = (top..top + height as isize)
+            .flat_map(|y| (left..left + width as isize).map(move |x| (x, y)))
+            .map(|(x, y)| self.luminance(within(x, self.width), within(y, self.height)))
+            .collect();
         Gray {
             width,
             height,

@@ -1,3 +1,4 @@
+mod overlay;
 mod paths;
 mod region;
 mod registration;
@@ -10,6 +11,7 @@ mod telemetry;
 mod tests;
 mod tray;
 
+pub use overlay::{Card, Cue, Overlay};
 pub use paths::Layout;
 pub use registration::Browser;
 pub use resident::{Event, Flow, Input, Platform, Resident, Setup, run};

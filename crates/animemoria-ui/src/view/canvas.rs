@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use animemoria_ui::Fit;
+use animemoria_ui::{Fit, Level};
 use anti_webui::gpu::{GpuCanvas, GpuFrame, GpuInit, GpuPaint, gpu_canvas, wgpu};
 
 #[derive(Clone, Default)]
@@ -41,23 +41,36 @@ impl Painter {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size,
-            mip_level_count: 1,
+            mip_level_count: shown.size.0.max(shown.size.1).max(1).ilog2() + 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: self.pixels,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        queue.write_texture(
-            texture.as_image_copy(),
-            &shown.rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(shown.size.0 * 4),
-                rows_per_image: None,
-            },
-            size,
-        );
+        let write = |mip_level, rgba: &[u8], (width, height): (u32, u32)| {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    mip_level,
+                    ..texture.as_image_copy()
+                },
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        write(0, &shown.rgba, shown.size);
+        for (mip_level, level) in (1..).zip(Level::below(&shown.rgba, shown.size)) {
+            write(mip_level, &level.rgba, level.size);
+        }
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
@@ -174,6 +187,7 @@ impl GpuPaint for Painter {
             sampler: gpu.device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..wgpu::SamplerDescriptor::default()
             }),
             pixels: if gpu.format.is_srgb() {

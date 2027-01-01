@@ -1,3 +1,4 @@
+use crate::Frame;
 use crate::frame::Gray;
 
 #[derive(Debug, Clone, Copy)]
@@ -98,6 +99,37 @@ pub(crate) struct Search {
 
 impl Search {
     const MATCH_ERROR_MAX: f32 = 40.0;
+
+    pub fn find_between(
+        &self,
+        to: &Frame,
+        from: &Frame,
+        (x, y): (usize, usize),
+        around: (isize, isize),
+    ) -> Option<Match> {
+        let reach = self.reach as isize;
+        let margin = reach + self.window + 1;
+        let span = |center: isize, limit: usize| {
+            let first = (center - margin).clamp(0, limit as isize);
+            let end = (center + margin + 1).clamp(first, limit as isize);
+            (first, (end - first) as usize)
+        };
+        let (left, width) = span(x as isize + around.0, from.width());
+        let (top, height) = span(y as isize + around.1, from.height());
+        let side = self.reach * 2 + 1;
+        let patch = to.gray_area((x as isize - reach, y as isize - reach), (side, side));
+        let area = from.gray_area((left, top), (width, height));
+        let shift = (left + reach - x as isize, top + reach - y as isize);
+        let local = (around.0 - shift.0, around.1 - shift.1);
+        let found = self.find(&patch, &area, (self.reach, self.reach), local)?;
+        Some(Match {
+            at: (x as f64, y as f64),
+            offset: (
+                found.offset.0 + shift.0 as f64,
+                found.offset.1 + shift.1 as f64,
+            ),
+        })
+    }
 
     pub fn find(
         &self,

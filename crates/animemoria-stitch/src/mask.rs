@@ -1,3 +1,5 @@
+use rayon::prelude::*;
+
 use crate::Frame;
 
 pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
@@ -6,12 +8,18 @@ pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
     let (width, height) = (frames[0].width(), frames[0].height());
     let mut low = frames[0].rgb().to_vec();
     let mut high = low.clone();
-    for frame in &frames[1..] {
-        for ((low, high), value) in low.iter_mut().zip(&mut high).zip(frame.rgb()) {
-            *low = (*low).min(*value);
-            *high = (*high).max(*value);
-        }
-    }
+    low.par_chunks_mut(width * 3)
+        .zip(high.par_chunks_mut(width * 3))
+        .enumerate()
+        .for_each(|(row, (low, high))| {
+            for frame in &frames[1..] {
+                let seen = &frame.rgb()[row * width * 3..];
+                for ((low, high), value) in low.iter_mut().zip(high.iter_mut()).zip(seen) {
+                    *low = (*low).min(*value);
+                    *high = (*high).max(*value);
+                }
+            }
+        });
     let still: Vec<bool> = low
         .as_chunks::<3>()
         .0
@@ -33,6 +41,7 @@ pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
     let right = width - (0..width).rev().take_while(|x| dark_column(*x)).count();
     let still = grown(&still, width);
     (0..width * height)
+        .into_par_iter()
         .map(|at| {
             let (x, y) = (at % width, at / width);
             let bordered = y < top || y >= bottom || x < left || x >= right;
@@ -45,6 +54,7 @@ fn grown(still: &[bool], width: usize) -> Vec<bool> {
     const FRINGE: usize = 3;
     let along = |marked: &[bool], step: usize, length: usize| -> Vec<bool> {
         (0..marked.len())
+            .into_par_iter()
             .map(|at| {
                 let position = at / step % length;
                 let start = at - position.min(FRINGE) * step;

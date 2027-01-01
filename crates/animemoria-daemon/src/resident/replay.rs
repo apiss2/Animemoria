@@ -3,6 +3,7 @@ use std::thread;
 use std::time::Duration;
 
 use animemoria_capture::CaptureError;
+use animemoria_core::CaptureKind;
 use animemoria_media::{CropRatio, Snapshot, export};
 
 use super::watch::Framed;
@@ -24,6 +25,7 @@ impl Resident {
         let length = Duration::from_secs(u64::from(self.settings.replay_seconds));
         let snapshot = active.recorder.tail(length);
         let window = active.window;
+        self.saving_started(CaptureKind::Replay);
         self.write_video(snapshot, window, path, Outcome::Replay);
         if self.recording.is_none() {
             self.windows.drop_hold();

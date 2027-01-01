@@ -26,7 +26,7 @@ pub(super) struct PanState {
 }
 
 impl PanState {
-    const VIEW: (usize, usize) = (960, 556);
+    const VIEW: (usize, usize) = (1920, 1600);
     const COPIED_PIXELS_MAX: usize = 40_000_000;
 
     pub fn new() -> Self {
@@ -143,22 +143,6 @@ fn use_mode(workspace: &Workspace, mode: Mode) {
     );
 }
 
-fn scroll(pan: PanState, from: PanView, total: PointF) {
-    let Some(area) = pan.area() else {
-        return;
-    };
-    let (across, down) = (area.width as usize, area.height as usize);
-    let moved = |start: usize, by: f32, length: usize| {
-        let next = start as f64 - f64::from(by) * from.step as f64;
-        next.clamp(0.0, length.saturating_sub(1) as f64) as usize
-    };
-    pan.view.set(PanView {
-        x: moved(from.x, total.x, across),
-        y: moved(from.y, total.y, down),
-        ..from
-    });
-}
-
 fn result_area(pan: PanState) -> Div {
     let serial = signal(0_u64);
     let rendered = signal(Shown::default());
@@ -177,16 +161,27 @@ fn result_area(pan: PanState) -> Div {
         rendered.set(shown);
     });
     let held = signal(None::<PanView>);
+    let room = signal((0.0_f32, 0.0_f32));
+    let zoom = move || {
+        let ((width, height), (across, down)) =
+            (room.get_untracked(), rendered.get_untracked().size);
+        let zoom = (width / across as f32).min(height / down as f32);
+        if zoom > 0.0 { zoom } else { 1.0 }
+    };
     div().size_full().child(
         canvas(move || rendered.get())
             .size_full()
+            .on_pointer_move(move |event| {
+                room.set((event.rect.width as f32, event.rect.height as f32))
+            })
             .grab_threshold(0.0)
             .on_grab(move |event| {
                 if event.phase == GrabPhase::Start {
                     held.set(Some(pan.view.get_untracked()));
                 }
-                if let Some(from) = held.get_untracked() {
-                    scroll(pan, from, event.total);
+                if let (Some(from), Some(area)) = (held.get_untracked(), pan.area()) {
+                    let total = (event.total.x, event.total.y);
+                    pan.view.set(from.dragged(area, total, zoom()));
                 }
             }),
     )
