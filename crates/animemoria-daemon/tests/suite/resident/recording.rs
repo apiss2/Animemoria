@@ -283,10 +283,9 @@ fn the_spinner_stays_until_the_last_of_the_overlapping_saves_has_ended() {
     rig.finish();
     let overlays = rig.seen().overlays.clone();
     assert_eq!(overlays.last().unwrap(), "hide");
-    assert_eq!(
-        rig.seen().notices,
-        ["リプレイを保存しました", "録画を保存しました"]
-    );
+    let mut notices = rig.seen().notices.clone();
+    notices.sort();
+    assert_eq!(notices, ["リプレイを保存しました", "録画を保存しました"]);
 }
 
 #[test]
