@@ -121,3 +121,63 @@ fn a_capture_without_the_extension_is_filed_by_what_the_system_shows() {
     let folder = rig.home.path().join("pictures/Animemoria/作品M");
     assert_eq!(rig.saved()[0].parent(), Some(folder.as_path()));
 }
+
+fn halves(at: Duration) -> CaptureEvent {
+    let row: Vec<u8> = (0..WIDTH)
+        .map(|x| if x < WIDTH / 2 { 60 } else { 200 })
+        .collect();
+    let mut pixels = row.repeat(HEIGHT as usize);
+    pixels.resize((WIDTH * HEIGHT * 3 / 2) as usize, 128);
+    CaptureEvent::Video {
+        at,
+        format: VideoFormat {
+            width: WIDTH,
+            height: HEIGHT,
+            layout: PixelLayout::Nv12,
+        },
+        pixels,
+    }
+}
+
+fn showing(left: f64) -> PlaybackReport {
+    let mut report = watching(true);
+    if let Some(video) = report.video.as_mut() {
+        (video.left, video.top, video.width, video.height) = (left, 45.0, 160.0, 90.0);
+        (video.video_width, video.video_height) = (16, 9);
+    }
+    report
+}
+
+fn first_luma(path: &Path) -> u8 {
+    let decoded = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+        .output()
+        .unwrap();
+    decoded.stdout[0]
+}
+
+fn watch_halves(rig: &mut Rig, steps: std::ops::Range<u64>, left: f64) {
+    for time in steps.map(|step| step * 100) {
+        rig.hear(showing(left));
+        let sink = rig.fake.world.lock().unwrap().video.last().cloned();
+        sink.unwrap().send(halves(ms(time)));
+        rig.at(time);
+    }
+}
+
+#[test]
+fn a_replay_keeps_what_each_moment_showed_when_the_video_moves() {
+    let mut rig = Rig::new(browser());
+    rig.at(0);
+    rig.hear(showing(0.0));
+    rig.at(1100);
+    watch_halves(&mut rig, 12..35, 0.0);
+    watch_halves(&mut rig, 35..60, 160.0);
+    rig.press(Action::SaveReplay);
+    watch_halves(&mut rig, 60..70, 160.0);
+    rig.finish();
+    let saved = rig.saved();
+    assert!(first_luma(&saved[0]) < 128);
+}

@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::time::Duration;
 
+use crate::CropRatio;
 use crate::mp4::{VideoClock, box_length, fragment_times, video_clock};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -16,11 +17,12 @@ pub enum RingError {
     BoxTooLarge,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClipInfo {
     pub start: Duration,
     pub width: u32,
     pub height: u32,
+    pub crop: Option<CropRatio>,
 }
 
 struct Fragment {
@@ -34,6 +36,7 @@ struct Segment {
     offset: Duration,
     width: u32,
     height: u32,
+    crop: Option<CropRatio>,
     init: Vec<u8>,
     clock: Option<VideoClock>,
     fragments: VecDeque<Fragment>,
@@ -45,6 +48,7 @@ pub struct FragmentRing {
     pending: Vec<u8>,
     open: Option<Fragment>,
     next: (Duration, u32, u32),
+    crop: Option<CropRatio>,
     segments: VecDeque<Segment>,
 }
 
@@ -56,6 +60,7 @@ impl FragmentRing {
             pending: Vec::new(),
             open: None,
             next: (Duration::ZERO, 0, 0),
+            crop: None,
             segments: VecDeque::new(),
         }
     }
@@ -64,6 +69,15 @@ impl FragmentRing {
         self.pending.clear();
         self.open = None;
         self.next = (offset, width, height);
+        self.crop = None;
+    }
+
+    pub fn reframe(&mut self, crop: Option<CropRatio>) {
+        self.crop = crop;
+        let offset = self.next.0;
+        if let Some(segment) = self.segments.back_mut().filter(|s| s.offset == offset) {
+            segment.crop = crop;
+        }
     }
 
     pub fn push(&mut self, bytes: &[u8]) -> Result<(), RingError> {
@@ -125,6 +139,7 @@ impl FragmentRing {
                 start: first.start,
                 width: segment.width,
                 height: segment.height,
+                crop: segment.crop,
             })?;
             output.write_all(&segment.init)?;
             for fragment in &chosen {
@@ -157,6 +172,7 @@ impl FragmentRing {
                 offset,
                 width,
                 height,
+                crop: self.crop,
                 init: whole,
                 ..Segment::default()
             });

@@ -5,9 +5,12 @@ use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
 use animemoria_core::{
-    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
+    AspectSetting, DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
 };
-use animemoria_media::{EncodeSettings, MediaError, RawFrame, RawFrameRing, Recorder, VideoFormat};
+use animemoria_ipc::VideoBox;
+use animemoria_media::{
+    CropRatio, EncodeSettings, MediaError, RawFrame, RawFrameRing, Recorder, VideoFormat,
+};
 
 use super::Resident;
 
@@ -26,8 +29,14 @@ impl Capturing {
     }
 }
 
+pub(crate) struct Framed {
+    pub key: (u32, u32, Option<VideoBox>, AspectSetting),
+    pub crop: Option<CropRatio>,
+}
+
 pub(crate) struct Active {
     pub window: u64,
+    pub framed: Option<Framed>,
     pub recorder: Recorder,
     sessions: Vec<Box<dyn CaptureSession>>,
     events: Receiver<CaptureEvent>,
@@ -179,6 +188,7 @@ impl Resident {
         match audio {
             Ok(audio) => Ok(Active {
                 window,
+                framed: None,
                 recorder: self.recorder(),
                 sessions: vec![video, audio],
                 events,
@@ -228,7 +238,8 @@ impl Resident {
             CaptureEvent::Video { at, format, pixels } => {
                 self.keep(at, format, &pixels);
                 if recording {
-                    self.record_with(|r| r.push_video(at, format, pixels));
+                    let crop = self.framing();
+                    self.record_with(|r| r.push_video(at, format, pixels, crop));
                 }
             }
             CaptureEvent::Audio { at, samples } if recording => {

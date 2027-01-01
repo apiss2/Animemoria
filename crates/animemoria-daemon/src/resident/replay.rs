@@ -5,6 +5,7 @@ use std::time::Duration;
 use animemoria_capture::CaptureError;
 use animemoria_media::{CropRatio, Snapshot, export};
 
+use super::watch::Framed;
 use super::{Event, Outcome, Resident};
 use crate::region::{crop_ratio, region};
 
@@ -22,8 +23,8 @@ impl Resident {
         };
         let length = Duration::from_secs(u64::from(self.settings.replay_seconds));
         let snapshot = active.recorder.tail(length);
-        let crop = self.replay_crop(active.window);
-        self.write_video(snapshot, crop, path, Outcome::Replay);
+        let window = active.window;
+        self.write_video(snapshot, window, path, Outcome::Replay);
         if self.recording.is_none() {
             self.windows.drop_hold();
         }
@@ -59,21 +60,29 @@ impl Resident {
     pub(super) fn write_video(
         &self,
         snapshot: Snapshot,
-        crop: Option<CropRatio>,
+        window: u64,
         path: PathBuf,
         outcome: fn(Result<PathBuf, String>) -> Outcome,
     ) {
         const COVERAGE_WAIT: Duration = Duration::from_secs(10);
         let settings = self.encode_settings();
         let events = self.events.clone();
+        let current = self.live.frames.select(Duration::MAX, Duration::ZERO);
+        let current = current.map(|frame| (frame.width & !1, frame.height & !1));
+        let crop = self.replay_crop(window);
         thread::spawn(move || {
             let saved = snapshot
                 .wait(COVERAGE_WAIT)
-                .and_then(|clips| {
+                .and_then(|mut clips| {
+                    if let Some(last) = clips.last_mut()
+                        && current == Some((last.info.width, last.info.height))
+                    {
+                        last.info.crop = crop;
+                    }
                     if let Some(directory) = path.parent() {
                         std::fs::create_dir_all(directory)?;
                     }
-                    export(&settings, &clips, crop, &path)
+                    export(&settings, &clips, &path)
                 })
                 .map(|()| path)
                 .map_err(|error| error.to_string());
@@ -81,7 +90,21 @@ impl Resident {
         });
     }
 
-    pub(super) fn replay_crop(&self, window: u64) -> Option<CropRatio> {
+    pub(super) fn framing(&mut self) -> Option<CropRatio> {
+        let window = self.live.active.as_ref()?.window;
+        let frame = self.live.frames.select(Duration::MAX, Duration::ZERO)?;
+        let video = self.video_box(window);
+        let key = (frame.width, frame.height, video, self.settings.aspect);
+        let known = self.live.active.as_ref()?.framed.as_ref();
+        if let Some(framed) = known.filter(|framed| framed.key == key) {
+            return framed.crop;
+        }
+        let crop = self.replay_crop(window);
+        self.live.active.as_mut()?.framed = Some(Framed { key, crop });
+        crop
+    }
+
+    fn replay_crop(&self, window: u64) -> Option<CropRatio> {
         let frame = self.live.frames.select(Duration::MAX, Duration::ZERO)?;
         let geometry = self.platform.desktop.geometry(window).ok();
         let video = self.video_box(window);

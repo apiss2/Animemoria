@@ -60,8 +60,8 @@ impl Resident {
             .position()
             .min(recording.from + Recording::LONGEST);
         let snapshot = active.recorder.clips(recording.from, end);
-        let crop = self.replay_crop(active.window);
+        let window = active.window;
         self.shell.osd.show("録画停止");
-        self.write_video(snapshot, crop, path, Outcome::Recording);
+        self.write_video(snapshot, window, path, Outcome::Recording);
     }
 }

@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use animemoria_core::PixelRect;
 use animemoria_media::{
-    AudioFormat, CropRatio, Cut, EncodeSettings, MediaError, Monotonic, PixelLayout, Recorder,
-    RingError, VideoEncoder, VideoFormat, detect_encoder, export, first_usable, picture_at,
-    read_pictures,
+    AudioFormat, Clip, CropRatio, Cut, EncodeSettings, MediaError, Monotonic, PixelLayout,
+    Recorder, RingError, VideoEncoder, VideoFormat, detect_encoder, export, first_usable,
+    picture_at, read_pictures,
 };
 
 const RATE: u32 = 48_000;
@@ -22,6 +22,14 @@ const BARS: [[u8; 3]; 8] = [
     [0, 0, 255],
     [0, 0, 0],
 ];
+
+fn cut(clips: &[Clip], crop: CropRatio) -> Vec<Clip> {
+    let mut clips = clips.to_vec();
+    for clip in &mut clips {
+        clip.info.crop = Some(crop);
+    }
+    clips
+}
 
 fn settings() -> EncodeSettings {
     EncodeSettings {
@@ -59,7 +67,7 @@ fn record(recorder: &mut Recorder, ticks: std::ops::Range<u32>, width: u32, heig
     for tick in ticks {
         let at = STEP * tick;
         recorder
-            .push_video(at, format(width, height), picture.clone())
+            .push_video(at, format(width, height), picture.clone(), None)
             .unwrap();
         recorder.push_audio(at, &silence).unwrap();
     }
@@ -120,7 +128,7 @@ fn saves_the_recording_as_tagged_bt709_with_accurate_colors() {
     recorder.seal().unwrap();
     let output = folder.0.join("bars.mp4");
     let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
-    export(&settings(), &clips, None, &output).unwrap();
+    export(&settings(), &clips, &output).unwrap();
 
     let info = probe(
         &output,
@@ -146,7 +154,7 @@ fn saves_the_recording_as_tagged_bt709_with_accurate_colors() {
 }
 
 #[test]
-fn keeps_recording_across_a_resize_and_exports_at_the_first_size() {
+fn keeps_recording_across_a_resize_and_exports_at_the_last_size() {
     let folder = Folder::new("resize");
     let mut recorder = recorder();
     record(&mut recorder, 0..20, 320, 180);
@@ -160,9 +168,9 @@ fn keeps_recording_across_a_resize_and_exports_at_the_first_size() {
     assert_eq!(sizes, [(320, 180), (400, 300)]);
     assert_eq!(clips[1].info.start, Duration::from_millis(2_300));
     let output = folder.0.join("resized.mp4");
-    export(&settings(), &clips, None, &output).unwrap();
+    export(&settings(), &clips, &output).unwrap();
     let info = probe(&output, "stream=width,height,nb_read_frames,duration");
-    assert!(info.contains("width=320\nheight=180"), "{info}");
+    assert!(info.contains("width=400\nheight=300"), "{info}");
     assert!(info.contains("nb_read_frames=37"), "{info}");
 }
 
@@ -177,7 +185,7 @@ fn joins_sealed_segments_without_encoding_again() {
     let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     assert_eq!(clips.len(), 2);
     let output = folder.0.join("joined.mp4");
-    export(&settings(), &clips, None, &output).unwrap();
+    export(&settings(), &clips, &output).unwrap();
     assert!(probe(&output, "stream=nb_read_frames").contains("nb_read_frames=30"));
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1);
 }
@@ -199,7 +207,7 @@ fn crops_by_ratio() {
         width: 0.75,
         height: 1.0,
     };
-    export(&settings(), &clips, Some(crop), &output).unwrap();
+    export(&settings(), &cut(&clips, crop), &output).unwrap();
     let info = probe(&output, "stream=width,height");
     assert!(info.contains("width=240\nheight=180"), "{info}");
 }
@@ -208,7 +216,7 @@ fn crops_by_ratio() {
 fn rejects_exports_that_cannot_be_made() {
     let folder = Folder::new("reject");
     let output = folder.0.join("none.mp4");
-    let empty = export(&settings(), &[], None, &output);
+    let empty = export(&settings(), &[], &output);
     assert!(matches!(empty, Err(MediaError::EmptyClip)));
     let mut recorder = recorder();
     record(&mut recorder, 0..12, 64, 64);
@@ -220,11 +228,11 @@ fn rejects_exports_that_cannot_be_made() {
         width: 0.6,
         height: 1.0,
     };
-    let result = export(&settings(), &clips, Some(outside), &output);
+    let result = export(&settings(), &cut(&clips, outside), &output);
     assert!(matches!(result, Err(MediaError::InvalidCrop)));
     let mut broken = clips.clone();
     broken[0].bytes = b"not a movie".to_vec();
-    let result = export(&settings(), &broken, None, &output);
+    let result = export(&settings(), &broken, &output);
     assert!(matches!(result, Err(MediaError::Encoder(message)) if !message.is_empty()));
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }
@@ -283,9 +291,9 @@ fn keeps_timestamps_strictly_increasing() {
     assert_eq!(clock.next(at(2_000)), at(2_000));
 }
 
-fn frames(folder: &Folder, name: &str, clips: &[animemoria_media::Clip]) -> u32 {
+fn frames(folder: &Folder, name: &str, clips: &[Clip]) -> u32 {
     let output = folder.0.join(name);
-    export(&settings(), clips, None, &output).unwrap();
+    export(&settings(), clips, &output).unwrap();
     let info = probe(&output, "stream=nb_read_frames");
     info.trim().rsplit('=').next().unwrap().parse().unwrap()
 }
@@ -313,7 +321,7 @@ fn a_still_silent_picture_is_still_saved() {
     let folder = Folder::new("still");
     let mut recorder = recorder();
     recorder
-        .push_video(Duration::ZERO, format(320, 180), bars(320, 180))
+        .push_video(Duration::ZERO, format(320, 180), bars(320, 180), None)
         .unwrap();
     for tick in 1..=30 {
         recorder.tick(STEP * tick).unwrap();
@@ -371,13 +379,15 @@ fn keeps_nv12_samples_unchanged() {
     let mut recorder = recorder();
     for tick in 0..10 {
         let at = STEP * tick;
-        recorder.push_video(at, format, picture.clone()).unwrap();
+        recorder
+            .push_video(at, format, picture.clone(), None)
+            .unwrap();
         recorder.push_audio(at, &silence).unwrap();
     }
     recorder.seal().unwrap();
     let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     let output = folder.0.join("nv12.mp4");
-    export(&settings(), &clips, None, &output).unwrap();
+    export(&settings(), &clips, &output).unwrap();
 
     let decoded = Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
@@ -437,7 +447,7 @@ fn a_crop_removes_the_cut_picture_from_the_stream_and_keeps_the_sound() {
     recorder.seal().unwrap();
     let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
     let whole = folder.0.join("whole.mp4");
-    export(&settings(), &clips, None, &whole).unwrap();
+    export(&settings(), &clips, &whole).unwrap();
     let cropped = folder.0.join("cropped.mp4");
     let crop = CropRatio {
         x: 0.0,
@@ -445,7 +455,7 @@ fn a_crop_removes_the_cut_picture_from_the_stream_and_keeps_the_sound() {
         width: 300.0 / 320.0,
         height: 150.0 / 180.0,
     };
-    export(&settings(), &clips, Some(crop), &cropped).unwrap();
+    export(&settings(), &cut(&clips, crop), &cropped).unwrap();
     let info = probe(&cropped, "stream=width,height,nb_read_frames");
     assert!(
         info.contains("width=300\nheight=150\nnb_read_frames=24"),
@@ -486,4 +496,110 @@ fn refuses_to_take_pictures_from_what_is_not_a_movie_or_from_nothing() {
     let mut read = read_pictures(&ffmpeg, &file, &whole).unwrap();
     assert!(matches!(read.next(), Some(Err(MediaError::Encoder(_)))));
     assert!(read.next().is_none());
+}
+
+fn letterboxed(width: u32, height: u32, shown: PixelRect) -> Vec<u8> {
+    let mut picture = vec![0; (width * height * 4) as usize];
+    for y in shown.y..shown.y + shown.height {
+        let row = ((y * width + shown.x) * 4) as usize;
+        picture[row..row + (shown.width * 4) as usize].fill(255);
+    }
+    picture
+}
+
+fn watch(
+    recorder: &mut Recorder,
+    ticks: std::ops::Range<u32>,
+    (width, height): (u32, u32),
+    shown: PixelRect,
+    crop: CropRatio,
+) {
+    let silence = vec![0; (RATE / 10) as usize * 8];
+    let picture = letterboxed(width, height, shown);
+    for tick in ticks {
+        let at = STEP * tick;
+        recorder
+            .push_video(at, format(width, height), picture.clone(), Some(crop))
+            .unwrap();
+        recorder.push_audio(at, &silence).unwrap();
+    }
+}
+
+fn area(x: u32, y: u32, width: u32, height: u32) -> PixelRect {
+    PixelRect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn ratio(shown: PixelRect, (width, height): (u32, u32)) -> CropRatio {
+    let part = |value: u32, of: u32| f64::from(value) / f64::from(of);
+    CropRatio {
+        x: part(shown.x, width),
+        y: part(shown.y, height),
+        width: part(shown.width, width),
+        height: part(shown.height, height),
+    }
+}
+
+fn darkest_of_every_picture(file: &Path) -> u8 {
+    Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(file)
+        .args(["-pix_fmt", "gray", "-f", "rawvideo", "-"])
+        .output()
+        .unwrap()
+        .stdout
+        .into_iter()
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn each_part_is_cut_to_its_own_video_and_joined_at_the_last_size() {
+    let folder = Folder::new("reframe");
+    let mut recorder = recorder();
+    let windowed = area(32, 40, 256, 144);
+    watch(
+        &mut recorder,
+        0..15,
+        (320, 200),
+        windowed,
+        ratio(windowed, (320, 200)),
+    );
+    let full = area(0, 20, 640, 360);
+    watch(
+        &mut recorder,
+        15..35,
+        (640, 400),
+        full,
+        ratio(full, (640, 400)),
+    );
+    recorder.seal().unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    assert_eq!(clips.len(), 2);
+    let output = folder.0.join("reframed.mp4");
+    export(&settings(), &clips, &output).unwrap();
+    let info = probe(&output, "stream=width,height");
+    assert!(info.contains("width=640\nheight=360"), "{info}");
+    let darkest = darkest_of_every_picture(&output);
+    assert!(darkest > 200, "{darkest}");
+}
+
+#[test]
+fn a_framing_reported_late_replaces_the_first_one_and_a_later_change_starts_a_new_part() {
+    let mut recorder = recorder();
+    let size = (320, 200);
+    let stale = area(0, 0, 320, 180);
+    let first = area(0, 10, 320, 180);
+    let second = area(32, 28, 256, 144);
+    watch(&mut recorder, 0..5, size, first, ratio(stale, size));
+    watch(&mut recorder, 5..30, size, first, ratio(first, size));
+    watch(&mut recorder, 30..40, size, second, ratio(second, size));
+    recorder.seal().unwrap();
+    let clips = recorder.tail(Duration::from_secs(60)).wait(WAIT).unwrap();
+    let crops: Vec<_> = clips.iter().map(|clip| clip.info.crop).collect();
+    assert_eq!(crops, [Some(ratio(first, size)), Some(ratio(second, size))]);
 }

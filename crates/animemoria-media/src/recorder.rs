@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::ffmpeg::{self, VideoEncoder, bt709_filter};
 use crate::shared::{Shared, Snapshot};
-use crate::{AudioFormat, MatroskaWriter, MediaError, Track, VideoFormat};
+use crate::{AudioFormat, CropRatio, MatroskaWriter, MediaError, Track, VideoFormat};
 
 #[derive(Debug, Clone)]
 pub struct EncodeSettings {
@@ -170,6 +170,7 @@ fn fill(mut encoded: impl Read, shared: &Shared) -> Result<(), MediaError> {
 struct Held {
     format: VideoFormat,
     pixels: Vec<u8>,
+    crop: Option<CropRatio>,
 }
 
 pub struct Recorder {
@@ -201,18 +202,38 @@ impl Recorder {
         at: Duration,
         format: VideoFormat,
         pixels: Vec<u8>,
+        crop: Option<CropRatio>,
     ) -> Result<(), MediaError> {
         let resized = self.held.as_ref().is_some_and(|h| h.format != format);
-        self.held = Some(Held { format, pixels });
+        let reframed = self.held.as_ref().is_some_and(|h| h.crop != crop);
+        self.held = Some(Held {
+            format,
+            pixels,
+            crop,
+        });
         if resized {
             self.resized = Some(at);
             self.seal()?;
+        } else if reframed {
+            self.reframe(at, crop)?;
         }
         if self.session.is_some() {
             self.observe(at);
             return self.deliver(Track::Video, at, None);
         }
         self.resume(at)
+    }
+
+    fn reframe(&mut self, at: Duration, crop: Option<CropRatio>) -> Result<(), MediaError> {
+        const LATE_REPORT: Duration = Duration::from_secs(1);
+        let Some(session) = self.session.as_ref() else {
+            return Ok(());
+        };
+        if at >= session.start + LATE_REPORT {
+            return self.seal();
+        }
+        self.shared.reframe(crop);
+        Ok(())
     }
 
     pub fn push_audio(&mut self, at: Duration, samples: &[u8]) -> Result<(), MediaError> {
@@ -294,6 +315,7 @@ impl Recorder {
             held.format.width & !1,
             held.format.height & !1,
         );
+        self.shared.reframe(held.crop);
         let mut session = Session::spawn(&self.settings, held.format, at, self.shared.clone())?;
         session.write(Track::Video, at, &held.pixels)?;
         self.session = Some(session);
