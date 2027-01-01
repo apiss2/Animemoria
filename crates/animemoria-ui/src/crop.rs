@@ -313,9 +313,14 @@ pub struct Fit {
 }
 
 impl Fit {
-    pub fn new(source: Size, (width, height): (f64, f64)) -> Self {
+    pub const MARGIN: f64 = 16.0;
+
+    pub fn new(source: Size, (width, height): (f64, f64), margin: f64) -> Self {
         let (across, down) = (f64::from(source.width), f64::from(source.height));
-        let scale = (width / across).min(height / down).max(f64::MIN_POSITIVE);
+        let room = |length: f64| (length - 2.0 * margin).max(0.0);
+        let scale = (room(width) / across)
+            .min(room(height) / down)
+            .max(f64::MIN_POSITIVE);
         Self {
             left: (width - across * scale) / 2.0,
             top: (height - down * scale) / 2.0,
@@ -340,7 +345,7 @@ impl CropDrag {
     const REACH: f64 = 20.0;
 
     pub fn begin(crop: Crop, area: (f64, f64), at: (f64, f64), scale: f64) -> Self {
-        let fit = Fit::new(crop.bounds(), area);
+        let fit = Fit::new(crop.bounds(), area, Fit::MARGIN * scale);
         let origin = fit.source(at);
         Self {
             grip: crop.grip(origin, Self::REACH * scale / fit.scale),

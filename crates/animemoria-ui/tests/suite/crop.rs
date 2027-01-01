@@ -95,15 +95,29 @@ fn a_locked_edge_keeps_the_ratio_around_the_middle() {
 
 #[test]
 fn the_pointer_finds_what_it_would_take_hold_of() {
-    let area = (960.0, 540.0);
+    let area = (992.0, 572.0);
     let hover = |at| CropDrag::hover(framed(), area, at, 1.0);
-    assert_eq!(hover((200.0, 150.0)), Some(corner(false, false)));
-    assert_eq!(hover((185.0, 240.0)), Some(Grip::Left));
-    assert_eq!(hover((360.0, 240.0)), Some(Grip::Move));
-    assert_eq!(hover((800.0, 500.0)), None);
-    assert_eq!(CropDrag::hover(framed(), area, (175.0, 240.0), 1.0), None);
+    assert_eq!(hover((216.0, 166.0)), Some(corner(false, false)));
+    assert_eq!(hover((201.0, 256.0)), Some(Grip::Left));
+    assert_eq!(hover((376.0, 256.0)), Some(Grip::Move));
+    assert_eq!(hover((816.0, 516.0)), None);
+    assert_eq!(hover((191.0, 256.0)), None);
+    let doubled = CropDrag::hover(framed(), (1024.0, 604.0), (207.0, 272.0), 2.0);
+    assert_eq!(doubled, Some(Grip::Left));
+}
+
+#[test]
+fn the_handles_around_a_whole_picture_are_taken_from_the_margin() {
+    let area = (992.0, 572.0);
+    let drag = |from, to| {
+        CropDrag::begin(Crop::full(BOUNDS), area, from, 1.0)
+            .to(to)
+            .rect()
+    };
     assert_eq!(
-        CropDrag::hover(framed(), area, (175.0, 240.0), 2.0),
-        Some(Grip::Left)
+        drag((13.0, 286.0), (113.0, 286.0)),
+        rect(200, 0, 1720, 1080)
     );
+    assert_eq!(drag((496.0, 13.0), (496.0, 63.0)), rect(0, 100, 1920, 980));
+    assert_eq!(drag((979.0, 559.0), (879.0, 509.0)), rect(0, 0, 1720, 980));
 }

@@ -71,10 +71,10 @@ pub(super) fn picture_area(workspace: Workspace, preview: Preview) -> Div {
     };
     div()
         .absolute()
-        .dyn_style(move |style| {
-            let inset = if cropping.get() { 16.0_f32 } else { 0.0 };
-            style.top(inset).bottom(inset).left(inset).right(inset)
-        })
+        .top(0.0_f32)
+        .bottom(0.0_f32)
+        .left(0.0_f32)
+        .right(0.0_f32)
         .child(
             canvas(props)
                 .size_full()

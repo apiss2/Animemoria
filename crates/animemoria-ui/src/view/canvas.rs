@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use animemoria_ui::Fit;
 use anti_webui::gpu::{GpuCanvas, GpuFrame, GpuInit, GpuPaint, gpu_canvas, wgpu};
 
 #[derive(Clone, Default)]
@@ -209,7 +210,7 @@ impl GpuPaint for Painter {
             height,
             frame.scale,
             if self.pixels.is_srgb() { 1.0 } else { 0.0 },
-            0.0,
+            Fit::MARGIN as f32 * frame.scale,
             0.0,
         ];
         let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
