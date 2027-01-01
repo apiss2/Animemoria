@@ -2,6 +2,7 @@ mod control;
 mod library;
 mod recording;
 mod replay;
+mod saving;
 mod screenshot;
 mod viewing;
 mod watch;
@@ -115,6 +116,7 @@ pub struct Resident {
     live: Capturing,
     windows: Windows,
     recording: Option<Recording>,
+    saving: Vec<CaptureKind>,
     polled: Option<Duration>,
     ticked: Option<Duration>,
     blocked_until: Duration,
@@ -147,6 +149,7 @@ impl Resident {
             live: Capturing::default(),
             windows: Windows::default(),
             recording: None,
+            saving: Vec::new(),
             polled: None,
             ticked: None,
             blocked_until: Duration::ZERO,
@@ -238,14 +241,22 @@ impl Resident {
     fn finish(&mut self, outcome: Outcome) {
         match outcome {
             Outcome::Screenshot { ticket, saved } => self.screenshot_saved(ticket, saved),
-            Outcome::Replay(Ok(path)) => {
-                self.saved(CaptureKind::Replay, &path, "リプレイを保存しました");
+            Outcome::Replay(written) => {
+                self.saving_ended(CaptureKind::Replay);
+                match written {
+                    Ok(path) => {
+                        self.saved(CaptureKind::Replay, &path, "リプレイを保存しました");
+                    }
+                    Err(error) => self.report("リプレイを保存できません", &error),
+                }
             }
-            Outcome::Replay(Err(error)) => self.report("リプレイを保存できません", &error),
-            Outcome::Recording(Ok(path)) => {
-                self.saved(CaptureKind::Recording, &path, "録画を保存しました");
+            Outcome::Recording(written) => {
+                self.saving_ended(CaptureKind::Recording);
+                match written {
+                    Ok(path) => self.saved(CaptureKind::Recording, &path, "録画を保存しました"),
+                    Err(error) => self.report("録画を保存できません", &error),
+                }
             }
-            Outcome::Recording(Err(error)) => self.report("録画を保存できません", &error),
             Outcome::Cached {
                 capture,
                 directory,

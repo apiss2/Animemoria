@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
 
 use animemoria_core::Action;
-use animemoria_daemon::{Clipboard, Files, Notifier, Osd, Shortcuts, Tray, TrayMenu};
+use animemoria_daemon::{Clipboard, Cue, Files, Notifier, Osd, Shortcuts, Tray, TrayMenu};
 use arboard::ImageData;
 
 use super::banner::Notice;
@@ -15,11 +15,23 @@ use super::host::{UiCommand, View};
 #[derive(Clone)]
 pub struct HostProxy(pub Sender<UiCommand>);
 
+impl HostProxy {
+    fn cue(&self, cue: Cue) {
+        self.0.send(UiCommand::Show(View::Osd(cue))).ok();
+    }
+}
+
 impl Osd for HostProxy {
     fn show(&self, text: &str) {
-        self.0
-            .send(UiCommand::Show(View::Osd(text.to_owned())))
-            .ok();
+        self.cue(Cue::Show(text.to_owned()));
+    }
+
+    fn busy(&self, text: &str) {
+        self.cue(Cue::Busy(text.to_owned()));
+    }
+
+    fn hide(&self) {
+        self.cue(Cue::Hide);
     }
 }
 

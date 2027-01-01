@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
 
 use animemoria_core::Action;
-use animemoria_daemon::{Clipboard, Event, Files, Input, Notifier, Osd, Shortcuts, Tray, TrayMenu};
+use animemoria_daemon::{
+    Clipboard, Cue, Event, Files, Input, Notifier, Osd, Shortcuts, Tray, TrayMenu,
+};
 use arboard::ImageData;
 use tauri_winrt_notification::Toast;
 use winsafe as w;
@@ -19,7 +21,15 @@ pub struct HostProxy(pub Sender<UiCommand>);
 
 impl Osd for HostProxy {
     fn show(&self, text: &str) {
-        self.0.send(UiCommand::Osd(text.to_owned())).ok();
+        self.0.send(UiCommand::Osd(Cue::Show(text.to_owned()))).ok();
+    }
+
+    fn busy(&self, text: &str) {
+        self.0.send(UiCommand::Osd(Cue::Busy(text.to_owned()))).ok();
+    }
+
+    fn hide(&self) {
+        self.0.send(UiCommand::Osd(Cue::Hide)).ok();
     }
 }
 

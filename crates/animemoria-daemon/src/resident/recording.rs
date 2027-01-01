@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use animemoria_core::CaptureKind;
+
 use super::{Outcome, Resident};
 
 pub(crate) struct Recording {
@@ -61,7 +63,7 @@ impl Resident {
             .min(recording.from + Recording::LONGEST);
         let snapshot = active.recorder.clips(recording.from, end);
         let window = active.window;
-        self.shell.osd.show("録画停止");
+        self.saving_started(CaptureKind::Recording);
         self.write_video(snapshot, window, path, Outcome::Recording);
     }
 }

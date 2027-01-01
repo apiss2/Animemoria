@@ -166,6 +166,15 @@ impl Osd for Fake {
     fn show(&self, text: &str) {
         self.seen.lock().unwrap().overlays.push(text.to_owned());
     }
+
+    fn busy(&self, text: &str) {
+        let shown = format!("busy {text}");
+        self.seen.lock().unwrap().overlays.push(shown);
+    }
+
+    fn hide(&self) {
+        self.seen.lock().unwrap().overlays.push("hide".to_owned());
+    }
 }
 
 impl Tray for Fake {

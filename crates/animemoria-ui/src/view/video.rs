@@ -294,10 +294,9 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
     let gif = signal(false);
     let cropping = workspace.cropping;
     let (saving, composing, shown) = (workspace.clone(), workspace.clone(), workspace.clone());
+    let cropper = Cropper::of_document(&workspace);
     let middle = group()
-        .child(crop_button(&Cropper::of_document(&workspace), move || {
-            gif.set(false)
-        }))
+        .child(crop_button(&cropper, move || gif.set(false)))
         .child(separator())
         .child(tooltip(
             selectable(
@@ -326,11 +325,8 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
         .flex_col()
         .size_full()
         .child(top_bar(status(workspace.message), middle, actions))
-        .child(crop_bar(&Cropper::of_document(&workspace)))
-        .child(stage(picture_area(
-            Cropper::of_document(&workspace),
-            preview,
-        )))
+        .child(crop_bar(&cropper))
+        .child(stage(picture_area(cropper, preview)))
         .child(seek_bar(workspace.clone(), preview))
         .child(gif_popover(&workspace, gif))
         .child(show(move || active.get(), move || pan::pan(shown.clone())))

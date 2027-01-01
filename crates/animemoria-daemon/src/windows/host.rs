@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use animemoria_core::Action;
-use animemoria_daemon::{Event, Input, TrayItem, TrayMenu, TrayPicture, shortcut_conflict};
+use animemoria_daemon::{Cue, Event, Input, TrayItem, TrayMenu, TrayPicture, shortcut_conflict};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -20,7 +20,7 @@ use super::osd::Osd;
 pub enum UiCommand {
     Register(BTreeMap<Action, String>, Sender<Result<(), String>>),
     Menu(TrayMenu),
-    Osd(String),
+    Osd(Cue),
     Quit,
 }
 
@@ -113,7 +113,7 @@ impl Host {
         while let Ok(command) = self.commands.try_recv() {
             self.obey(command);
         }
-        self.osd.expire();
+        self.osd.tick();
     }
 
     fn send(&self, input: Input) {
@@ -126,7 +126,7 @@ impl Host {
                 reply.send(self.shortcuts.replace(&wanted)).ok();
             }
             UiCommand::Menu(menu) => self.show_menu(&menu),
-            UiCommand::Osd(text) => self.osd.show(text),
+            UiCommand::Osd(cue) => self.osd.cue(cue),
             UiCommand::Quit => w::PostQuitMessage(0),
         }
     }

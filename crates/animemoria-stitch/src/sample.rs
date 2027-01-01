@@ -1,7 +1,5 @@
 use crate::Frame;
 
-const SNAP: f64 = 0.05;
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Axis {
     start: i64,
@@ -12,6 +10,7 @@ pub(crate) struct Axis {
 
 impl Axis {
     pub fn new(offset: f64, length: usize) -> Self {
+        const SNAP: f64 = 0.05;
         let offset = if (offset - offset.round()).abs() < SNAP {
             offset.round()
         } else {

@@ -92,9 +92,11 @@ impl Canvas {
         }
         (!scratch.is_empty()).then(|| {
             std::array::from_fn(|channel| {
-                let mut values: Vec<u8> = scratch.iter().map(|s| s.color[channel]).collect();
-                let middle = values.len() / 2;
-                *values.select_nth_unstable(middle).1
+                let middle = scratch.len() / 2;
+                scratch
+                    .select_nth_unstable_by_key(middle, |sample| sample.color[channel])
+                    .1
+                    .color[channel]
             })
         })
     }
@@ -119,7 +121,7 @@ impl Canvas {
         let keys = seam::keys(&order, length);
         self.base = keys.first().copied();
         let cuts = keys
-            .windows(2)
+            .par_windows(2)
             .map(|pair| self.cut_between(pair[0], pair[1]))
             .collect();
         self.cuts = cuts;

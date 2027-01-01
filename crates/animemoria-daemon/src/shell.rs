@@ -32,6 +32,8 @@ pub trait Clipboard: Send + Sync {
 
 pub trait Osd {
     fn show(&self, text: &str);
+    fn busy(&self, text: &str);
+    fn hide(&self);
 }
 
 pub trait Shortcuts {

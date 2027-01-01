@@ -19,8 +19,6 @@ pub enum Grip {
     Right,
 }
 
-const SMALLEST: u32 = 16;
-
 #[derive(Clone, Copy)]
 struct Span {
     start: u32,
@@ -55,7 +53,7 @@ impl Span {
         let limit = ratio.map_or(f64::from(room), |ratio| {
             f64::from(room).min(f64::from(across) * ratio)
         });
-        let least = (f64::from(SMALLEST) * ratio.unwrap_or(1.0).max(1.0)).min(limit);
+        let least = (f64::from(Crop::SMALLEST) * ratio.unwrap_or(1.0).max(1.0)).min(limit);
         let by = if far { by } else { -by };
         let length = (f64::from(self.length) + by).clamp(least, limit).round() as u32;
         Self {
@@ -85,6 +83,8 @@ pub struct Crop {
 }
 
 impl Crop {
+    const SMALLEST: u32 = 16;
+
     pub fn new(bounds: Size, rect: PixelRect) -> Self {
         let width = rect.width.clamp(1, bounds.width.max(1));
         let height = rect.height.clamp(1, bounds.height.max(1));
@@ -220,7 +220,7 @@ impl Crop {
         };
         let grown = |length: u32, by: f64, outward: bool, room: u32| {
             let by = if outward { by } else { -by };
-            (f64::from(length) + by).clamp(f64::from(SMALLEST.min(room)), f64::from(room))
+            (f64::from(length) + by).clamp(f64::from(Crop::SMALLEST.min(room)), f64::from(room))
         };
         let mut width = grown(rect.width, dx, right, room_x);
         let mut height = grown(rect.height, dy, bottom, room_y);

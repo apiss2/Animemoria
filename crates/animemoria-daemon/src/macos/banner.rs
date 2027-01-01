@@ -1,12 +1,10 @@
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2_app_kit::{
-    NSColor, NSEvent, NSEventType, NSFont, NSLineBreakMode, NSPanel, NSScreen, NSTextField,
-};
+use objc2_app_kit::{NSColor, NSEvent, NSEventType, NSFont, NSLineBreakMode, NSPanel, NSTextField};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString};
 
-use super::osd::panel;
+use super::osd::{CARD_WIDTH, corner, panel};
 
 pub struct Notice {
     pub title: String,
@@ -24,14 +22,12 @@ pub struct Banner {
 }
 
 impl Banner {
-    const WIDTH: f64 = 360.0;
     const HEIGHT: f64 = 64.0;
-    const MARGIN: f64 = 16.0;
     const LINE_HEIGHT: f64 = 20.0;
     const SHOWN: Duration = Duration::from_secs(5);
 
     pub fn new(marker: MainThreadMarker) -> Self {
-        let panel = panel(marker, NSSize::new(Self::WIDTH, Self::HEIGHT));
+        let panel = panel(marker, NSSize::new(CARD_WIDTH, Self::HEIGHT));
         let title = line(
             marker,
             Self::HEIGHT / 2.0,
@@ -92,15 +88,9 @@ impl Banner {
     }
 
     fn place(&self) {
-        let Some(screen) = NSScreen::mainScreen(self.marker) else {
-            return;
-        };
-        let area = screen.visibleFrame();
-        let origin = NSPoint::new(
-            area.origin.x + area.size.width - Self::WIDTH - Self::MARGIN,
-            area.origin.y + area.size.height - Self::HEIGHT - Self::MARGIN,
-        );
-        self.panel.setFrameOrigin(origin);
+        if let Some(origin) = corner(self.marker, Self::HEIGHT) {
+            self.panel.setFrameOrigin(origin);
+        }
     }
 }
 
@@ -109,7 +99,7 @@ fn line(marker: MainThreadMarker, y: f64, font: &NSFont) -> Retained<NSTextField
     let label = NSTextField::labelWithString(&NSString::new(), marker);
     label.setFrame(NSRect::new(
         NSPoint::new(PADDING, y),
-        NSSize::new(Banner::WIDTH - 2.0 * PADDING, Banner::LINE_HEIGHT),
+        NSSize::new(CARD_WIDTH - 2.0 * PADDING, Banner::LINE_HEIGHT),
     ));
     label.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     label.setFont(Some(font));

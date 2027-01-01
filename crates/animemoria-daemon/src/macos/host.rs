@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use animemoria_core::Action;
-use animemoria_daemon::{Event, Input, TrayItem, TrayMenu, TrayPicture};
+use animemoria_daemon::{Cue, Event, Input, TrayItem, TrayMenu, TrayPicture};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
@@ -24,7 +24,7 @@ pub enum UiCommand {
 
 pub enum View {
     Menu(TrayMenu),
-    Osd(String),
+    Osd(Cue),
     Notice(Notice),
 }
 
@@ -117,7 +117,7 @@ struct Host {
 impl Host {
     fn step(&mut self) -> bool {
         self.forward_input();
-        self.osd.expire();
+        self.osd.tick();
         self.banner.expire();
         self.obey_pending() && (!self.closing || self.banner.shown())
     }
@@ -165,7 +165,7 @@ impl Host {
     fn present(&mut self, view: View) {
         match view {
             View::Menu(menu) => self.describe(&menu),
-            View::Osd(text) => self.osd.show(&text),
+            View::Osd(cue) => self.osd.cue(cue),
             View::Notice(notice) => self.banner.show(notice),
         }
     }

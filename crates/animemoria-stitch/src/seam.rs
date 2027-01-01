@@ -1,8 +1,5 @@
 use crate::sample::Sample;
 
-const FEATHER: f32 = 6.0;
-const STRIDE: f64 = 0.25;
-
 #[derive(Debug)]
 pub(crate) struct Cut {
     pub layer: usize,
@@ -12,6 +9,7 @@ pub(crate) struct Cut {
 
 impl Cut {
     pub fn weight(&self, along: i64, cross: i64) -> f32 {
+        const FEATHER: f32 = 6.0;
         let line = (cross - self.first).clamp(0, self.at.len() as i64 - 1);
         let past = (along - self.at[line as usize]) as f32 + 0.5;
         (past / (2.0 * FEATHER) + 0.5).clamp(0.0, 1.0)
@@ -19,6 +17,7 @@ impl Cut {
 }
 
 pub(crate) fn keys(ordered: &[(usize, i64)], length: usize) -> Vec<usize> {
+    const STRIDE: f64 = 0.25;
     let stride = ((length as f64 * STRIDE) as i64).max(1);
     let mut kept: Vec<(usize, i64)> = Vec::new();
     for &(layer, along) in ordered {
