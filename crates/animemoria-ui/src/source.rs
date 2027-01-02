@@ -78,7 +78,7 @@ impl Reservation {
         client: &Client,
         bin: impl FnOnce(&Path) -> Result<(), trash::Error>,
     ) -> Result<(), SourceError> {
-        let reserved = self.source().take();
+        let reserved = self.source().take().filter(|source| source.path.is_file());
         match reserved {
             Some(source) => source.discard(client, bin),
             None => Ok(()),

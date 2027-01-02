@@ -114,6 +114,22 @@ fn a_cancelled_or_unasked_replacement_bins_nothing() {
 }
 
 #[test]
+fn a_source_that_is_already_gone_is_not_binned_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let (path, saved) = files(directory.path());
+    let source = Source {
+        path: path.clone(),
+        origin: Some(4),
+    };
+    let (client, requests) = resident("gone", true);
+    let reservation = Reservation::default();
+    reservation.saved(&client, &source, &saved).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    reservation.discard(&client, remove).unwrap();
+    assert!(requests.try_recv().is_err());
+}
+
+#[test]
 fn a_file_that_cannot_be_binned_stays_in_the_history() {
     let directory = tempfile::tempdir().unwrap();
     let (path, _) = files(directory.path());
