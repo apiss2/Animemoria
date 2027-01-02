@@ -41,6 +41,11 @@ pub fn full_rect(width: f64, height: f64, scale: f64) -> Option<PixelRect> {
     })
 }
 
+pub fn capturable(layer: i32, width: f64, height: f64) -> bool {
+    const SIDE_MIN: f64 = 120.0;
+    layer == 0 && width >= SIDE_MIN && height >= SIDE_MIN
+}
+
 pub fn mark(windows: &mut [WindowInfo], front_to_back: &[u32], audible: &HashSet<u32>) {
     let active = front_to_back
         .iter()

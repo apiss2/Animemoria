@@ -36,22 +36,52 @@ fn frame(picture: Picture) -> Result<Frame, EditError> {
     )?)
 }
 
+const RATE: u32 = 15;
+
+pub fn pan_size(length: Duration, area: PixelRect) -> Result<(u32, u32), EditError> {
+    const MAX_DURATION: Duration = Duration::from_secs(15);
+    const FRAGMENT_SLACK: Duration = Duration::from_secs(1);
+    const BYTES_MAX: u64 = 1_200_000_000;
+    const LONG_SIDES: [u32; 4] = [1920, 1600, 1280, 960];
+    if length > MAX_DURATION + FRAGMENT_SLACK {
+        return Err(EditError::TooLong);
+    }
+    let frames = (length.as_secs_f64() * f64::from(RATE)).ceil() as u64;
+    let longest = area.width.max(area.height);
+    let fitted = |limit: u32| {
+        if longest <= limit {
+            return (area.width, area.height);
+        }
+        let scaled = |side: u32| {
+            let side = u64::from(side) * u64::from(limit) / u64::from(longest);
+            (side as u32 & !1).max(2)
+        };
+        (scaled(area.width), scaled(area.height))
+    };
+    let affordable = |&(width, height): &(u32, u32)| {
+        frames * u64::from(width) * u64::from(height) * 3 <= BYTES_MAX
+    };
+    LONG_SIDES
+        .into_iter()
+        .map(fitted)
+        .find(affordable)
+        .ok_or(EditError::TooLong)
+}
+
 pub fn extract(tools: &Tools, source: &PanSource) -> Result<Vec<Frame>, EditError> {
-    const FRAMES_MAX: usize = 300;
-    const BYTES_MAX: usize = 1_200_000_000;
-    let PixelRect { width, height, .. } = source.area;
+    const FRAMES_MAX: usize = 250;
+    let length = source.range.end.saturating_sub(source.range.start);
     let cut = Cut {
         range: source.range.clone(),
         area: source.area,
-        size: (width, height),
-        rate: None,
+        size: pan_size(length, source.area)?,
+        rate: Some(RATE),
     };
-    let limit = (BYTES_MAX / (width as usize * height as usize * 3).max(1)).min(FRAMES_MAX);
     let mut frames: Vec<Frame> = Vec::new();
     for picture in read_pictures(&tools.ffmpeg, &source.path, &cut)? {
         let next = frame(picture?)?;
         if frames.last().is_none_or(|last| last.differs_from(&next)) {
-            if frames.len() == limit {
+            if frames.len() == FRAMES_MAX {
                 return Err(EditError::TooLong);
             }
             frames.push(next);

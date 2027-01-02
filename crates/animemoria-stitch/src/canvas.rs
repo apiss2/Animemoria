@@ -1,6 +1,7 @@
 use rayon::prelude::*;
 
 use crate::frame::same_size;
+use crate::mask::grown;
 use crate::sample::{Axis, Layer, Sample};
 use crate::seam::{self, Blend, Cut};
 use crate::{Frame, Placement, StitchError};
@@ -118,16 +119,67 @@ impl Canvas {
         order.sort_by_key(|(index, along)| (*along, *index));
         let (width, height) = (self.frames[0].width(), self.frames[0].height());
         let length = if self.sideways { width } else { height };
-        let keys = seam::keys(&order, length);
+        let keys = seam::keys(&order, length, |a, b| self.difference(a, b));
         self.base = keys.first().copied();
+        let place = |key: usize| order.iter().position(|(index, _)| *index == key);
         let cuts = keys
             .par_windows(2)
-            .map(|pair| self.cut_between(pair[0], pair[1]))
+            .map(|pair| {
+                let from = place(pair[0]).unwrap_or_default();
+                let to = place(pair[1]).unwrap_or(from);
+                let between: Vec<usize> = order[from..=to].iter().map(|key| key.0).collect();
+                self.cut_between(&between)
+            })
             .collect();
         self.cuts = cuts;
     }
 
-    fn cut_between(&self, before: usize, after: usize) -> Cut {
+    fn difference(&self, a: usize, b: usize) -> u64 {
+        const SPACING: usize = 4;
+        let (first, second) = (self.layers[a], self.layers[b]);
+        let (left, top) = Self::corner(&second);
+        let (width, height) = (self.frames[0].width(), self.frames[0].height());
+        let (mut total, mut count) = (0, 0);
+        for y in (top..top + height as i64).step_by(SPACING) {
+            for x in (left..left + width as i64).step_by(SPACING) {
+                let pair = (self.sample(&first, x, y), self.sample(&second, x, y));
+                if let (Some(a), Some(b)) = pair
+                    && !a.fixed
+                    && !b.fixed
+                {
+                    total += u64::from(distance(a.color, b.color));
+                    count += 1;
+                }
+            }
+        }
+        (total * 16).checked_div(count).unwrap_or(u64::MAX)
+    }
+
+    fn moving(&self, between: &[usize], x: i64, y: i64) -> bool {
+        const MOTION_MIN: u32 = 150;
+        const LOOKS: usize = 5;
+        let (mut low, mut high) = ([u8::MAX; 3], [u8::MIN; 3]);
+        let last = between.len() - 1;
+        for look in 0..LOOKS {
+            let layer = &self.layers[between[look * last / (LOOKS - 1)]];
+            let Some(sample) = self.sample(layer, x, y).filter(|s| !s.fixed) else {
+                continue;
+            };
+            for channel in 0..3 {
+                low[channel] = low[channel].min(sample.color[channel]);
+                high[channel] = high[channel].max(sample.color[channel]);
+            }
+        }
+        let spread: u32 = (0..3)
+            .map(|c| u32::from(high[c].saturating_sub(low[c])))
+            .sum();
+        spread > MOTION_MIN
+    }
+
+    fn cut_between(&self, between: &[usize]) -> Cut {
+        const MARGIN: usize = 8;
+        const MOTION_COST: u32 = 765;
+        let (before, after) = (between[0], between[between.len() - 1]);
         let (old, new) = (self.layers[before], self.layers[after]);
         let frame = &self.frames[0];
         let (long, across) = self.axis(frame.width() as i64, frame.height() as i64);
@@ -146,14 +198,22 @@ impl Canvas {
             };
         }
         let breadth = (to - from) as usize;
+        let moving: Vec<bool> = (first..last)
+            .flat_map(|line| (from..to).map(move |along| (along, line)))
+            .map(|(along, line)| {
+                let (x, y) = self.axis(along, line);
+                self.moving(between, x, y)
+            })
+            .collect();
+        let moving = grown(&moving, breadth, MARGIN);
         let cost = |line: i64, step: usize| {
             let (x, y) = self.axis(from + step as i64, line);
-            match (self.sample(&old, x, y), self.sample(&new, x, y)) {
-                (Some(a), Some(b)) if !a.fixed && !b.fixed => (0..3)
-                    .map(|c| u32::from(a.color[c].abs_diff(b.color[c])))
-                    .sum(),
+            let seen = match (self.sample(&old, x, y), self.sample(&new, x, y)) {
+                (Some(a), Some(b)) if !a.fixed && !b.fixed => distance(a.color, b.color),
                 _ => 765,
-            }
+            };
+            let crossed = moving[(line - first) as usize * breadth + step];
+            seen + if crossed { MOTION_COST } else { 0 }
         };
         let mut total: Vec<u32> = (0..breadth).map(|step| cost(first, step)).collect();
         let mut came = Vec::new();
@@ -258,6 +318,10 @@ impl Canvas {
             });
         rgba
     }
+}
+
+fn distance(a: [u8; 3], b: [u8; 3]) -> u32 {
+    (0..3).map(|c| u32::from(a[c].abs_diff(b[c]))).sum()
 }
 
 fn span(values: impl Iterator<Item = f64>) -> (f64, f64) {

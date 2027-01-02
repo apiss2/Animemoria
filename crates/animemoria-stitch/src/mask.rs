@@ -39,7 +39,7 @@ pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
     let bottom = height - (0..height).rev().take_while(|y| dark_row(*y)).count();
     let left = (0..width).take_while(|x| dark_column(*x)).count();
     let right = width - (0..width).rev().take_while(|x| dark_column(*x)).count();
-    let still = grown(&still, width);
+    let still = grown(&still, width, 3);
     (0..width * height)
         .into_par_iter()
         .map(|at| {
@@ -50,19 +50,18 @@ pub(crate) fn fixed(frames: &[&Frame]) -> Vec<bool> {
         .collect()
 }
 
-fn grown(still: &[bool], width: usize) -> Vec<bool> {
-    const FRINGE: usize = 3;
+pub(crate) fn grown(marked: &[bool], width: usize, fringe: usize) -> Vec<bool> {
     let along = |marked: &[bool], step: usize, length: usize| -> Vec<bool> {
         (0..marked.len())
             .into_par_iter()
             .map(|at| {
                 let position = at / step % length;
-                let start = at - position.min(FRINGE) * step;
-                let end = at + (length - 1 - position).min(FRINGE) * step;
+                let start = at - position.min(fringe) * step;
+                let end = at + (length - 1 - position).min(fringe) * step;
                 (start..=end).step_by(step).any(|near| marked[near])
             })
             .collect()
     };
-    let across = along(still, 1, width);
-    along(&across, width, still.len() / width)
+    let across = along(marked, 1, width);
+    along(&across, width, marked.len() / width)
 }

@@ -15,7 +15,7 @@ use super::session::exists;
 use super::{ACCESS, find, platform, shareable};
 use crate::{
     CaptureError, Desktop, Process, RecentPids, WindowGeometry, WindowInfo, application_processes,
-    audio_output_pids, full_rect, mark, owners_of,
+    audio_output_pids, capturable, full_rect, mark, owners_of,
 };
 
 pub struct MacDesktop {
@@ -99,7 +99,8 @@ fn output(program: &str, arguments: &[&str]) -> Result<String, CaptureError> {
 }
 
 fn describe(window: &SCWindow) -> Option<WindowInfo> {
-    let normal = window.window_layer() == 0;
+    let size = window.frame().size;
+    let normal = capturable(window.window_layer(), size.width, size.height);
     let title = window.title().filter(|title| normal && !title.is_empty())?;
     if !window.is_on_screen() && !exists(u64::from(window.window_id())) {
         return None;

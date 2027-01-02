@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::WindowInfo;
-use crate::surface::{Content, full_rect, mark, resize_target};
+use crate::surface::{Content, capturable, full_rect, mark, resize_target};
 
 fn content(width: f64, height: f64, content_scale: f64) -> Content {
     Content {
@@ -82,4 +82,14 @@ fn marks_the_frontmost_listed_window_as_active() {
 #[test]
 fn marks_the_windows_of_audible_processes() {
     assert_eq!(marked(&[7], &[40, 90]), [(true, false), (false, true)]);
+}
+
+#[test]
+fn helper_windows_below_a_hundred_and_twenty_points_are_not_capturable() {
+    assert!(capturable(0, 120.0, 120.0));
+    assert!(capturable(0, 1440.0, 900.0));
+    assert!(!capturable(0, 119.9, 900.0));
+    assert!(!capturable(0, 900.0, 119.9));
+    assert!(!capturable(0, 66.0, 20.0));
+    assert!(!capturable(25, 1440.0, 900.0));
 }

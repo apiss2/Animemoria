@@ -16,21 +16,41 @@ impl Cut {
     }
 }
 
-pub(crate) fn keys(ordered: &[(usize, i64)], length: usize) -> Vec<usize> {
-    const STRIDE: f64 = 0.25;
-    let stride = ((length as f64 * STRIDE) as i64).max(1);
-    let mut kept: Vec<(usize, i64)> = Vec::new();
-    for &(layer, along) in ordered {
-        if kept.last().is_none_or(|last| along - last.1 >= stride) {
-            kept.push((layer, along));
-        }
+pub(crate) fn keys(
+    ordered: &[(usize, i64)],
+    length: usize,
+    differs: impl Fn(usize, usize) -> u64,
+) -> Vec<usize> {
+    let share = |share: f64| ((length as f64 * share) as i64).max(1);
+    let (least, ideal, most) = (share(0.20), share(0.25), share(0.40));
+    let Some(&(first, _)) = ordered.first() else {
+        return Vec::new();
+    };
+    let mut kept = vec![first];
+    let mut at = 0;
+    loop {
+        let (layer, along) = ordered[at];
+        let ahead = |index: usize| ordered[index].1 - along;
+        let Some(start) = (at + 1..ordered.len()).find(|&index| ahead(index) >= least) else {
+            break;
+        };
+        at = (start..ordered.len())
+            .take_while(|&index| ahead(index) <= most)
+            .min_by_key(|&index| {
+                (
+                    differs(layer, ordered[index].0),
+                    ahead(index).abs_diff(ideal),
+                )
+            })
+            .unwrap_or(start);
+        kept.push(ordered[at].0);
     }
-    if let Some(&end) = ordered.last()
-        && kept.last().is_some_and(|last| last.0 != end.0)
+    if let Some(&(end, _)) = ordered.last()
+        && kept.last() != Some(&end)
     {
         kept.push(end);
     }
-    kept.into_iter().map(|key| key.0).collect()
+    kept
 }
 
 #[derive(Default)]

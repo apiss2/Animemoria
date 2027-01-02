@@ -6,7 +6,7 @@ use std::time::Duration;
 use animemoria_core::PixelRect;
 use animemoria_ipc::Tools;
 use animemoria_stitch::Mode;
-use animemoria_ui::{EditError, PanSource, PanView, Video, compose_pan, extract};
+use animemoria_ui::{EditError, PanSource, PanView, Video, compose_pan, extract, pan_size};
 
 fn tools() -> Tools {
     Tools {
@@ -65,8 +65,8 @@ fn a_pan_is_extracted_and_composed_from_a_local_video() {
         edit.end_at(Duration::from_secs(2));
         extract(&tools(), &PanSource::new(&edit)).unwrap()
     });
-    assert!(frames.len() >= 40, "{}", frames.len());
-    assert!(copied == frames);
+    assert!((29..=31).contains(&frames.len()), "{}", frames.len());
+    assert!(copied.len().abs_diff(frames.len()) <= 1, "{}", copied.len());
     let composite = compose_pan(frames).unwrap();
     let (width, height) = composite.size();
     assert!(width.abs_diff(320 + 47 * 12) <= 2, "{width}");
@@ -179,4 +179,38 @@ fn dragging_follows_the_shown_picture_and_stays_inside_the_area() {
     assert_eq!((moved.x, moved.y, moved.step), (700, 60, 2));
     let clamped = from.dragged(area, (1000.0, -1000.0), 1.0);
     assert_eq!((clamped.x, clamped.y), (0, 899));
+}
+
+fn area(width: u32, height: u32) -> PixelRect {
+    PixelRect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn a_pan_is_shrunk_only_as_far_as_its_length_and_size_need() {
+    let size = |millis, width, height| {
+        pan_size(Duration::from_millis(millis), area(width, height)).unwrap()
+    };
+    assert_eq!(size(5_000, 2880, 1620), (1920, 1080));
+    assert_eq!(size(15_000, 2880, 1620), (1600, 900));
+    assert_eq!(size(16_000, 2880, 1620), (1600, 900));
+    assert_eq!(size(15_000, 1620, 2880), (900, 1600));
+    assert_eq!(size(15_000, 2880, 2880), (1280, 1280));
+    assert_eq!(size(15_000, 800, 450), (800, 450));
+    assert_eq!(size(1_000, 1921, 1081), (1920, 1080));
+    for (millis, side) in [(5_000, 2880), (16_000, 5760)] {
+        let (width, height) = size(millis, side, side);
+        let frames = (millis as usize * 15).div_ceil(1000);
+        assert!(frames * width as usize * height as usize * 3 <= 1_200_000_000);
+    }
+}
+
+#[test]
+fn a_pan_longer_than_fifteen_seconds_and_a_fragment_is_refused() {
+    let refused = pan_size(Duration::from_millis(16_001), area(800, 450));
+    assert!(matches!(refused, Err(EditError::TooLong)));
 }

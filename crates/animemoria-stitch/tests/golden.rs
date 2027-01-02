@@ -432,3 +432,72 @@ fn thin_slanted_lines_stay_smooth_when_the_pan_moves_by_fractions_of_a_pixel() {
         assert!(psnr > least, "{mode:?}: {psnr}");
     }
 }
+
+const SWING: [i64; 8] = [0, 14, 24, 14, 0, -14, -24, -14];
+const FIGURES: [i64; 2] = [230, 400];
+const FRAMES: i64 = 24;
+const ADVANCE: i64 = 12;
+
+fn swaying(phase: i64, world: i64, y: i64) -> Option<[u8; 3]> {
+    FIGURES.iter().find_map(|&centre| {
+        let swing = SWING[phase.rem_euclid(8) as usize];
+        let lean = swing * (150 - y).max(0) / 200;
+        let head = (world - centre - lean).pow(2) + (y - 55).pow(2) < 20 * 20;
+        let body = (world - centre - lean).abs() < 22 && (75..170).contains(&y);
+        let arm = (world - centre - swing).abs() < 34 && (95..108).contains(&y);
+        let stripe = ((world - centre - lean).div_euclid(9) + y.div_euclid(11)) % 2 == 0;
+        if arm {
+            Some([250, 214, 190])
+        } else if head {
+            Some([30, 20, 60])
+        } else {
+            body.then_some(if stripe { [200, 40, 70] } else { [120, 20, 50] })
+        }
+    })
+}
+
+fn animated(seed: u64, offset: i64, index: i64) -> Vec<Frame> {
+    (0..FRAMES)
+        .map(|frame| {
+            let rgb = (0..HEIGHT as i64)
+                .flat_map(|y| (0..WIDTH as i64).map(move |x| (x + frame * ADVANCE, y)))
+                .flat_map(|(world, y)| {
+                    swaying(frame + offset + index, world, y)
+                        .unwrap_or_else(|| background(world, y, seed))
+                })
+                .collect();
+            Frame::new(WIDTH, HEIGHT, rgb).unwrap()
+        })
+        .collect()
+}
+
+fn torn(rgba: &[u8], width: usize, seed: u64, centre: i64) -> usize {
+    (0..8)
+        .map(|phase| {
+            (20..180)
+                .flat_map(|y| (centre - 60..centre + 60).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let truth = swaying(phase, x, y).unwrap_or_else(|| background(x, y, seed));
+                    let shown = &rgba[(y as usize * width + x as usize) * 4..][..3];
+                    (0..3).any(|c| shown[c].abs_diff(truth[c]) > 40)
+                })
+                .count()
+        })
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn a_figure_swaying_during_a_pan_is_neither_torn_nor_doubled() {
+    let mut total = 0;
+    for (seed, offset) in [(5, 0), (21, 3), (77, 5), (130, 6)] {
+        let input = animated(seed, offset, 0);
+        let alignment = align(&input).unwrap();
+        let (width, _, rgba) = compose(&input, &alignment, Mode::Seam);
+        let each = FIGURES.map(|centre| torn(&rgba, width, seed, centre));
+        println!("seed {seed} torn {each:?}");
+        total += each.iter().sum::<usize>();
+    }
+    println!("torn total {total}");
+    assert!(total < 100, "{total}");
+}
