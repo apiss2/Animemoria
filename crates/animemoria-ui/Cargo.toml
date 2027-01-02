@@ -17,6 +17,8 @@ animemoria-core = { path = "../animemoria-core" }
 animemoria-ipc = { path = "../animemoria-ipc" }
 anti-webui = { git = "https://github.com/bea4dev/AntiWebUI", rev = "6289c7501cb13982efa2d55f3791657b3e3eecc2" }
 thiserror = { workspace = true }
+trash = "5.4.2"
+rfd = { version = "0.18.0", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winsafe = { workspace = true, features = ["dwm", "kernel", "user"] }
@@ -30,6 +32,7 @@ objc2-app-kit = { workspace = true, features = ["NSApplication", "NSAppearance"]
 objc2-foundation = { workspace = true }
 
 [dev-dependencies]
+global-hotkey.workspace = true
 png = { workspace = true }
 proc-macro2 = "1"
 syn = "2"

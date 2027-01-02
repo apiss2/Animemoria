@@ -67,12 +67,13 @@ cargo build --release -p animemoria-daemon -p animemoria-ui -p animemoria-native
 起動中にもう一度起動すると、設定画面が開きます。
 
 ## ショートカット
-| キー | 動作 |
-| --- | --- |
-| `Ctrl+Shift+S` | スクリーンショット |
-| `Ctrl+Shift+R` | リプレイを保存 |
+| Windows | macOS | 動作 |
+| --- | --- | --- |
+| `Ctrl+Shift+S` | `Command+Shift+S` | スクリーンショット |
+| `Ctrl+Shift+R` | `Command+Shift+R` | リプレイを保存 |
 
-macOS の `Ctrl` は control キーです。
+## 匿名統計
+dアニメストアで作品と再生位置が分かった撮影について、作品名、話数、再生位置などを匿名で送ります。画像と動画は送りません。設定画面の「匿名統計を送信」でオフにできます。送る項目は [設定と保存先](docs/settings.md) を参照してください。
 
 ## ガイド
 - [使い方](docs/usage.md)

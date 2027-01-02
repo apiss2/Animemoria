@@ -8,7 +8,9 @@ use super::chrome::{
     group, main_tool, rule, selectable, separator, stage, status, strip, tool, top_bar,
 };
 use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
-use super::editor::{Preview, Workspace, in_background, seek, video_of};
+use super::editor::{
+    Preview, Workspace, after_saving, bin_button, copy, in_background, seek, source_of, video_of,
+};
 use super::{anchored, icons, line, pan};
 
 #[derive(Clone, Copy)]
@@ -87,7 +89,7 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
     let client = workspace.client.clone();
     let extension = if gif.is_some() { "gif" } else { "mp4" };
     let name = output_path(video.path(), extension);
-    let origin = workspace.origin.get_untracked();
+    let source = source_of(workspace);
     in_background(workspace, "書き出し中", move || {
         let (kind, done) = match gif {
             Some(choice) => {
@@ -107,9 +109,26 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
             }
         };
         client
-            .add_capture(kind, &name, origin)
+            .add_capture(kind, &name, source.origin)
             .map_err(|e| e.to_string())?;
-        Ok(done)
+        after_saving(&client, &source, &name, done)
+    });
+}
+
+fn save_frame(workspace: &Workspace) {
+    let Some((video, tools)) = video_of(workspace) else {
+        return;
+    };
+    let client = workspace.client.clone();
+    let name = output_path(video.path(), "png");
+    let source = source_of(workspace);
+    in_background(workspace, "保存中", move || {
+        let picture = video.save_frame(&tools, &name).map_err(|e| e.to_string())?;
+        client
+            .add_capture("screenshot", &name, source.origin)
+            .map_err(|e| e.to_string())?;
+        copy(&picture)?;
+        after_saving(&client, &source, &name, "保存とコピー完了".to_owned())
     });
 }
 
@@ -294,9 +313,20 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
     let gif = signal(false);
     let cropping = workspace.cropping;
     let (saving, composing, shown) = (workspace.clone(), workspace.clone(), workspace.clone());
+    let keeping = workspace.clone();
     let cropper = Cropper::of_document(&workspace);
     let middle = group()
         .child(crop_button(&cropper, move || gif.set(false)))
+        .child(separator())
+        .child(tool(
+            icons::still(),
+            "このコマを画像で保存",
+            move || {
+                cropping.set(false);
+                gif.set(false);
+                save_frame(&keeping);
+            },
+        ))
         .child(separator())
         .child(tooltip(
             selectable(
@@ -314,7 +344,9 @@ pub(super) fn screen(workspace: Workspace, preview: Preview, video: &Video) -> D
             cropping.set(false);
             gif.set(false);
             pan::open(&composing);
-        }));
+        }))
+        .child(separator())
+        .child(bin_button(&workspace));
     let actions = group().child(main_tool(icons::save(), "保存", move || {
         save_video(&saving, None);
     }));

@@ -34,6 +34,22 @@ fn names(paths: &[PathBuf]) -> Vec<&str> {
 }
 
 #[test]
+fn deleting_a_capture_forgets_it_and_names_its_candidates() {
+    let folder = tempfile::tempdir().unwrap();
+    let history = History::open(&folder.path().join("history.db")).unwrap();
+    let with = cached(&history, "cache", 1);
+    let without = shot(&history, 1);
+    let kept = cached(&history, "kept", 1);
+    assert_eq!(history.delete(with).unwrap(), Some(PathBuf::from("cache")));
+    assert_eq!(history.delete(without).unwrap(), None);
+    assert_eq!(history.delete(without).unwrap(), None);
+    assert_eq!(history.get(with).unwrap(), None);
+    assert_eq!(history.use_candidates(with).unwrap(), None);
+    let left = history.recent(10).unwrap();
+    assert_eq!(left.iter().map(|c| c.id).collect::<Vec<_>>(), [kept]);
+}
+
+#[test]
 fn keeps_captures_across_reopening_newest_first() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("history.db");

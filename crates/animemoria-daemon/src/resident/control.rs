@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use animemoria_core::{ReplayState, Settings};
 use animemoria_ipc::{Message, ResidentState, Screen};
 use animemoria_media::Recorder;
@@ -12,14 +14,21 @@ impl Resident {
             Message::GetCaptures => self.captures(),
             Message::GetCapture { id } => self.capture(id),
             Message::AddCapture { kind, path, source } => self.add_capture(&kind, &path, source),
+            Message::DeleteCapture { id } => self.delete_capture(id),
             Message::GetSettings => self.settings.to_toml().map_or_else(
                 |error| Err(error.to_string()),
                 |toml| Ok(Message::CurrentSettings { toml }),
             ),
             Message::UpdateSettings { toml } => self.update(&toml).map(|()| Message::Accepted),
+            Message::HoldShortcuts { held } => {
+                self.suspend_shortcuts(held).map(|()| Message::Accepted)
+            }
             Message::SettingsChanged => self.reload().map(|()| Message::Accepted),
             Message::ShowEditor { capture } => {
-                self.open_ui(&capture.map_or(Screen::Settings, Screen::Capture));
+                match capture {
+                    Some(id) => self.open_capture_screen(id),
+                    None => self.open_ui(&Screen::Settings),
+                }
                 Ok(Message::Accepted)
             }
             Message::Playback(report) => {
@@ -55,6 +64,15 @@ impl Resident {
         Ok(())
     }
 
+    fn suspend_shortcuts(&mut self, held: bool) -> Result<(), String> {
+        let wanted = if held {
+            BTreeMap::new()
+        } else {
+            self.settings.shortcuts.clone()
+        };
+        self.shell.shortcuts.register(&wanted)
+    }
+
     fn register(&mut self, next: &Settings) -> Result<(), String> {
         if next.shortcuts == self.settings.shortcuts {
             return Ok(());
@@ -72,6 +90,7 @@ impl Resident {
             self.stop_recording();
         }
         self.settings = next;
+        self.live.frames.retain(self.settings.frame_retention());
         self.list_recent();
         if changed && self.live.active.is_some() {
             let recorder = self.recorder();

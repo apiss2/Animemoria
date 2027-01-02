@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -17,6 +17,9 @@ pub enum Message {
     },
     UpdateSettings {
         toml: String,
+    },
+    HoldShortcuts {
+        held: bool,
     },
     GetState,
     GetCaptures,
@@ -33,6 +36,9 @@ pub enum Message {
         kind: String,
         path: PathBuf,
         source: Option<i64>,
+    },
+    DeleteCapture {
+        id: i64,
     },
     GetTools,
     Tools(Tools),

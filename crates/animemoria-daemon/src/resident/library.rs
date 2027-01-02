@@ -60,6 +60,13 @@ impl Resident {
         Ok(Message::Accepted)
     }
 
+    pub(super) fn delete_capture(&mut self, id: i64) -> Result<Message, String> {
+        let cached = self.history.delete(id).map_err(|e| e.to_string())?;
+        self.discard(cached.into_iter().collect());
+        self.list_recent();
+        Ok(Message::Accepted)
+    }
+
     pub(super) fn tools(&self) -> Message {
         Message::Tools(Tools {
             ffmpeg: self.ffmpeg.clone(),

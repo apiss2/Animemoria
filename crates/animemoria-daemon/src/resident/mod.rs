@@ -168,6 +168,10 @@ impl Resident {
         {
             resident.report("ショートカットを登録できません", &error);
         }
+        resident
+            .live
+            .frames
+            .retain(resident.settings.frame_retention());
         resident.list_recent();
         resident.show_status();
         Ok(resident)
@@ -208,13 +212,13 @@ impl Resident {
         match input {
             Input::Shortcut(action, pressed) => self.shortcut(action, pressed),
             Input::Tray(item) => self.choose(item),
-            Input::Open(capture) => self.open_ui(&Screen::Capture(capture)),
+            Input::Open(capture) => self.open_capture_screen(capture),
         }
     }
 
     fn choose(&mut self, item: TrayItem) {
         match item {
-            TrayItem::Recent(capture) => self.open_ui(&Screen::Capture(capture)),
+            TrayItem::Recent(capture) => self.open_capture_screen(capture),
             TrayItem::Record => self.toggle_recording(),
             TrayItem::OpenFolder => self.open_folder(),
             TrayItem::Settings => self.open_ui(&Screen::Settings),

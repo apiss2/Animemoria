@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use animemoria_capture::WindowGeometry;
-use animemoria_core::{AspectSetting, Episode, PixelRect, Playback, Viewing, WindowState, Work};
+use animemoria_core::{Episode, PixelRect, Playback, Viewing, WindowState, Work};
 use animemoria_ipc::VideoBox;
 use animemoria_media::{PixelLayout, RawFrame};
 use chrono::{DateTime, Local, TimeZone};
@@ -47,10 +47,16 @@ fn picture(width: u32, height: u32, lit: PixelRect) -> RawFrame {
 }
 
 #[test]
-fn keeps_following_the_audible_window_while_another_gains_focus() {
-    let windows = [window(1, true, false), window(2, true, true)];
-    assert_eq!(choose_target(&windows, None, None, Some(1)), Some(1));
-    assert_eq!(choose_target(&windows, None, None, None), Some(2));
+fn the_front_window_outranks_the_followed_one_when_both_are_candidates() {
+    let audible = [window(1, true, false), window(2, true, true)];
+    assert_eq!(choose_target(&audible, None, None, Some(1)), Some(2));
+    let playing = audible.map(|w| WindowState {
+        playback: Playback::Playing,
+        ..w
+    });
+    assert_eq!(choose_target(&playing, None, None, Some(1)), Some(2));
+    let behind = [window(1, true, false), window(2, true, false)];
+    assert_eq!(choose_target(&behind, None, None, Some(2)), Some(2));
 }
 
 #[test]
@@ -69,23 +75,14 @@ fn cuts_away_black_bars_inside_the_page() {
         client: rect(0, 20, 320, 180),
         viewport: None,
     };
-    let found = region(&frame, Some(geometry), None, AspectSetting::Auto);
+    let found = region(&frame, Some(geometry), None);
     assert_eq!(found, rect(40, 20, 240, 180));
-    let uncut = region(&frame, Some(geometry), None, AspectSetting::Uncropped);
-    assert_eq!(uncut, rect(0, 0, 320, 200));
 }
 
 #[test]
 fn keeps_the_shown_area_when_the_picture_is_mostly_dark() {
     let frame = picture(320, 180, rect(0, 0, 20, 20));
-    assert_eq!(
-        region(&frame, None, None, AspectSetting::Auto),
-        rect(0, 0, 320, 180)
-    );
-    assert_eq!(
-        region(&frame, None, None, AspectSetting::Standard),
-        rect(40, 0, 240, 180)
-    );
+    assert_eq!(region(&frame, None, None), rect(0, 0, 320, 180));
 }
 
 #[test]
@@ -95,7 +92,7 @@ fn a_window_area_outside_the_picture_is_ignored() {
         client: rect(0, 0, 320, 180),
         viewport: Some(rect(400, 0, 10, 10)),
     };
-    let found = region(&frame, Some(geometry), None, AspectSetting::Wide);
+    let found = region(&frame, Some(geometry), None);
     assert_eq!(found, rect(0, 0, 320, 180));
 }
 
@@ -282,7 +279,7 @@ fn the_video_is_found_in_the_sizes_measured_from_chrome_on_macos() {
             video_width: 1280,
             video_height: 720,
         };
-        let found = region(&frame, Some(geometry), Some(&element), AspectSetting::Auto);
+        let found = region(&frame, Some(geometry), Some(&element));
         assert_eq!(found, expected, "{width}x{height}");
     }
 }
@@ -305,9 +302,7 @@ fn the_reported_video_is_placed_by_the_drawing_area_or_the_window_bottom() {
         client: rect(0, 0, 320, 200),
         viewport,
     };
-    let found = |geometry, element: &VideoBox| {
-        region(&frame, Some(geometry), Some(element), AspectSetting::Auto)
-    };
+    let found = |geometry, element: &VideoBox| region(&frame, Some(geometry), Some(element));
     let drawn = found(inside(Some(rect(0, 12, 320, 180))), &element);
     assert_eq!(drawn, rect(0, 12, 320, 180));
     assert_eq!(found(inside(None), &element), rect(0, 20, 320, 180));

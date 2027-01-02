@@ -5,7 +5,7 @@ use animemoria_capture::{
     APPLICATION_AUDIO, CaptureError, CaptureEvent, CaptureSession, EventSink,
 };
 use animemoria_core::{
-    AspectSetting, DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
+    DEFAULT_HOLD, Playback, ReplayCommand, ReplayEvent, ReplayState, WindowState,
 };
 use animemoria_ipc::VideoBox;
 use animemoria_media::{
@@ -22,7 +22,7 @@ pub(crate) struct Capturing {
 
 impl Capturing {
     fn stop(&mut self) {
-        self.frames = RawFrameRing::default();
+        self.frames.clear();
         if let Some(active) = self.active.take() {
             stop(active.sessions);
         }
@@ -30,7 +30,7 @@ impl Capturing {
 }
 
 pub(crate) struct Framed {
-    pub key: (u32, u32, Option<VideoBox>, AspectSetting),
+    pub key: (u32, u32, Option<VideoBox>),
     pub crop: Option<CropRatio>,
 }
 
@@ -336,7 +336,7 @@ pub(crate) fn choose_target(
         windows
             .iter()
             .filter(|w| wanted(w))
-            .min_by_key(|w| (Some(w.id) != current, !w.active))
+            .min_by_key(|w| (!w.active, Some(w.id) != current))
     };
     find(recorded)
         .or_else(|| best(|w| w.playback == Playback::Playing))

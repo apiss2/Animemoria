@@ -96,7 +96,7 @@ impl Resident {
         let window = self.live.active.as_ref()?.window;
         let frame = self.live.frames.select(Duration::MAX, Duration::ZERO)?;
         let video = self.video_box(window);
-        let key = (frame.width, frame.height, video, self.settings.aspect);
+        let key = (frame.width, frame.height, video);
         let known = self.live.active.as_ref()?.framed.as_ref();
         if let Some(framed) = known.filter(|framed| framed.key == key) {
             return framed.crop;
@@ -110,7 +110,7 @@ impl Resident {
         let frame = self.live.frames.select(Duration::MAX, Duration::ZERO)?;
         let geometry = self.platform.desktop.geometry(window).ok();
         let video = self.video_box(window);
-        let shown = region(frame, geometry, video.as_ref(), self.settings.aspect);
+        let shown = region(frame, geometry, video.as_ref());
         crop_ratio(shown, frame.width, frame.height)
     }
 }

@@ -1,4 +1,4 @@
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, EditMode, Settings, SettingsError};
 
 fn parse(text: &str) -> Result<Settings, SettingsError> {
     Settings::from_toml(text)
@@ -11,13 +11,19 @@ fn defaults_match_the_specification() {
     assert_eq!(settings.delay_seconds, 0.15);
     assert_eq!(settings.replay_seconds, 15);
     assert_eq!(settings.bitrate_mbps, 16);
-    assert_eq!(settings.aspect, AspectSetting::Auto);
     assert_eq!(settings.edit_mode, EditMode::Later);
+    assert_eq!(settings.theme, Appearance::Dark);
+    assert_eq!(Appearance::default(), Appearance::Dark);
+    let primary = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Ctrl"
+    };
     assert_eq!(
         settings.shortcuts,
         [
-            (Action::Screenshot, "Ctrl+Shift+S".to_owned()),
-            (Action::SaveReplay, "Ctrl+Shift+R".to_owned()),
+            (Action::Screenshot, format!("{primary}+Shift+S")),
+            (Action::SaveReplay, format!("{primary}+Shift+R")),
         ]
         .into()
     );
@@ -58,10 +64,50 @@ fn accepts_the_limits_and_rejects_values_beyond_them() {
 }
 
 #[test]
+fn only_the_listed_candidate_windows_are_accepted() {
+    assert_eq!(parse("").unwrap().candidate_seconds, 1.0);
+    assert!(parse("").unwrap().delete_source_on_save);
+    assert!(
+        !parse("delete_source_on_save = false")
+            .unwrap()
+            .delete_source_on_save
+    );
+    for seconds in Settings::CANDIDATE_SECONDS {
+        assert!(parse(&format!("candidate_seconds = {seconds:?}")).is_ok());
+    }
+    for invalid in ["0.0", "0.4", "1.5", "4.0", "-1.0", "nan", "inf"] {
+        assert!(
+            matches!(
+                parse(&format!("candidate_seconds = {invalid}")),
+                Err(SettingsError::OutOfRange("candidate_seconds"))
+            ),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn frames_are_kept_for_both_sides_of_the_window_and_the_delay() {
+    for (seconds, delay, kept) in [
+        (0.5, 0.0, 1_000),
+        (0.5, 0.15, 1_150),
+        (1.0, 0.15, 2_150),
+        (3.0, 0.5, 6_500),
+    ] {
+        let settings = Settings {
+            candidate_seconds: seconds,
+            delay_seconds: delay,
+            ..Settings::default()
+        };
+        assert_eq!(settings.frame_retention().as_millis(), kept, "{seconds}");
+    }
+}
+
+#[test]
 fn rejects_unknown_keys_and_broken_text() {
     for text in [
         "replay = 10",
-        "aspect = \"cinema\"",
+        "aspect = \"auto\"",
         "replay_seconds =",
         "copy_to_clipboard = false",
         "theme = \"sepia\"",
@@ -90,7 +136,6 @@ fn saves_and_loads_the_same_settings() {
     assert_eq!(Settings::load(&path).unwrap(), Settings::default());
     let mut settings = Settings {
         save_root: "captures".into(),
-        aspect: AspectSetting::Standard,
         edit_mode: EditMode::Immediately,
         theme: Appearance::Dark,
         ..Settings::default()
@@ -106,9 +151,14 @@ fn saves_and_loads_the_same_settings() {
 }
 
 #[test]
-fn statistics_are_off_and_unaddressed_by_default() {
+fn statistics_are_on_until_switched_off_and_unaddressed_by_default() {
+    assert!(
+        !parse("telemetry_enabled = false")
+            .unwrap()
+            .telemetry_enabled
+    );
     let settings = parse("").unwrap();
-    assert!(!settings.telemetry_enabled);
+    assert!(settings.telemetry_enabled);
     assert_eq!(settings.telemetry_endpoint, None);
 }
 

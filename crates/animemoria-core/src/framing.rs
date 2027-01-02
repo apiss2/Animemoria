@@ -4,8 +4,6 @@ use thiserror::Error;
 pub enum FramingError {
     #[error("size must be non-zero")]
     EmptySize,
-    #[error("rectangle is not inside the unit square")]
-    OutOfRange,
     #[error("rectangle does not lie inside the window")]
     OutsideWindow,
     #[error("luma buffer length does not match its size")]
@@ -27,15 +25,6 @@ pub struct PixelRect {
 }
 
 impl PixelRect {
-    fn whole(size: Size) -> Self {
-        Self {
-            x: 0,
-            y: 0,
-            width: size.width,
-            height: size.height,
-        }
-    }
-
     fn fits(self, size: Size) -> bool {
         self.width > 0
             && self.height > 0
@@ -44,84 +33,23 @@ impl PixelRect {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct NormRect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
+const WIDE: f64 = 16.0 / 9.0;
+const STANDARD: f64 = 4.0 / 3.0;
 
-impl NormRect {
-    pub fn new(x: f64, y: f64, width: f64, height: f64) -> Result<Self, FramingError> {
-        let inside = x >= 0.0
-            && y >= 0.0
-            && width > 0.0
-            && height > 0.0
-            && x + width <= 1.0
-            && y + height <= 1.0;
-        if inside {
-            Ok(Self {
-                x,
-                y,
-                width,
-                height,
-            })
-        } else {
-            Err(FramingError::OutOfRange)
-        }
-    }
-
-    fn within(self, region: PixelRect) -> PixelRect {
-        let edge =
-            |origin: u32, length: u32, at: f64| origin + (at * f64::from(length)).round() as u32;
-        let left = edge(region.x, region.width, self.x);
-        let top = edge(region.y, region.height, self.y);
-        let right = edge(region.x, region.width, self.x + self.width);
-        let bottom = edge(region.y, region.height, self.y + self.height);
-        PixelRect {
-            x: left.min(region.x + region.width - 1),
-            y: top.min(region.y + region.height - 1),
-            width: (right - left).max(1),
-            height: (bottom - top).max(1),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum AspectMode {
-    Auto,
-    Wide,
-    Standard,
-    Free(NormRect),
-    Uncropped,
-}
-
-impl AspectMode {
-    const WIDE: f64 = 16.0 / 9.0;
-    const STANDARD: f64 = 4.0 / 3.0;
-}
-
-pub fn crop(window: Size, video: PixelRect, mode: AspectMode) -> Result<PixelRect, FramingError> {
+pub fn crop(window: Size, video: PixelRect) -> Result<PixelRect, FramingError> {
     if window.width == 0 || window.height == 0 {
         return Err(FramingError::EmptySize);
     }
     if !video.fits(window) {
         return Err(FramingError::OutsideWindow);
     }
-    Ok(match mode {
-        AspectMode::Auto => snap(video),
-        AspectMode::Wide => inscribe(video, AspectMode::WIDE),
-        AspectMode::Standard => inscribe(video, AspectMode::STANDARD),
-        AspectMode::Free(rect) => rect.within(video),
-        AspectMode::Uncropped => PixelRect::whole(window),
-    })
+    Ok(snap(video))
 }
 
 fn snap(video: PixelRect) -> PixelRect {
     const SNAP_TOLERANCE: f64 = 0.02;
     let aspect = f64::from(video.width) / f64::from(video.height);
-    [AspectMode::WIDE, AspectMode::STANDARD]
+    [WIDE, STANDARD]
         .into_iter()
         .find(|target| (aspect / target - 1.0).abs() <= SNAP_TOLERANCE)
         .map_or(video, |target| inscribe(video, target))

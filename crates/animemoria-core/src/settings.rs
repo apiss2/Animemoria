@@ -1,12 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::telemetry::is_telemetry_endpoint;
+
+const PRIMARY: &str = if cfg!(target_os = "macos") {
+    "Cmd"
+} else {
+    "Ctrl"
+};
 
 #[derive(Debug, Error)]
 pub enum SettingsError {
@@ -26,15 +33,6 @@ pub enum SettingsError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AspectSetting {
-    Auto,
-    Wide,
-    Standard,
-    Uncropped,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum EditMode {
     Later,
     Immediately,
@@ -43,8 +41,8 @@ pub enum EditMode {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {
-    #[default]
     Light,
+    #[default]
     Dark,
 }
 
@@ -62,8 +60,9 @@ pub struct Settings {
     pub delay_seconds: f64,
     pub replay_seconds: u32,
     pub record_lead_seconds: u32,
+    pub candidate_seconds: f64,
+    pub delete_source_on_save: bool,
     pub bitrate_mbps: u32,
-    pub aspect: AspectSetting,
     pub edit_mode: EditMode,
     pub theme: Appearance,
     pub telemetry_enabled: bool,
@@ -74,22 +73,22 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let shortcuts = [
-            (Action::Screenshot, "Ctrl+Shift+S"),
-            (Action::SaveReplay, "Ctrl+Shift+R"),
+            (Action::Screenshot, format!("{PRIMARY}+Shift+S")),
+            (Action::SaveReplay, format!("{PRIMARY}+Shift+R")),
         ]
         .into_iter()
-        .map(|(action, keys)| (action, keys.to_owned()))
         .collect();
         Self {
             save_root: PathBuf::from("Animemoria"),
             delay_seconds: 0.15,
             replay_seconds: 15,
             record_lead_seconds: 0,
+            candidate_seconds: 1.0,
+            delete_source_on_save: true,
             bitrate_mbps: 16,
-            aspect: AspectSetting::Auto,
             edit_mode: EditMode::Later,
-            theme: Appearance::Light,
-            telemetry_enabled: false,
+            theme: Appearance::Dark,
+            telemetry_enabled: true,
             telemetry_endpoint: None,
             shortcuts,
         }
@@ -101,6 +100,17 @@ impl Settings {
     const REPLAY_SECONDS: std::ops::RangeInclusive<u32> = 5..=60;
     const RECORD_LEAD_SECONDS: std::ops::RangeInclusive<u32> = 0..=10;
     pub const BITRATES_MBPS: [u32; 5] = [12, 16, 24, 36, 50];
+    pub const CANDIDATE_SECONDS: [f64; 4] = [0.5, 1.0, 2.0, 3.0];
+
+    pub fn candidate_window(&self) -> Duration {
+        Duration::from_secs_f64(self.candidate_seconds)
+    }
+
+    pub fn frame_retention(&self) -> Duration {
+        const SHORTEST: Duration = Duration::from_secs(1);
+        let delay = Duration::from_secs_f64(self.delay_seconds);
+        (self.candidate_window() * 2 + delay).max(SHORTEST)
+    }
 
     pub fn from_toml(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text)?;
@@ -145,6 +155,10 @@ impl Settings {
             (
                 "record_lead_seconds",
                 Self::RECORD_LEAD_SECONDS.contains(&self.record_lead_seconds),
+            ),
+            (
+                "candidate_seconds",
+                Self::CANDIDATE_SECONDS.contains(&self.candidate_seconds),
             ),
             (
                 "bitrate_mbps",

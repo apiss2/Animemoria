@@ -1,6 +1,6 @@
 use animemoria_core::{
-    AspectMode, FramingError, NormRect, PixelRect, Size, VideoElement, crop, detect_content,
-    video_content_rect, viewport_origin,
+    FramingError, PixelRect, Size, VideoElement, crop, detect_content, video_content_rect,
+    viewport_origin,
 };
 
 const fn size(width: u32, height: u32) -> Size {
@@ -27,35 +27,8 @@ fn auto_snaps_only_within_two_percent() {
         (rect(0, 0, 1920, 804), rect(0, 0, 1920, 804)),
     ];
     for (video, expected) in cases {
-        assert_eq!(crop(WINDOW, video, AspectMode::Auto), Ok(expected));
+        assert_eq!(crop(WINDOW, video), Ok(expected));
     }
-}
-
-#[test]
-fn fixed_ratios_are_centered_and_maximal() {
-    let video = rect(40, 60, 1920, 1080);
-    assert_eq!(crop(WINDOW, video, AspectMode::Wide), Ok(video));
-    assert_eq!(
-        crop(WINDOW, video, AspectMode::Standard),
-        Ok(rect(280, 60, 1440, 1080))
-    );
-    assert_eq!(
-        crop(WINDOW, rect(0, 0, 1000, 1000), AspectMode::Wide),
-        Ok(rect(0, 218, 1000, 563))
-    );
-}
-
-#[test]
-fn free_is_relative_to_video_and_uncropped_is_the_window() {
-    let video = rect(100, 100, 800, 600);
-    let free = AspectMode::Free(NormRect::new(0.25, 0.5, 0.5, 0.5).unwrap());
-    assert_eq!(crop(WINDOW, video, free), Ok(rect(300, 400, 400, 300)));
-    let sliver = AspectMode::Free(NormRect::new(0.9999, 0.9999, 0.0001, 0.0001).unwrap());
-    assert_eq!(crop(WINDOW, video, sliver), Ok(rect(899, 699, 1, 1)));
-    assert_eq!(
-        crop(WINDOW, video, AspectMode::Uncropped),
-        Ok(rect(0, 0, 2000, 1200))
-    );
 }
 
 #[test]
@@ -69,27 +42,7 @@ fn invalid_crop_input_is_rejected() {
         (size(10, 10), rect(0, 5, 1, 6), FramingError::OutsideWindow),
     ];
     for (window, video, error) in cases {
-        assert_eq!(crop(window, video, AspectMode::Auto), Err(error));
-    }
-}
-
-#[test]
-fn norm_rect_accepts_only_the_unit_square() {
-    assert!(NormRect::new(0.0, 0.0, 1.0, 1.0).is_ok());
-    let invalid = [
-        (-0.1, 0.0, 0.5, 0.5),
-        (0.0, -0.1, 0.5, 0.5),
-        (0.0, 0.0, 0.0, 0.5),
-        (0.0, 0.0, 0.5, 0.0),
-        (0.6, 0.0, 0.5, 0.5),
-        (0.0, 0.6, 0.5, 0.5),
-        (f64::NAN, 0.0, 0.5, 0.5),
-    ];
-    for (x, y, width, height) in invalid {
-        assert_eq!(
-            NormRect::new(x, y, width, height),
-            Err(FramingError::OutOfRange)
-        );
+        assert_eq!(crop(window, video), Err(error));
     }
 }
 

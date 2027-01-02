@@ -83,3 +83,27 @@ pub(super) fn fit() -> Svg {
         svg::path("M6 15.5H2.5V12"),
     ])
 }
+
+pub(super) fn still() -> Svg {
+    icon([
+        svg::rounded_rect(2.0, 3.0, 14.0, 12.0, 2.0),
+        svg::circle(6.2, 7.0, 1.3),
+        svg::polyline([
+            (3.5, 13.5),
+            (8.0, 10.0),
+            (10.5, 12.0),
+            (13.0, 9.0),
+            (15.5, 11.5),
+        ]),
+    ])
+}
+
+pub(super) fn trash() -> Svg {
+    icon([
+        svg::path("M3 5H15"),
+        svg::path("M7 5V3H11V5"),
+        svg::path("M4.5 5L5.5 15.5H12.5L13.5 5"),
+        svg::path("M7.5 8V12.5"),
+        svg::path("M10.5 8V12.5"),
+    ])
+}

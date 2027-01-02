@@ -184,7 +184,6 @@ fn the_labels_given_to_the_screens_carry_no_slop() {
     let labels = Form::SHORTCUTS
         .iter()
         .map(|(_, label)| *label)
-        .chain(Form::ASPECTS.iter().map(|(_, label)| *label))
         .chain(Form::APPEARANCES.iter().map(|(_, label)| *label));
     for label in labels {
         assert_eq!(wording(label), Vec::<&str>::new(), "{label}");

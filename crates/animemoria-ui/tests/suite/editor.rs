@@ -387,3 +387,98 @@ fn a_new_gif_choice_is_looping_large_and_high() {
     .map(GifSize::width);
     assert_eq!(widths, [Some(320), Some(480), Some(640), None]);
 }
+
+fn wide_video() -> &'static Path {
+    static SOURCE: OnceLock<PathBuf> = OnceLock::new();
+    SOURCE.get_or_init(|| {
+        let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("still-frame");
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("wide.mp4");
+        ffmpeg(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=1280x720:rate=10:duration=2",
+            "-pix_fmt",
+            "yuv420p",
+            path.to_str().unwrap(),
+        ]);
+        path
+    })
+}
+
+fn ffmpeg(arguments: &[&str]) {
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(arguments)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn pixels(path: &Path) -> (u32, u32, Vec<u8>) {
+    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    pixels.truncate(info.buffer_size());
+    (info.width, info.height, pixels)
+}
+
+fn apart(a: &[u8], b: &[u8]) -> f64 {
+    assert_eq!(a.len(), b.len());
+    let total: u64 = a
+        .iter()
+        .zip(b)
+        .map(|(a, b)| u64::from(a.abs_diff(*b)))
+        .sum();
+    total as f64 / a.len() as f64
+}
+
+#[test]
+fn the_shown_frame_is_saved_at_full_resolution_and_cropped() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = tools();
+    let mut video = Video::open(&tools, wide_video()).unwrap();
+    video.drag(Hold::Position, Duration::from_secs(1));
+    let whole = video
+        .save_frame(&tools, &directory.path().join("whole.png"))
+        .unwrap();
+    assert_eq!((whole.width, whole.height), (1280, 720));
+
+    video.crop = Crop::new(
+        Size {
+            width: 1280,
+            height: 720,
+        },
+        rect(100, 60, 640, 360),
+    );
+    let saved = directory.path().join("nested").join("frame.png");
+    let cut = video.save_frame(&tools, &saved).unwrap();
+    assert_eq!((cut.width, cut.height), (640, 360));
+    assert_eq!(pixels(&saved), (640, 360, cut.rgb.clone()));
+
+    let expected = directory.path().join("expected.png");
+    ffmpeg(&[
+        "-ss",
+        "1",
+        "-i",
+        wide_video().to_str().unwrap(),
+        "-vf",
+        "format=rgb24,crop=640:360:100:60",
+        "-frames:v",
+        "1",
+        expected.to_str().unwrap(),
+    ]);
+    let (.., oracle) = pixels(&expected);
+    assert!(
+        apart(&cut.rgb, &oracle) < 3.0,
+        "{}",
+        apart(&cut.rgb, &oracle)
+    );
+    video.drag(Hold::Position, Duration::ZERO);
+    let earlier = video
+        .save_frame(&tools, &directory.path().join("earlier.png"))
+        .unwrap();
+    assert!(apart(&earlier.rgb, &oracle) > 3.0);
+}

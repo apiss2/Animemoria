@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings, SettingsError};
+use animemoria_core::{Action, Appearance, EditMode, Settings, SettingsError};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -21,7 +21,8 @@ pub struct Form {
     pub save_root: String,
     pub replay_seconds: f32,
     pub bitrate_mbps: u32,
-    pub aspect: AspectSetting,
+    pub candidate_seconds: f64,
+    pub delete_source_on_save: bool,
     pub edit_immediately: bool,
     pub theme: Appearance,
     pub telemetry_enabled: bool,
@@ -30,15 +31,8 @@ pub struct Form {
 
 impl Form {
     pub const SHORTCUTS: [(Action, &'static str); 2] = [
-        (Action::Screenshot, "スクショ"),
+        (Action::Screenshot, "スクリーンショット"),
         (Action::SaveReplay, "リプレイ保存"),
-    ];
-
-    pub const ASPECTS: [(AspectSetting, &'static str); 4] = [
-        (AspectSetting::Auto, "自動"),
-        (AspectSetting::Wide, "16:9"),
-        (AspectSetting::Standard, "4:3"),
-        (AspectSetting::Uncropped, "切り出しなし"),
     ];
 
     pub const APPEARANCES: [(Appearance, &'static str); 2] =
@@ -49,7 +43,8 @@ impl Form {
             save_root: settings.save_root.to_string_lossy().into_owned(),
             replay_seconds: settings.replay_seconds as f32,
             bitrate_mbps: settings.bitrate_mbps,
-            aspect: settings.aspect,
+            candidate_seconds: settings.candidate_seconds,
+            delete_source_on_save: settings.delete_source_on_save,
             edit_immediately: settings.edit_mode == EditMode::Immediately,
             theme: settings.theme,
             telemetry_enabled: settings.telemetry_enabled,
@@ -79,7 +74,8 @@ impl Form {
             save_root: PathBuf::from(folder),
             replay_seconds: self.replay_seconds.round() as u32,
             bitrate_mbps: self.bitrate_mbps,
-            aspect: self.aspect,
+            candidate_seconds: self.candidate_seconds,
+            delete_source_on_save: self.delete_source_on_save,
             edit_mode,
             theme: self.theme,
             telemetry_enabled: self.telemetry_enabled,

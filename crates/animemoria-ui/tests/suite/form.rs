@@ -1,4 +1,4 @@
-use animemoria_core::{Action, Appearance, AspectSetting, EditMode, Settings};
+use animemoria_core::{Action, Appearance, EditMode, Settings};
 use animemoria_ui::{Form, FormError};
 
 fn form() -> Form {
@@ -12,8 +12,9 @@ fn an_untouched_form_keeps_the_settings() {
         record_lead_seconds: 3,
         replay_seconds: 60,
         edit_mode: EditMode::Immediately,
-        aspect: AspectSetting::Standard,
-        theme: Appearance::Dark,
+        theme: Appearance::Light,
+        candidate_seconds: 3.0,
+        delete_source_on_save: false,
         ..Settings::default()
     };
     assert_eq!(Form::new(&settings).apply(&settings), Ok(settings));
@@ -25,14 +26,18 @@ fn slider_positions_are_rounded_to_stored_values() {
         save_root: "  Captures  ".into(),
         replay_seconds: 29.6,
         bitrate_mbps: 24,
-        theme: Appearance::Dark,
+        candidate_seconds: 2.0,
+        delete_source_on_save: false,
+        theme: Appearance::Light,
         ..form()
     };
     let applied = edited.apply(&Settings::default()).unwrap();
     assert_eq!(applied.save_root.to_str(), Some("Captures"));
     assert_eq!(applied.replay_seconds, 30);
     assert_eq!(applied.bitrate_mbps, 24);
-    assert_eq!(applied.theme, Appearance::Dark);
+    assert_eq!(applied.candidate_seconds, 2.0);
+    assert!(!applied.delete_source_on_save);
+    assert_eq!(applied.theme, Appearance::Light);
 }
 
 #[test]
@@ -52,9 +57,8 @@ fn explains_what_cannot_be_applied() {
     );
 
     let mut twice = form();
-    twice
-        .shortcuts
-        .insert(Action::SaveReplay, "Ctrl+Shift+S".into());
+    let screenshot = twice.shortcuts[&Action::Screenshot].clone();
+    twice.shortcuts.insert(Action::SaveReplay, screenshot);
     assert!(matches!(apply(twice), Err(FormError::DuplicateShortcut(_))));
 
     let long = Form {
@@ -93,10 +97,10 @@ fn the_statistics_switch_keeps_the_configured_endpoint() {
         ..Settings::default()
     };
     let edited = Form {
-        telemetry_enabled: true,
+        telemetry_enabled: false,
         ..Form::new(&current)
     };
     let applied = edited.apply(&current).unwrap();
-    assert!(applied.telemetry_enabled);
+    assert!(!applied.telemetry_enabled);
     assert_eq!(applied.telemetry_endpoint, current.telemetry_endpoint);
 }
