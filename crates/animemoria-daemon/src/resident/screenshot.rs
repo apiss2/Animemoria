@@ -45,6 +45,7 @@ impl Resident {
         let shown = now.saturating_sub(pressed.elapsed());
         self.platform.desktop.retry_access();
         self.refresh_windows()?;
+        self.windows.retry_all();
         let window = self.shown_target(now).ok_or(CaptureError::WindowNotFound)?;
         let delay = Duration::from_secs_f64(self.settings.delay_seconds);
         let captured = self

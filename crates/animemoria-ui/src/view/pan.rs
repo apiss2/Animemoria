@@ -12,7 +12,7 @@ use super::canvas::{Shown, canvas};
 use super::chrome::{group, main_tool, separator, stage, status, tool, top_bar};
 use super::crop_bar::{Cropper, crop_bar, crop_button, picture_area};
 use super::editor::{
-    Finished, Preview, Workspace, after_saving, bin_button, copy, in_background as report, leave,
+    Finished, Preview, Workspace, after_saving, bin_button, copy, in_background as report,
     show_picture, source_of, video_of,
 };
 use super::icons;
@@ -275,18 +275,16 @@ fn save(workspace: &Workspace) {
     let client = workspace.client.clone();
     let path = output_path(video.path(), "png");
     let source = source_of(workspace);
-    let report = ui_channel(move |(text, done, close): (String, bool, bool)| {
+    let reservation = workspace.reservation.clone();
+    let report = ui_channel(move |(text, done): (String, bool)| {
         message.set(text);
         busy.set(!done);
-        if close {
-            leave();
-        }
     });
     thread::spawn(move || {
         let progress = report.clone();
         let saved = composite
             .save(&path, area, |done| {
-                progress.send((format!("保存中 {:.0}%", done * 100.0), false, false));
+                progress.send((format!("保存中 {:.0}%", done * 100.0), false));
             })
             .map_err(|e| e.to_string())
             .and_then(|()| {
@@ -301,12 +299,9 @@ fn save(workspace: &Workspace) {
                 }
                 copy(&composite.pixels(area)).map(|()| "保存とコピー完了")
             })
-            .and_then(|done| after_saving(&client, &source, &path, done.to_owned()));
-        let (text, close) = match saved {
-            Ok(finished) => (finished.message, finished.close),
-            Err(error) => (error, false),
-        };
-        report.send((text, true, close));
+            .and_then(|done| after_saving(&client, &reservation, &source, &path, done));
+        let text = saved.map_or_else(|error| error, |finished| finished.message);
+        report.send((text, true));
     });
 }
 

@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use thiserror::Error;
 
@@ -31,17 +32,56 @@ impl Source {
         Ok(())
     }
 
-    pub fn replaced_by(
+    pub fn replaced_by(&self, client: &Client, saved: &Path) -> Result<bool, ClientError> {
+        let kept = self.origin.is_none() || saved == self.path || !saved.is_file();
+        Ok(!kept && client.settings()?.delete_source_on_save)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Reservation(Arc<Mutex<Option<Source>>>);
+
+impl Reservation {
+    fn source(&self) -> MutexGuard<'_, Option<Source>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn saved(&self, client: &Client, source: &Source, saved: &Path) -> Result<(), ClientError> {
+        if source.replaced_by(client, saved)? {
+            *self.source() = Some(source.clone());
+        }
+        Ok(())
+    }
+
+    pub fn cancel(&self) {
+        *self.source() = None;
+    }
+
+    pub fn opening(
         &self,
         client: &Client,
-        saved: &Path,
+        path: &Path,
         bin: impl FnOnce(&Path) -> Result<(), trash::Error>,
-    ) -> Result<bool, SourceError> {
-        let kept = self.origin.is_none() || saved == self.path || !saved.is_file();
-        if kept || !client.settings()?.delete_source_on_save {
-            return Ok(false);
+    ) -> Result<(), SourceError> {
+        if self
+            .source()
+            .as_ref()
+            .is_some_and(|source| source.path == path)
+        {
+            return Ok(());
         }
-        self.discard(client, bin)?;
-        Ok(true)
+        self.discard(client, bin)
+    }
+
+    pub fn discard(
+        &self,
+        client: &Client,
+        bin: impl FnOnce(&Path) -> Result<(), trash::Error>,
+    ) -> Result<(), SourceError> {
+        let reserved = self.source().take();
+        match reserved {
+            Some(source) => source.discard(client, bin),
+            None => Ok(()),
+        }
     }
 }

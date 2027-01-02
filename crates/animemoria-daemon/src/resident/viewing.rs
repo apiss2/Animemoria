@@ -39,17 +39,24 @@ impl Heard {
     }
 }
 
+struct Failure {
+    count: usize,
+    until: Duration,
+}
+
 #[derive(Default)]
 pub(crate) struct Windows {
     open: Vec<WindowInfo>,
     heard: HashMap<u64, Heard>,
     held_by_hand: Option<u64>,
+    failures: HashMap<u64, Failure>,
 }
 
 impl Windows {
     pub(super) fn refresh(&mut self, open: Vec<WindowInfo>) {
         let shown = |id: u64| open.iter().any(|w| w.id == id);
         self.heard.retain(|id, _| shown(*id));
+        self.failures.retain(|id, _| shown(*id));
         self.held_by_hand = self.held_by_hand.filter(|id| shown(*id));
         self.open = open;
     }
@@ -68,6 +75,27 @@ impl Windows {
 
     pub(super) fn drop_hold(&mut self) {
         self.held_by_hand = None;
+    }
+
+    pub(super) fn failed(&mut self, window: u64, now: Duration) {
+        const PAUSES: [u64; 3] = [5, 30, 300];
+        let failure = self.failures.entry(window).or_insert(Failure {
+            count: 0,
+            until: now,
+        });
+        let pause = PAUSES[failure.count.min(PAUSES.len() - 1)];
+        failure.until = now + Duration::from_secs(pause);
+        failure.count += 1;
+    }
+
+    pub(super) fn resting(&self, window: u64, now: Duration) -> bool {
+        self.failures
+            .get(&window)
+            .is_some_and(|failure| now < failure.until)
+    }
+
+    pub(super) fn retry_all(&mut self) {
+        self.failures.clear();
     }
 
     fn heard(&self, window: u64) -> Option<&Heard> {

@@ -47,6 +47,7 @@ impl Resident {
         let now = self.platform.desktop.now()?;
         self.platform.desktop.retry_access();
         self.refresh_windows()?;
+        self.windows.retry_all();
         let replaying = self
             .replay
             .window()
@@ -55,8 +56,7 @@ impl Resident {
             .target(now)
             .or(replaying)
             .ok_or(CaptureError::WindowNotFound)?;
-        self.hold(window, now);
-        Ok(())
+        self.hold(window, now)
     }
 
     pub(super) fn write_video(

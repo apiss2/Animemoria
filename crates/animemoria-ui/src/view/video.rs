@@ -90,6 +90,7 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
     let extension = if gif.is_some() { "gif" } else { "mp4" };
     let name = output_path(video.path(), extension);
     let source = source_of(workspace);
+    let reservation = workspace.reservation.clone();
     in_background(workspace, "書き出し中", move || {
         let (kind, done) = match gif {
             Some(choice) => {
@@ -111,7 +112,7 @@ fn save_video(workspace: &Workspace, gif: Option<GifChoice>) {
         client
             .add_capture(kind, &name, source.origin)
             .map_err(|e| e.to_string())?;
-        after_saving(&client, &source, &name, done)
+        after_saving(&client, &reservation, &source, &name, &done)
     });
 }
 
@@ -122,13 +123,14 @@ fn save_frame(workspace: &Workspace) {
     let client = workspace.client.clone();
     let name = output_path(video.path(), "png");
     let source = source_of(workspace);
+    let reservation = workspace.reservation.clone();
     in_background(workspace, "保存中", move || {
         let picture = video.save_frame(&tools, &name).map_err(|e| e.to_string())?;
         client
             .add_capture("screenshot", &name, source.origin)
             .map_err(|e| e.to_string())?;
         copy(&picture)?;
-        after_saving(&client, &source, &name, "保存とコピー完了".to_owned())
+        after_saving(&client, &reservation, &source, &name, "保存とコピー完了")
     });
 }
 

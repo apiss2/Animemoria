@@ -1,6 +1,7 @@
 mod holding;
 mod permission;
 mod playback;
+mod quiet;
 mod recording;
 mod screenshot;
 mod settings;
@@ -44,6 +45,7 @@ struct World {
     still: Option<u8>,
     refuse_audio: bool,
     denied: bool,
+    unlisted: bool,
     retries: u32,
     media: Vec<MediaSession>,
     days: i64,
@@ -84,6 +86,9 @@ impl Desktop for Fake {
         let world = self.world.lock().unwrap();
         if world.denied {
             return Err(CaptureError::PermissionDenied);
+        }
+        if world.unlisted {
+            return Err(CaptureError::Platform("busy".into()));
         }
         Ok(world.windows.clone())
     }

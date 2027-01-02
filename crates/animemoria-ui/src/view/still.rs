@@ -42,6 +42,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
     let client = workspace.client.clone();
     let name = output_path(&workspace.source.get_untracked(), "png");
     let source = source_of(workspace);
+    let reservation = workspace.reservation.clone();
     let waiting = if copy_only {
         "コピー中"
     } else {
@@ -61,7 +62,7 @@ fn save_still(workspace: &Workspace, copy_only: bool) {
         client
             .add_capture("screenshot", &name, source.origin)
             .map_err(|e| e.to_string())?;
-        after_saving(&client, &source, &name, "保存しました".to_owned())
+        after_saving(&client, &reservation, &source, &name, "保存しました")
     });
 }
 

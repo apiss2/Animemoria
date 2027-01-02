@@ -184,14 +184,14 @@ fn a_window_that_disappears_between_checks_releases_the_capture() {
 }
 
 #[test]
-fn a_capture_failure_is_reported_and_retried_later() {
+fn a_capture_failure_while_waiting_is_silent_and_retried_later() {
     let mut rig = Rig::new(anime(true));
     rig.at(0);
     let sink = rig.fake.world.lock().unwrap().video[0].clone();
     sink.send(CaptureEvent::Failed(CaptureError::Platform("lost".into())));
     rig.at(100);
     assert!(!rig.capturing());
-    assert_eq!(rig.seen().notices, ["キャプチャが停止しました"]);
+    assert!(rig.seen().notices.is_empty());
     rig.at(2000);
     assert!(!rig.capturing());
     rig.at(6000);
@@ -204,7 +204,7 @@ fn an_encoder_that_cannot_run_stops_the_recording_until_the_retry() {
     rig.at(0);
     rig.play([100]);
     assert!(!rig.capturing());
-    assert_eq!(rig.seen().notices, ["録画が停止しました"]);
+    assert!(rig.seen().notices.is_empty());
     assert_eq!(rig.resident.replay_state(), ReplayState::Idle);
     rig.at(6000);
     assert!(rig.capturing());
@@ -216,7 +216,7 @@ fn a_refused_start_leaves_nothing_running() {
     rig.fake.world.lock().unwrap().refuse_audio = true;
     rig.at(0);
     assert!(!rig.capturing());
-    assert_eq!(rig.seen().notices, ["キャプチャを開始できません"]);
+    assert!(rig.seen().notices.is_empty());
     assert_eq!(rig.resident.replay_state(), ReplayState::Idle);
 }
 

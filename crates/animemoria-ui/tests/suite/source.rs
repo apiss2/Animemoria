@@ -4,7 +4,7 @@ use std::thread;
 
 use animemoria_core::Settings;
 use animemoria_ipc::{Endpoint, Message, Server};
-use animemoria_ui::{Client, Source, SourceError};
+use animemoria_ui::{Client, Reservation, Source, SourceError};
 
 fn resident(name: &str, replacing: bool) -> (Client, Receiver<Message>) {
     let endpoint = Endpoint::new(&format!("animemoria-ui-{name}-{}", std::process::id()));
@@ -46,32 +46,71 @@ fn remove(path: &Path) -> Result<(), trash::Error> {
 }
 
 #[test]
-fn a_saved_edit_takes_the_place_of_its_source_only_when_asked_to() {
+fn a_saved_edit_replaces_its_source_only_when_asked_to() {
     let directory = tempfile::tempdir().unwrap();
     let (path, saved) = files(directory.path());
     let source = Source {
         path: path.clone(),
         origin: Some(4),
     };
-    let (keeping, requests) = resident("keeping", false);
-    assert!(!source.replaced_by(&keeping, &saved, remove).unwrap());
-    assert!(path.exists());
-    assert!(requests.try_recv().is_err());
+    let (keeping, _requests) = resident("keeping", false);
+    assert!(!source.replaced_by(&keeping, &saved).unwrap());
 
-    let (replacing, requests) = resident("replacing", true);
+    let (replacing, _requests) = resident("replacing", true);
     let unknown = Source {
         origin: None,
         ..source.clone()
     };
     let missing = directory.path().join("missing.png");
-    assert!(!unknown.replaced_by(&replacing, &saved, remove).unwrap());
-    assert!(!source.replaced_by(&replacing, &path, remove).unwrap());
-    assert!(!source.replaced_by(&replacing, &missing, remove).unwrap());
+    assert!(!unknown.replaced_by(&replacing, &saved).unwrap());
+    assert!(!source.replaced_by(&replacing, &path).unwrap());
+    assert!(!source.replaced_by(&replacing, &missing).unwrap());
+    assert!(source.replaced_by(&replacing, &saved).unwrap());
+}
+
+#[test]
+fn a_replaced_source_stays_until_the_reservation_is_carried_out() {
+    let directory = tempfile::tempdir().unwrap();
+    let (path, saved) = files(directory.path());
+    let source = Source {
+        path: path.clone(),
+        origin: Some(4),
+    };
+    let (client, requests) = resident("later", true);
+    let reservation = Reservation::default();
+    reservation.discard(&client, remove).unwrap();
+    reservation.saved(&client, &source, &saved).unwrap();
+    reservation.saved(&client, &source, &saved).unwrap();
     assert!(path.exists());
-    assert!(source.replaced_by(&replacing, &saved, remove).unwrap());
+    assert!(requests.try_recv().is_err());
+
+    reservation.opening(&client, &path, remove).unwrap();
+    assert!(path.exists());
+    reservation.opening(&client, &saved, remove).unwrap();
     assert!(!path.exists());
-    assert!(saved.exists());
     assert_eq!(requests.recv().unwrap(), Message::DeleteCapture { id: 4 });
+    reservation.discard(&client, remove).unwrap();
+    assert!(requests.try_recv().is_err());
+}
+
+#[test]
+fn a_cancelled_or_unasked_replacement_bins_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let (path, saved) = files(directory.path());
+    let source = Source {
+        path: path.clone(),
+        origin: Some(4),
+    };
+    let (replacing, _requests) = resident("cancelled", true);
+    let reservation = Reservation::default();
+    reservation.saved(&replacing, &source, &saved).unwrap();
+    reservation.clone().cancel();
+    reservation.discard(&replacing, remove).unwrap();
+
+    let (keeping, _requests) = resident("unasked", false);
+    reservation.saved(&keeping, &source, &saved).unwrap();
+    reservation.discard(&keeping, remove).unwrap();
+    assert!(path.exists());
 }
 
 #[test]

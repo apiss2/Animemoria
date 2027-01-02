@@ -19,7 +19,7 @@ pub use keys::{Chord, chord};
 pub use mip::Level;
 pub use palette::{Palette, apply_appearance, sync_title_bar};
 pub use pan::{Composite, PanSource, PanView, compose_pan, extract};
-pub use source::{Source, SourceError};
+pub use source::{Reservation, Source, SourceError};
 pub use still::Still;
 pub use timeline::{Hold, Timeline};
 pub use video::{GifChoice, GifSize, Video};

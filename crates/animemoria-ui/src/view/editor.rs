@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use animemoria_ipc::{CaptureSummary, Tools};
 use animemoria_media::Picture;
-use animemoria_ui::{Client, Document, Source, Video, open};
+use animemoria_ui::{Client, Document, Reservation, Source, Video, open};
 use anti_webui::prelude::*;
 
 use super::canvas::Shown;
@@ -26,10 +26,11 @@ pub(super) struct Workspace {
     pub message: Signal<String>,
     pub cropping: Signal<bool>,
     pub pan: PanState,
+    pub reservation: Reservation,
 }
 
 impl Workspace {
-    fn new(client: Client) -> Self {
+    fn new(client: Client, reservation: Reservation) -> Self {
         Self {
             client,
             document: signal(None),
@@ -40,6 +41,7 @@ impl Workspace {
             message: signal(String::new()),
             cropping: signal(false),
             pan: PanState::new(),
+            reservation,
         }
     }
 
@@ -53,6 +55,7 @@ impl Workspace {
     fn load(&self, path: &std::path::Path, capture: Option<&CaptureSummary>) -> Result<(), String> {
         let tools = self.client.tools().map_err(|e| e.to_string())?;
         let document = open(&tools, path, capture).map_err(|e| e.to_string())?;
+        let replaced = self.reservation.opening(&self.client, path, bin);
         self.tools.set(Some(tools));
         self.source.set(path.to_owned());
         self.origin.set(capture.map(|capture| capture.id));
@@ -60,7 +63,7 @@ impl Workspace {
         self.cropping.set(false);
         self.pan.clear();
         self.opened.update(|serial| *serial += 1);
-        Ok(())
+        replaced.map_err(|e| e.to_string())
     }
 }
 
@@ -182,7 +185,7 @@ pub(super) fn source_of(workspace: &Workspace) -> Source {
 }
 
 #[cfg(target_os = "macos")]
-fn bin(path: &Path) -> Result<(), trash::Error> {
+pub fn bin(path: &Path) -> Result<(), trash::Error> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
     let mut context = trash::TrashContext::default();
@@ -191,20 +194,21 @@ fn bin(path: &Path) -> Result<(), trash::Error> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn bin(path: &Path) -> Result<(), trash::Error> {
+pub fn bin(path: &Path) -> Result<(), trash::Error> {
     trash::delete(path)
 }
 
 pub(super) fn after_saving(
     client: &Client,
+    reservation: &Reservation,
     source: &Source,
     saved: &Path,
-    message: String,
+    message: &str,
 ) -> Result<Finished, String> {
-    let close = source
-        .replaced_by(client, saved, bin)
+    reservation
+        .saved(client, source, saved)
         .map_err(|e| e.to_string())?;
-    Ok(Finished { message, close })
+    Ok(Finished::open(message))
 }
 
 pub(super) fn bin_button(workspace: &Workspace) -> Div {
@@ -214,6 +218,7 @@ pub(super) fn bin_button(workspace: &Workspace) -> Div {
         "元ファイルをゴミ箱へ移動",
         move || {
             let (client, source) = (workspace.client.clone(), source_of(&workspace));
+            workspace.reservation.cancel();
             in_background(&workspace, "ゴミ箱へ移動中", move || {
                 source.discard(&client, bin).map_err(|e| e.to_string())?;
                 Ok(Finished {
@@ -287,14 +292,14 @@ fn editor(workspace: Workspace) -> Div {
         )))
 }
 
-pub(super) fn file(client: Client, path: PathBuf) -> Div {
-    let workspace = Workspace::new(client);
+pub(super) fn file(client: Client, reservation: Reservation, path: PathBuf) -> Div {
+    let workspace = Workspace::new(client, reservation);
     workspace.open(path, None);
     editor(workspace)
 }
 
-pub(super) fn capture(client: Client, id: i64) -> Div {
-    let workspace = Workspace::new(client);
+pub(super) fn capture(client: Client, reservation: Reservation, id: i64) -> Div {
+    let workspace = Workspace::new(client, reservation);
     match workspace.client.capture(id) {
         Ok(capture) => workspace.open(capture.path.clone(), Some(capture)),
         Err(error) => workspace.message.set(error.to_string()),

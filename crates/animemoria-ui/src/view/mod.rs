@@ -9,7 +9,7 @@ mod still;
 mod video;
 
 use animemoria_ipc::Screen;
-use animemoria_ui::{Client, apply_appearance, sync_title_bar};
+use animemoria_ui::{Client, Reservation, apply_appearance, sync_title_bar};
 use anti_webui::prelude::*;
 
 fn line() -> Div {
@@ -27,7 +27,9 @@ pub fn size(screen: &Screen) -> (i32, i32) {
     }
 }
 
-pub fn root(client: Client, screen: Screen) -> Div {
+pub use editor::bin;
+
+pub fn root(client: Client, screen: Screen, reservation: Reservation) -> Div {
     let appearance = client
         .settings()
         .map(|settings| settings.theme)
@@ -36,7 +38,7 @@ pub fn root(client: Client, screen: Screen) -> Div {
     ui_channel(move |()| sync_title_bar(appearance)).send(());
     page().child(match screen {
         Screen::Settings => settings::settings(client),
-        Screen::Capture(id) => editor::capture(client, id),
-        Screen::File(path) => editor::file(client, path),
+        Screen::Capture(id) => editor::capture(client, reservation, id),
+        Screen::File(path) => editor::file(client, reservation, path),
     })
 }

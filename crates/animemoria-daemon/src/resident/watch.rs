@@ -53,14 +53,17 @@ impl Resident {
         match self.refresh_windows() {
             Ok(()) => {}
             Err(CaptureError::PermissionDenied) if known => return,
-            Err(error) => {
+            Err(error @ CaptureError::PermissionDenied) => {
                 return self.report("ウィンドウを調べられません", &error.to_string());
             }
+            Err(error) => return tracing::warn!(%error, "windows cannot be listed"),
         }
         self.drop_unchanged_hold(now);
         self.drop_outranked_hold(now);
         for event in self.observations(now) {
-            self.apply(event, now);
+            if let Err(error) = self.apply(event, now) {
+                tracing::warn!(%error, "capture cannot be started");
+            }
         }
     }
 
@@ -87,46 +90,70 @@ impl Resident {
     }
 
     fn ranked(&self, now: Duration, held: Option<u64>) -> Option<u64> {
-        let recorded = self
-            .recording
-            .as_ref()
-            .and(self.live.active.as_ref())
-            .map(|active| active.window);
+        let recorded = self.recorded();
         choose_target(&self.states(now), recorded, held, self.replay.window())
     }
 
-    fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
-        let states = self.states(now);
+    fn recorded(&self) -> Option<u64> {
+        self.recording
+            .as_ref()
+            .and(self.live.active.as_ref())
+            .map(|active| active.window)
+    }
+
+    fn followed(&self, now: Duration, states: &[WindowState]) -> Option<u64> {
+        let paused = self.replay.window().filter(|&id| !self.plays(states, id));
+        let process = |id: u64| self.windows.find(id).map(|w| w.process_id);
+        let open: Vec<WindowState> = states
+            .iter()
+            .copied()
+            .filter(|w| !self.windows.resting(w.id, now))
+            .filter(|w| {
+                paused.is_none_or(|paused| {
+                    w.id == paused
+                        || w.playback != Playback::Unknown
+                        || process(w.id) != process(paused)
+                })
+            })
+            .collect();
+        let recorded = self.recorded();
         let held = self.windows.held_by_hand();
-        let playing = |id: u64| {
-            states.iter().find(|w| w.id == id).map(|w| {
-                held == Some(id)
+        choose_target(&open, recorded, held, self.replay.window())
+    }
+
+    fn plays(&self, states: &[WindowState], id: u64) -> bool {
+        states.iter().any(|w| {
+            w.id == id
+                && (self.windows.held_by_hand() == Some(id)
                     || match w.playback {
                         Playback::Playing => true,
                         Playback::StoppedAt(_) => false,
                         Playback::Unknown => w.audible,
-                    }
-            })
-        };
+                    })
+        })
+    }
+
+    fn observations(&self, now: Duration) -> Vec<ReplayEvent> {
+        let states = self.states(now);
         let mut events = Vec::new();
         if let Some(window) = self.replay.window() {
-            events.extend(match playing(window) {
-                None => Some(ReplayEvent::Closed { window }),
-                Some(false) => Some(ReplayEvent::Paused { window, at: now }),
-                Some(true) => None,
-            });
+            if !states.iter().any(|w| w.id == window) {
+                events.push(ReplayEvent::Closed { window });
+            } else if !self.plays(&states, window) {
+                events.push(ReplayEvent::Paused { window, at: now });
+            }
         }
-        if let Some(window) = self.target(now).filter(|&id| playing(id) == Some(true)) {
+        let next = self.followed(now, &states);
+        if let Some(window) = next.filter(|&id| self.plays(&states, id)) {
             events.push(ReplayEvent::Playing { window });
         }
         events.push(ReplayEvent::Tick { at: now });
         events
     }
 
-    pub(super) fn hold(&mut self, window: u64, now: Duration) {
+    pub(super) fn hold(&mut self, window: u64, now: Duration) -> Result<(), CaptureError> {
         self.windows.hold_by_hand(window);
-        self.blocked_until = Duration::ZERO;
-        self.apply(ReplayEvent::Playing { window }, now);
+        self.apply(ReplayEvent::Playing { window }, now)
     }
 
     fn drop_unchanged_hold(&mut self, now: Duration) {
@@ -153,25 +180,31 @@ impl Resident {
         }
     }
 
-    fn apply(&mut self, event: ReplayEvent, now: Duration) {
-        if matches!(event, ReplayEvent::Playing { .. }) && now < self.blocked_until {
-            return;
-        }
+    fn apply(&mut self, event: ReplayEvent, now: Duration) -> Result<(), CaptureError> {
+        let mut started = Ok(());
         for command in self.replay.handle(event) {
             match command {
-                ReplayCommand::Start { window } => self.start(window, now),
+                ReplayCommand::Start { window } => started = self.start(window, now),
                 ReplayCommand::Release { .. } => self.abandon_capture(),
             }
         }
         if matches!(self.replay.state(), ReplayState::Holding { .. }) {
             self.record_with(Recorder::seal);
         }
+        started
     }
 
-    fn start(&mut self, window: u64, now: Duration) {
+    fn start(&mut self, window: u64, now: Duration) -> Result<(), CaptureError> {
         match self.open_capture(window) {
-            Ok(active) => self.live.active = Some(active),
-            Err(error) => self.fail(now, "キャプチャを開始できません", &error.to_string()),
+            Ok(active) => {
+                self.live.active = Some(active);
+                Ok(())
+            }
+            Err(error) => {
+                self.windows.failed(window, now);
+                self.release();
+                Err(error)
+            }
         }
     }
 
@@ -248,8 +281,7 @@ impl Resident {
             CaptureEvent::Audio { .. } | CaptureEvent::Resized { .. } => {}
             CaptureEvent::Closed => self.closed(),
             CaptureEvent::Failed(error) => {
-                let now = self.polled.unwrap_or_default();
-                self.fail(now, "キャプチャが停止しました", &error.to_string());
+                self.fail("キャプチャが停止しました", &error.to_string());
             }
         }
     }
@@ -292,16 +324,22 @@ impl Resident {
             return;
         };
         if let Err(error) = step(&mut active.recorder) {
-            let now = self.polled.unwrap_or_default();
-            self.fail(now, "録画が停止しました", &error.to_string());
+            self.fail("録画が停止しました", &error.to_string());
         }
     }
 
-    fn fail(&mut self, now: Duration, title: &str, error: &str) {
-        const RETRY: Duration = Duration::from_secs(5);
-        self.blocked_until = now + RETRY;
+    fn fail(&mut self, title: &str, error: &str) {
+        let recording = self.recording.is_some();
+        if let Some(active) = self.live.active.as_ref() {
+            let now = self.polled.unwrap_or_default();
+            self.windows.failed(active.window, now);
+        }
         self.release();
-        self.report(title, error);
+        if recording {
+            self.report(title, error);
+        } else {
+            tracing::warn!(error, "{title}");
+        }
     }
 
     pub(super) fn release(&mut self) {
